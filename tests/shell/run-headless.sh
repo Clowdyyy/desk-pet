@@ -10,6 +10,7 @@ EXT="$T/data/gnome-shell/extensions"
 mkdir -p "$EXT"
 rm -rf "${EXT:?}/desk-pet@clowdy" "${EXT:?}/wtest@clowdy" "${T:?}/config/desk-pet.json" "${T:?}"/petdata/* "${T:?}"/out/*
 cp -a "$REPO/extension/desk-pet@clowdy" "$EXT/"
+[ -n "${SEED_SETTINGS:-}" ] && cp "$SEED_SETTINGS" "$T/config/desk-pet.json"
 mkdir -p "$EXT/wtest@clowdy"
 cp "$SCEN" "$EXT/wtest@clowdy/extension.js"
 echo '{"uuid":"wtest@clowdy","name":"wtest","description":"test driver","shell-version":["50"]}' > "$EXT/wtest@clowdy/metadata.json"

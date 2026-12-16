@@ -494,7 +494,12 @@ export class PetActor {
             this._queueRestack();
         }
         this.onTop = on;
-        // reparenting stops running transitions: restart the hover
+        // reparenting stops running transitions (e.g. the fade-in at startup):
+        // settle opacities, then restart the hover
+        this.actor.remove_transition('opacity');
+        this.actor.opacity = 255;
+        this.glow.remove_transition('opacity');
+        this.glow.opacity = Math.round(Math.min(255, 170 * this._glowLevel));
         const bob = this._bobbing;
         this._bobbing = null;
         if (bob)
