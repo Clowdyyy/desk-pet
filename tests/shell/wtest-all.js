@@ -82,6 +82,13 @@ at(15500, 'drag result', () => {
     log('settings after drag: ' + new TextDecoder().decode(b).replace(/\s+/g, ''));
     shot('pet-dragged.png');
 });
+at(15800, 'wander', () => {
+    const p = pet();
+    const home = p.homeXY();
+    log('home=' + home + ' now=' + p.actor.x + ',' + p.actor.y);
+    p.wander(() => log('wander back at ' + p.actor.x + ',' + p.actor.y));
+});
+at(16200, 'wander drag-cancel check', () => log('flying=' + pet().flying));
 at(16500, 'double click 1', () => {
     const [x, y] = bodyCenter();
     move(x, y);
@@ -151,8 +158,9 @@ at(52500, 'on top', () => {
     ext()._checkCovered();
     log('parent=' + pet().actor.get_parent().name + ' covered=' + ext()._covered);
 });
-at(53200, 'on top shot', () => shot('ontop.png'));
-at(53500, 'on top off', () => { ext()._pet.setOnTop(false); log('parent=' + (pet().actor.get_parent() === global.window_group ? 'window_group' : 'other')); });
+at(53200, 'on top shot', () => { shot('ontop.png'); log('bob1 ty=' + pet().rig.translation_y.toFixed(2)); });
+at(53450, 'bob check', () => log('bob2 ty=' + pet().rig.translation_y.toFixed(2) + ' transition=' + !!pet().rig.get_transition('translation-y')));
+at(53700, 'on top off', () => { ext()._pet.setOnTop(false); log('parent=' + (pet().actor.get_parent() === global.window_group ? 'window_group' : 'other')); });
 at(54000, 'peek gone', () => log('uiGroup peek children=' + Main.layoutManager.uiGroup.get_children().filter(c => c.constructor.name === 'St_Widget' && c.width === pet().size).length));
 at(54500, 'fullscreen', () => {
     for (const w of global.display.get_tab_list(Meta.TabList.NORMAL_ALL, null))

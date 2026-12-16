@@ -64,8 +64,10 @@ export default class DeskPet extends Extension {
                 hideBubble();
         });
         this._orbs.visible = s.orbs;
-        if (s.onTop)
+        if (s.onTop) {
             this._pet.setOnTop(true);
+            this._orbs.restartBob();
+        }
         this._menu = new PetMenu(this._pet.body, s, {
             tint: () => {
                 save(s);
@@ -76,8 +78,13 @@ export default class DeskPet extends Extension {
                 save(s);
                 if (key === 'orbs')
                     this._orbs.visible = v;
+                if (key === 'wander' && !v) {
+                    const [hx, hy] = this._pet.homeXY();
+                    this._pet.flyTo(hx, hy);
+                }
                 if (key === 'onTop') {
                     this._pet.setOnTop(v);
+                    this._orbs.restartBob();
                     this._checkCovered();
                 }
             },
@@ -130,12 +137,29 @@ export default class DeskPet extends Extension {
                 this._recompute();
             },
         });
+        this._scheduleWander();
         // hidden-behind-windows check (pauses the hover); cheap, every 5 s
         this._coverId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 5, () => {
             this._checkCovered();
             return GLib.SOURCE_CONTINUE;
         });
         this._recompute();
+    }
+
+    // every 3-7 minutes he takes a slow flight around the monitor and comes back
+    _scheduleWander() {
+        if (this._wanderId)
+            GLib.source_remove(this._wanderId);
+        this._wanderId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 180 + Math.floor(Math.random() * 240), () => {
+            this._wanderId = 0;
+            const st = this._state, p = this._pet;
+            if (p && this._settings.wander && !st.idle && !st.locked && !st.timer && !this._covered &&
+                !p.flying && !p._dragging && !this._menu?.menu.isOpen)
+                p.wander();
+            if (this._pet)
+                this._scheduleWander();
+            return GLib.SOURCE_REMOVE;
+        });
     }
 
     _checkCovered() {
@@ -294,6 +318,9 @@ export default class DeskPet extends Extension {
     }
 
     _destroyPet() {
+        if (this._wanderId)
+            GLib.source_remove(this._wanderId);
+        this._wanderId = 0;
         if (this._coverId)
             GLib.source_remove(this._coverId);
         this._coverId = 0;

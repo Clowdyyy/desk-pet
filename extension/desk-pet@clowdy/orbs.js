@@ -57,6 +57,13 @@ export class Orbs {
         }
     }
 
+    restartBob() {
+        const b = this._bob;
+        this._bob = null;
+        if (b)
+            this.setBob(true);
+    }
+
     update(view) {
         for (const k of ['claude', 'codex']) {
             const o = view[k], w = this[k];

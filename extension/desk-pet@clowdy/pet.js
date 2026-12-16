@@ -300,6 +300,12 @@ export class PetActor {
         if (!this._dragging && this._pressAt && (e.get_state() & Clutter.ModifierType.BUTTON1_MASK)) {
             if (Math.hypot(x - this._pressAt[0], y - this._pressAt[1]) >= 6 * this._sf) {
                 this._dragging = true;
+                this.cancelFlight();
+                if (this._t_wanderStay) {
+                    GLib.source_remove(this._t_wanderStay);
+                    this._timers.delete(this._t_wanderStay);
+                    this._t_wanderStay = 0;
+                }
                 this._grab = global.stage.grab(this.body);
                 this._temp = null;
                 this._show('stretch');
@@ -370,6 +376,7 @@ export class PetActor {
 
     // ---------- position ----------
     applyPos() {
+        this.cancelFlight();
         const p = this._settings.pos;
         const info = p?.connector ? monitorInfos().find(i => i.connector === p.connector) : null;
         const mon = (info && Main.layoutManager.monitors[info.index]) || homeMonitor();
@@ -403,6 +410,78 @@ export class PetActor {
         this._hooks.save?.();
     }
 
+    // ---------- wandering: fly somewhere on this monitor, hang out, fly home ----------
+    homeXY() {
+        const p = this._settings.pos;
+        const info = p?.connector ? monitorInfos().find(i => i.connector === p.connector) : null;
+        const mon = (info && Main.layoutManager.monitors[info.index]) || homeMonitor();
+        const right = Number.isFinite(p?.right) && info ? p.right : 140;
+        const top = Number.isFinite(p?.top) && info ? p.top : mon.height - 170 - this.size;
+        const x = Math.min(Math.max(mon.x + mon.width - this.size - right, mon.x), mon.x + mon.width - this.size);
+        const y = Math.min(Math.max(mon.y + top, mon.y + Main.panel.height), mon.y + mon.height - this.size);
+        return [Math.round(x), Math.round(y)];
+    }
+
+    get flying() {
+        return !!this._flight;
+    }
+
+    // smooth flight along a gentle arc (two eased halves through a lifted midpoint)
+    flyTo(x, y, onDone = null) {
+        this.cancelFlight();
+        const [x0, y0] = [this.actor.x, this.actor.y];
+        const dist = Math.hypot(x - x0, y - y0);
+        if (dist < 4) {
+            onDone?.();
+            return;
+        }
+        const ms = Math.min(9000, 2500 + dist * 6);
+        const lift = Math.min(120, dist * 0.25) * this._sf;
+        const mx = (x0 + x) / 2, my = Math.min(y0, y) - lift;
+        const f = this._flight = {};
+        this.setFrame(x < x0 ? 'look_l' : 'look_r', ms);
+        this.actor.ease({
+            x: mx, y: my, duration: ms / 2, mode: Clutter.AnimationMode.EASE_IN_SINE,
+            onComplete: () => {
+                if (this._flight !== f)
+                    return;
+                this.actor.ease({
+                    x, y, duration: ms / 2, mode: Clutter.AnimationMode.EASE_OUT_SINE,
+                    onComplete: () => {
+                        if (this._flight !== f)
+                            return;
+                        this._flight = null;
+                        this._queueRestack();
+                        onDone?.();
+                    },
+                });
+            },
+        });
+        dbg(`fly to ${Math.round(x)},${Math.round(y)} in ${Math.round(ms)}ms`);
+    }
+
+    cancelFlight() {
+        if (!this._flight)
+            return;
+        this._flight = null;
+        this.actor.remove_transition('x');
+        this.actor.remove_transition('y');
+    }
+
+    wander(onBack = null) {
+        const mon = Main.layoutManager.monitors[this.monitorIndex()] ?? homeMonitor();
+        const wa = Main.layoutManager.getWorkAreaForMonitor(Main.layoutManager.monitors.indexOf(mon));
+        const m = 40 * this._sf;
+        const x = wa.x + m + Math.random() * Math.max(1, wa.width - this.size - 2 * m);
+        const y = wa.y + m + Math.random() * Math.max(1, wa.height - this.size - 2 * m);
+        this.flyTo(x, y, () => {
+            this._later(rnd(20000, 45000), () => {
+                const [hx, hy] = this.homeXY();
+                this.flyTo(hx, hy, onBack);
+            }, 'wanderStay');
+        });
+    }
+
     // above windows (chrome layer, hidden for fullscreen) or on the desktop layer
     setOnTop(on) {
         const p = this.actor.get_parent();
@@ -415,6 +494,11 @@ export class PetActor {
             this._queueRestack();
         }
         this.onTop = on;
+        // reparenting stops running transitions: restart the hover
+        const bob = this._bobbing;
+        this._bobbing = null;
+        if (bob)
+            this.setBob(true);
         dbg(`onTop=${on}`);
     }
 
