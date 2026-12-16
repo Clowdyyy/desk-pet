@@ -10,6 +10,7 @@ export const PATHS = {
     tasks: TEST ? `${TEST}/tasks.json` : home('.local', 'share', 'desk-widgets', 'tasks.json'),
     weather: TEST ? `${TEST}/weather-panel.json` : home('.cache', 'weather-panel.json'),
     limits: TEST ? `${TEST}/limits.json` : home('.cache', 'desk-pet', 'limits.json'),
+    mail: TEST ? `${TEST}/mail.json` : home('.cache', 'desk-pet', 'mail.json'),
     history: home('.local', 'share', 'gnome-shell', 'session-active-history.json'),
 };
 const IDLE_MS = 5 * 60 * 1000;
@@ -35,12 +36,14 @@ export class Sources {
         this._initMpris();
         this._watch(PATHS.flip, () => this._readFlip());
         this._watch(PATHS.limits, () => this._h.limits?.(readJson(PATHS.limits)));
+        this._watch(PATHS.mail, () => this._h.mail?.(readJson(PATHS.mail)));
         if (Main.screenShield) {
             this._lockId = Main.screenShield.connect('locked-changed', () => this._h.locked?.(Main.screenShield.locked));
         }
         GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
             this._readFlip();
             this._h.limits?.(readJson(PATHS.limits));
+            this._h.mail?.(readJson(PATHS.mail));
             return GLib.SOURCE_REMOVE;
         });
     }

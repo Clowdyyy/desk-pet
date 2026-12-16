@@ -121,6 +121,7 @@ export default class DeskPet extends Extension {
                 this._state.battery = b;
                 this._recompute();
             },
+            mail: d => this._onMail(d),
             limits: d => {
                 this._state.limits = d;
                 this._updateLimits(false);
@@ -153,7 +154,59 @@ export default class DeskPet extends Extension {
             this._checkCovered();
             return GLib.SOURCE_CONTINUE;
         });
+        // notifications from other apps
+        this._traySourceId = Main.messageTray.connect('source-added', (t, src) => this._watchSource(src));
+        Main.messageTray.getSources().forEach(src => this._watchSource(src));
         this._recompute();
+    }
+
+    _watchSource(src) {
+        src.connectObject('notification-added', (s, n) => this._onNotification(s, n), this);
+    }
+
+    _onNotification(src, n) {
+        const s = this._settings;
+        if (!this._pet || !s.appNotify || this._state.locked)
+            return;
+        const app = src.title || n.title || '';
+        if (!app || app === s.name || n.title === s.name)
+            return; // our own notifications (Main.notify uses the "System" source)
+        const now = Date.now();
+        if (this._lastNotifSay && now - this._lastNotifSay < 15000)
+            return;
+        this._lastNotifSay = now;
+        this._pet.hop();
+        peekOrLocal(this._ctx(), `Новое в ${app}`, 'boo');
+    }
+
+    // new Gmail messages (from the desk-pet-mail service)
+    _onMail(d) {
+        if (!d?.ok || !this._pet)
+            return;
+        this._state.mail = d;
+        const s = this._settings;
+        const last = s.lastMailUid;
+        if (!Number.isFinite(last) || d.latest_uid < last) {
+            s.lastMailUid = d.latest_uid; // first run: baseline, no announcement
+            save(s);
+            return;
+        }
+        if (d.latest_uid === last)
+            return;
+        const fresh = (d.latest ?? []).filter(m => m.uid > last);
+        s.lastMailUid = d.latest_uid;
+        save(s);
+        if (!s.mailNotify || !fresh.length || this._state.locked)
+            return;
+        const who = fresh[fresh.length - 1].from;
+        const text = fresh.length === 1 ? `Новое письмо от ${who}` : `Новых писем: ${fresh.length}\nпоследнее от ${who}`;
+        this._lastNotifSay = Date.now();
+        this._pet.hop();
+        GLib.timeout_add(GLib.PRIORITY_DEFAULT, 520, () => {
+            this._pet?.hop();
+            return GLib.SOURCE_REMOVE;
+        });
+        peekOrLocal(this._ctx(), text, 'happy');
     }
 
     // every 3-7 minutes he takes a slow flight around the monitor and comes back
@@ -319,6 +372,9 @@ export default class DeskPet extends Extension {
         const w = readJson(PATHS.weather);
         if (Number.isFinite(w?.t))
             lines.push(`Сейчас ${w.t < 0 ? '−' : ''}${Math.abs(w.t)}°`);
+        const mail = this._state.mail;
+        if (mail?.ok)
+            lines.push(`Непрочитанных писем сегодня: ${mail.unread_today}`);
         const secs = await screenToday();
         if (secs !== null)
             lines.push(`Экран сегодня: ${fmtDuration(secs)}`);
@@ -328,6 +384,10 @@ export default class DeskPet extends Extension {
     }
 
     _destroyPet() {
+        if (this._traySourceId)
+            Main.messageTray.disconnect(this._traySourceId);
+        this._traySourceId = 0;
+        Main.messageTray.getSources?.().forEach(src => src.disconnectObject(this));
         if (this._showId)
             GLib.source_remove(this._showId);
         this._showId = 0;

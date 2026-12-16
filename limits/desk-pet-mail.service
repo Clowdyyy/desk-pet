@@ -1,0 +1,7 @@
+[Unit]
+Description=desk-pet: check Gmail unread (read-only, via GNOME Online Accounts)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I %h/Projects/desk-pet/limits/desk_pet_mail.py
+Nice=10

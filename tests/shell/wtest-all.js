@@ -120,6 +120,9 @@ at(37000, 'music+limits', () => {
         codex: {five_hour: {used: 85, resets_at: nowS() + 6000}}});
 });
 at(37800, 'headphones shot', () => shot('headphones.png'));
+at(37300, 'mail baseline', () => write('mail.json', {ok: true, unread_today: 1, latest_uid: 100, latest: [{uid: 100, from: 'Old'}]}));
+at(37500, 'mail new', () => write('mail.json', {ok: true, unread_today: 2, latest_uid: 101, latest: [{uid: 100, from: 'Old'}, {uid: 101, from: 'Саша'}]}));
+at(37700, 'app notification', () => { Main.notify('Telegram', 'hi'); });
 at(38000, 'battery', () => ext()._sources._h.battery({level: 15, charging: false}));
 at(39000, 'menu', () => {
     ext()._menu.open();
