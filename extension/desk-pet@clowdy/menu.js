@@ -42,7 +42,7 @@ export class PetMenu {
         this.menu.addMenuItem(nameItem);
 
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-        for (const [key, label] of [['orbs', 'Огоньки лимитов'], ['breakReminder', 'Перерыв'], ['mealReminder', 'Обед и ужин'], ['waterReminder', 'Вода'], ['eyesReminder', 'Отдых для глаз'], ['nightReminder', 'Ночное напоминание']]) {
+        for (const [key, label] of [['onTop', 'Поверх окон'], ['orbs', 'Огоньки лимитов'], ['breakReminder', 'Перерыв'], ['mealReminder', 'Обед и ужин'], ['waterReminder', 'Вода'], ['eyesReminder', 'Отдых для глаз'], ['nightReminder', 'Ночное напоминание']]) {
             const sw = new PopupMenu.PopupSwitchMenuItem(label, !!settings[key]);
             sw.connect('toggled', (i, v) => {
                 this._s[key] = v;

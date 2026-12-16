@@ -9,6 +9,8 @@ import {sprite, dbg} from './pet.js';
 import {showBubble} from './bubble.js';
 
 export function isCovered(pet) {
+    if (pet.onTop)
+        return false;
     const [x, y] = pet.actor.get_transformed_position();
     const r = {x: x + 4 * pet.cell, y: y + 4 * pet.cell, w: 16 * pet.cell, h: 16 * pet.cell};
     const mon = pet.monitorIndex();
@@ -31,7 +33,7 @@ export function peekOrLocal(ctx, text, frame) {
     const cur = global.display.get_current_monitor();
     if (!isCovered(pet) && cur === pet.monitorIndex()) {
         pet.setFrame(frame, 4000);
-        showBubble(global.window_group, pet.actor, pet.anchorPoint(), text);
+        showBubble(pet.actor.get_parent(), pet.actor, pet.anchorPoint(), text);
         dbg(`local=${frame}`);
         return;
     }

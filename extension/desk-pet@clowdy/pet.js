@@ -403,6 +403,21 @@ export class PetActor {
         this._hooks.save?.();
     }
 
+    // above windows (chrome layer, hidden for fullscreen) or on the desktop layer
+    setOnTop(on) {
+        const p = this.actor.get_parent();
+        if (on && p === global.window_group) {
+            p.remove_child(this.actor);
+            Main.layoutManager.addChrome(this.actor, {trackFullscreen: true});
+        } else if (!on && p !== global.window_group) {
+            Main.layoutManager.removeChrome(this.actor);
+            global.window_group.add_child(this.actor);
+            this._queueRestack();
+        }
+        this.onTop = on;
+        dbg(`onTop=${on}`);
+    }
+
     monitorIndex() {
         return Main.layoutManager.findIndexForActor(this.actor);
     }
@@ -455,6 +470,8 @@ export class PetActor {
         if (this._laterId)
             global.compositor.get_laters().remove(this._laterId);
         this._grab?.dismiss();
+        if (this.onTop)
+            Main.layoutManager.removeChrome(this.actor);
         this.actor.destroy();
     }
 }

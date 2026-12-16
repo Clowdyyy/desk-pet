@@ -146,6 +146,13 @@ at(48000, 'peek', () => {
     e._onTick();
 });
 at(48900, 'peek shot', () => shot('peek.png'));
+at(52500, 'on top', () => {
+    ext()._pet.setOnTop(true);
+    ext()._checkCovered();
+    log('parent=' + pet().actor.get_parent().name + ' covered=' + ext()._covered);
+});
+at(53200, 'on top shot', () => shot('ontop.png'));
+at(53500, 'on top off', () => { ext()._pet.setOnTop(false); log('parent=' + (pet().actor.get_parent() === global.window_group ? 'window_group' : 'other')); });
 at(54000, 'peek gone', () => log('uiGroup peek children=' + Main.layoutManager.uiGroup.get_children().filter(c => c.constructor.name === 'St_Widget' && c.width === pet().size).length));
 at(54500, 'fullscreen', () => {
     for (const w of global.display.get_tab_list(Meta.TabList.NORMAL_ALL, null))

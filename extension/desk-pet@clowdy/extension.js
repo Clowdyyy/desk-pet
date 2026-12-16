@@ -59,11 +59,13 @@ export default class DeskPet extends Extension {
         });
         this._orbs = new Orbs(this.path, this._pet, (label, orb) => {
             if (label)
-                showBubble(global.window_group, this._pet.actor, orbAnchor(orb), label, 6000);
+                showBubble(this._pet.actor.get_parent(), this._pet.actor, orbAnchor(orb), label, 6000);
             else
                 hideBubble();
         });
         this._orbs.visible = s.orbs;
+        if (s.onTop)
+            this._pet.setOnTop(true);
         this._menu = new PetMenu(this._pet.body, s, {
             tint: () => {
                 save(s);
@@ -74,6 +76,10 @@ export default class DeskPet extends Extension {
                 save(s);
                 if (key === 'orbs')
                     this._orbs.visible = v;
+                if (key === 'onTop') {
+                    this._pet.setOnTop(v);
+                    this._checkCovered();
+                }
             },
             hide: () => {
                 const d = new Date();
@@ -147,7 +153,7 @@ export default class DeskPet extends Extension {
     }
 
     _say(text, ms = 4000) {
-        showBubble(global.window_group, this._pet.actor, this._pet.anchorPoint(), text, ms);
+        showBubble(this._pet.actor.get_parent(), this._pet.actor, this._pet.anchorPoint(), text, ms);
     }
 
     // ---------- mood ----------
