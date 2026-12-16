@@ -138,6 +138,16 @@ export default class DeskPet extends Extension {
             },
         });
         this._scheduleWander();
+        // safety net: never stay invisible if a transition got cut short
+        this._showId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 3, () => {
+            this._showId = 0;
+            const a = this._pet?.actor;
+            if (a && a.opacity < 255 && !a.get_transition('opacity')) {
+                a.opacity = 255;
+                console.warn('desk-pet: pet was left transparent, fixed');
+            }
+            return GLib.SOURCE_REMOVE;
+        });
         // hidden-behind-windows check (pauses the hover); cheap, every 5 s
         this._coverId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 5, () => {
             this._checkCovered();
@@ -318,6 +328,9 @@ export default class DeskPet extends Extension {
     }
 
     _destroyPet() {
+        if (this._showId)
+            GLib.source_remove(this._showId);
+        this._showId = 0;
         if (this._wanderId)
             GLib.source_remove(this._wanderId);
         this._wanderId = 0;
