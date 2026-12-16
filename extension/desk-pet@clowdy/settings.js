@@ -3,7 +3,7 @@ import GLib from 'gi://GLib';
 
 export const SETTINGS_PATH = GLib.build_filenamev([GLib.get_user_config_dir(), 'desk-pet.json']);
 export const TINTS = ['blue', 'mint', 'lavender', 'pink', 'gold'];
-const DEFAULTS = {pos: null, tint: 'blue', name: 'Бу', orbs: true, breakReminder: true, nightReminder: true, hiddenUntil: null};
+const DEFAULTS = {pos: null, tint: 'blue', name: 'Бу', orbs: true, breakReminder: true, nightReminder: true, mealReminder: true, waterReminder: true, eyesReminder: true, hiddenUntil: null};
 
 export function load() {
     let s = {};

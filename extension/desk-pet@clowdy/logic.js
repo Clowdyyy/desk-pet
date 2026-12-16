@@ -137,3 +137,27 @@ export function nightDue(now, lastNightNagKey) {
     const h = now.getHours();
     return {due: h >= 1 && h < 6 && key !== lastNightNagKey, key};
 }
+
+// lunch 13:00-13:59, dinner 19:00-19:59; once per meal per day
+export function mealDue(now, lastMealKey) {
+    const p = n => String(n).padStart(2, '0');
+    const h = now.getHours();
+    const which = h === 13 ? 'lunch' : h === 19 ? 'dinner' : null;
+    if (!which)
+        return {due: false, which: null, key: lastMealKey};
+    const key = `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}-${which}`;
+    return {due: key !== lastMealKey, which, key};
+}
+
+// "drink water": every 2 h since the last reminder (or since work started)
+export function waterDue(sinceMs, nowMs) {
+    return sinceMs !== null && sinceMs !== undefined && nowMs - sinceMs >= 120 * 60000;
+}
+
+// 20-20-20 style eye break after 40 min of continuous activity
+export function eyesDue(activeSinceMs, nowMs, lastEyesMs) {
+    if (activeSinceMs === null || activeSinceMs === undefined)
+        return false;
+    const from = Math.max(activeSinceMs, lastEyesMs ?? 0);
+    return nowMs - from >= 40 * 60000;
+}

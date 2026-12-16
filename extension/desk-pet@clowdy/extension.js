@@ -4,7 +4,7 @@ import GLib from 'gi://GLib';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
-import {limitView, Nagger, breakDue, nightDue, fmtDuration} from './logic.js';
+import {limitView, Nagger, breakDue, nightDue, mealDue, waterDue, eyesDue, fmtDuration} from './logic.js';
 import {load, save} from './settings.js';
 import {PetActor, clearTextures, dbg} from './pet.js';
 import {Sources, PATHS, readJson} from './sources.js';
@@ -19,7 +19,10 @@ export default class DeskPet extends Extension {
     enable() {
         this._settings = load();
         this._state = {idle: false, music: false, timer: false, battery: null, limits: null, locked: false};
-        this._nagger = new Nagger(2);
+        this._nagger = new Nagger(3);
+        this._lastMealKey = null;
+        this._lastWater = Date.now();
+        this._lastEyes = null;
         this._lastBreakNag = null;
         this._lastNightKey = null;
         this._prevLimit = {};
@@ -236,18 +239,34 @@ export default class DeskPet extends Extension {
             return;
         this._updateLimits(true);
         const now = Date.now();
-        if (s.breakReminder && !this._state.idle && this._nagger.canSpeak(now) &&
-            breakDue(this._sources.activeSince, now, this._lastBreakNag)) {
-            this._lastBreakNag = now;
-            this._nagger.spoke(now);
-            peekOrLocal(this._ctx(), 'Перерыв?', 'stretch');
+        if (this._state.idle || !this._nagger.canSpeak(now))
             return;
+        const active = this._sources.activeSince;
+        const say = (text, frame) => {
+            this._nagger.spoke(now);
+            peekOrLocal(this._ctx(), text, frame);
+        };
+        const meal = mealDue(new Date(now), this._lastMealKey);
+        if (s.mealReminder && meal.due) {
+            this._lastMealKey = meal.key;
+            return say(meal.which === 'lunch' ? 'Пора пообедать!' : 'Пора поужинать!', 'boo');
+        }
+        if (s.breakReminder && breakDue(active, now, this._lastBreakNag)) {
+            this._lastBreakNag = now;
+            return say('Перерыв?', 'stretch');
+        }
+        if (s.waterReminder && waterDue(this._lastWater, now)) {
+            this._lastWater = now;
+            return say('Попей воды', 'happy');
+        }
+        if (s.eyesReminder && eyesDue(active, now, this._lastEyes)) {
+            this._lastEyes = now;
+            return say('Посмотри вдаль 20 секунд', 'look_l');
         }
         const n = nightDue(new Date(now), this._lastNightKey);
-        if (s.nightReminder && n.due && !this._state.idle && this._nagger.canSpeak(now)) {
+        if (s.nightReminder && n.due) {
             this._lastNightKey = n.key;
-            this._nagger.spoke(now);
-            peekOrLocal(this._ctx(), 'Может, спать?', 'yawn');
+            return say('Может, спать?', 'yawn');
         }
     }
 

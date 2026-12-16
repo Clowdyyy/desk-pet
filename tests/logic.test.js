@@ -1,4 +1,4 @@
-import {limitView, PetGesture, ClickBurst, Nagger, breakDue, nightDue} from '../extension/desk-pet@clowdy/logic.js';
+import {limitView, PetGesture, ClickBurst, Nagger, breakDue, nightDue, mealDue, waterDue, eyesDue} from '../extension/desk-pet@clowdy/logic.js';
 
 function eq(a, b, msg = '') {
     if (a !== b)
@@ -89,5 +89,31 @@ export const tests = {
         const b = nightDue(new Date(2026, 11, 17, 5, 59), a.key);
         eq(b.due, true);
         eq(b.key, '2026-12-17');
+    },
+    mealDue_() {
+        eq(mealDue(new Date(2026, 11, 16, 12, 59), null).due, false);
+        const a = mealDue(new Date(2026, 11, 16, 13, 10), null);
+        eq(a.due, true);
+        eq(a.which, 'lunch');
+        eq(a.key, '2026-12-16-lunch');
+        eq(mealDue(new Date(2026, 11, 16, 13, 40), a.key).due, false);
+        const b = mealDue(new Date(2026, 11, 16, 19, 5), a.key);
+        eq(b.which, 'dinner');
+        eq(b.due, true);
+        eq(mealDue(new Date(2026, 11, 16, 20, 0), null).due, false);
+    },
+    waterDue_() {
+        const now = 1000 * MIN;
+        eq(waterDue(now - 119 * MIN, now), false);
+        eq(waterDue(now - 120 * MIN, now), true);
+        eq(waterDue(null, now), false);
+    },
+    eyesDue_() {
+        const now = 1000 * MIN;
+        eq(eyesDue(now - 39 * MIN, now, null), false);
+        eq(eyesDue(now - 40 * MIN, now, null), true);
+        eq(eyesDue(now - 90 * MIN, now, now - 10 * MIN), false);
+        eq(eyesDue(now - 90 * MIN, now, now - 41 * MIN), true);
+        eq(eyesDue(null, now, null), false);
     },
 };

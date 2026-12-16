@@ -28,19 +28,21 @@ export function peekOrLocal(ctx, text, frame) {
     const {pet, dir, settings} = ctx;
     if (!pet.actor.visible)
         return;
-    if (!isCovered(pet)) {
+    const cur = global.display.get_current_monitor();
+    if (!isCovered(pet) && cur === pet.monitorIndex()) {
         pet.setFrame(frame, 4000);
         showBubble(global.window_group, pet.actor, pet.anchorPoint(), text);
         dbg(`local=${frame}`);
         return;
     }
-    const mi = Main.layoutManager.primaryIndex;
+    const mi = cur;
     if (global.display.get_monitor_in_fullscreen(mi)) {
         dbg('peek=skipped-fullscreen');
         return;
     }
     destroyPeek();
-    const mon = Main.layoutManager.primaryMonitor;
+    const mon = Main.layoutManager.monitors[mi] ?? Main.layoutManager.primaryMonitor;
+    const wa = Main.layoutManager.getWorkAreaForMonitor(mi);
     const c = pet.cell;
     const box = new St.Widget({width: 24 * c, height: 24 * c, reactive: false});
     const glow = sprite(dir, `glow_${settings.tint}`, 24 * c, 24 * c, false);
@@ -50,8 +52,8 @@ export function peekOrLocal(ctx, text, frame) {
     box.add_child(glow);
     box.add_child(body);
     Main.layoutManager.uiGroup.add_child(box);
-    const x = mon.x + mon.width - 24 * c - 24;
-    const yIn = mon.y + mon.height - 24 * c - 70;
+    const x = wa.x + wa.width - 24 * c - 24;
+    const yIn = wa.y + wa.height - 24 * c - 12;
     box.set_position(x, mon.y + mon.height + 4);
     _peek = box;
     dbg(`peek=${frame}`);
