@@ -74,8 +74,7 @@ export class PetActor {
         this.body.set_position(4 * c, 4 * c);
         this.body.opacity = BODY_OPACITY;
         this.body.set_pivot_point(0.5, 1);
-        this.acc = sprite(dir, 'acc_headphones', 16 * c, 16 * c);
-        this.acc.set_position(4 * c, 4 * c);
+        this.acc = sprite(dir, 'acc_headphones', 24 * c, 24 * c);
         this.acc.visible = false;
         this.zzz = sprite(dir, 'zzz', 5 * c, 5 * c);
         this.zzz.set_position(19 * c, 0);
@@ -83,7 +82,16 @@ export class PetActor {
         this.clock = sprite(dir, 'icon_clock', 5 * c, 5 * c);
         this.clock.set_position(19 * c, 16 * c);
         this.clock.visible = false;
-        for (const a of [this.glow, this.body, this.acc, this.zzz, this.clock])
+        // rig: gentle hover + sway; inner: hops, squash, dizzy spin
+        this.rig = new St.Widget({width: this.size, height: this.size});
+        this.rig.set_pivot_point(0.5, 0.85);
+        this.inner = new St.Widget({width: this.size, height: this.size});
+        this.inner.set_pivot_point(0.5, 0.83);
+        for (const a of [this.glow, this.body, this.acc])
+            this.inner.add_child(a);
+        this.rig.add_child(this.inner);
+        this.actor.add_child(this.rig);
+        for (const a of [this.zzz, this.clock])
             this.actor.add_child(a);
 
         this._base = 'idle';
@@ -163,34 +171,43 @@ export class PetActor {
     // ---------- short moves ----------
     hop() {
         const s = this._sf;
-        this.body.remove_transition('translation-y');
-        this.body.ease({
+        const a = this.inner;
+        a.remove_transition('translation-y');
+        a.ease({
             translation_y: -10 * s, duration: 160, mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-            onComplete: () => this.body.ease({translation_y: 0, duration: 320, mode: Clutter.AnimationMode.EASE_OUT_BOUNCE}),
+            onComplete: () => a.ease({translation_y: 0, duration: 320, mode: Clutter.AnimationMode.EASE_OUT_BOUNCE}),
         });
     }
 
-    float() {
-        const s = this._sf;
-        for (const a of [this.body, this.acc]) {
-            a.ease({
-                translation_y: -6 * s, duration: 600, mode: Clutter.AnimationMode.EASE_IN_OUT_SINE,
-                onComplete: () => a.ease({translation_y: 0, duration: 600, mode: Clutter.AnimationMode.EASE_IN_OUT_SINE}),
+    // continuous gentle hover (the user asked for it); paused when asleep,
+    // locked or hidden behind windows
+    setBob(on) {
+        if (on === this._bobbing)
+            return;
+        this._bobbing = on;
+        this.rig.remove_transition('translation-y');
+        if (on) {
+            this.rig.translation_y = 0;
+            this.rig.ease({
+                translation_y: -5 * this._sf, duration: 1700, mode: Clutter.AnimationMode.EASE_IN_OUT_SINE,
+                repeatCount: -1, autoReverse: true,
             });
+        } else {
+            this.rig.ease({translation_y: 0, duration: 500, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
         }
+        dbg(`bob=${on}`);
     }
 
     sway() {
-        for (const a of [this.body, this.acc]) {
-            a.ease({
-                rotation_angle_z: 6, duration: 250, mode: Clutter.AnimationMode.EASE_IN_OUT_SINE,
-                onComplete: () => a.ease({
-                    rotation_angle_z: -6, duration: 500, mode: Clutter.AnimationMode.EASE_IN_OUT_SINE,
-                    onComplete: () => a.ease({rotation_angle_z: 0, duration: 250, mode: Clutter.AnimationMode.EASE_IN_OUT_SINE}),
-                }),
-            });
-        }
-        this.acc.set_pivot_point(0.5, 1);
+        const r = this.rig;
+        r.remove_transition('rotation-angle-z');
+        r.ease({
+            rotation_angle_z: 5, duration: 300, mode: Clutter.AnimationMode.EASE_IN_OUT_SINE,
+            onComplete: () => r.ease({
+                rotation_angle_z: -5, duration: 600, mode: Clutter.AnimationMode.EASE_IN_OUT_SINE,
+                onComplete: () => r.ease({rotation_angle_z: 0, duration: 300, mode: Clutter.AnimationMode.EASE_IN_OUT_SINE}),
+            }),
+        });
     }
 
     anchorPoint() {
@@ -227,10 +244,6 @@ export class PetActor {
             if (this._canIdle() && !this.body.hover)
                 this.setFrame(Math.random() < 0.5 ? 'look_l' : 'look_r', 1200);
         }, 'glance');
-        this._later(rnd(60000, 120000), () => {
-            if (this._canIdle() && this.floatEnabled !== false)
-                this.float();
-        }, 'float');
     }
 
     _canIdle() {
@@ -238,7 +251,7 @@ export class PetActor {
     }
 
     stopIdle() {
-        for (const k of ['blink', 'glance', 'float']) {
+        for (const k of ['blink', 'glance']) {
             if (this[`_t_${k}`]) {
                 GLib.source_remove(this[`_t_${k}`]);
                 this._timers.delete(this[`_t_${k}`]);
@@ -325,8 +338,8 @@ export class PetActor {
             this._grab = null;
             this._clampPosition();
             this.setFrame('squash', 250);
-            this.body.set_scale(1.08, 0.9);
-            this.body.ease({scale_x: 1, scale_y: 1, duration: 420, mode: Clutter.AnimationMode.EASE_OUT_ELASTIC});
+            this.inner.set_scale(1.08, 0.9);
+            this.inner.ease({scale_x: 1, scale_y: 1, duration: 420, mode: Clutter.AnimationMode.EASE_OUT_ELASTIC});
             this._savePos();
             this._hooks.moved?.();
             return Clutter.EVENT_STOP;
@@ -344,8 +357,8 @@ export class PetActor {
             this._lastClick = now;
             if (n >= 5) {
                 this.setFrame('dizzy', 2000);
-                this.body.ease({rotation_angle_z: 360, duration: 700, mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-                    onComplete: () => this.body.set_rotation_angle(Clutter.RotateAxis.Z_AXIS, 0)});
+                this.inner.ease({rotation_angle_z: 360, duration: 700, mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+                    onComplete: () => this.inner.set_rotation_angle(Clutter.RotateAxis.Z_AXIS, 0)});
             } else {
                 this.hop();
                 this.setFrame('boo', 600);

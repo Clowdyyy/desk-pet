@@ -10,7 +10,7 @@ import {PetActor, clearTextures, dbg} from './pet.js';
 import {Sources, PATHS, readJson} from './sources.js';
 import {Orbs} from './orbs.js';
 import {showBubble, hideBubble, bubbleActor} from './bubble.js';
-import {peekOrLocal, destroyPeek} from './peek.js';
+import {peekOrLocal, destroyPeek, isCovered} from './peek.js';
 import {PetMenu} from './menu.js';
 
 const NAMES = {claude: 'Claude', codex: 'Codex'};
@@ -48,6 +48,7 @@ export default class DeskPet extends Extension {
             contextMenu: () => this._menu.open(),
             save: () => save(s),
             restacked: () => {
+                this._checkCovered();
                 const b = bubbleActor();
                 if (b && b.get_parent() === global.window_group)
                     global.window_group.set_child_above_sibling(b, this._pet.actor);
@@ -120,7 +121,22 @@ export default class DeskPet extends Extension {
                 this._recompute();
             },
         });
+        // hidden-behind-windows check (pauses the hover); cheap, every 5 s
+        this._coverId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 5, () => {
+            this._checkCovered();
+            return GLib.SOURCE_CONTINUE;
+        });
         this._recompute();
+    }
+
+    _checkCovered() {
+        if (!this._pet)
+            return;
+        const c = isCovered(this._pet);
+        if (c !== this._covered) {
+            this._covered = c;
+            this._recompute();
+        }
     }
 
     _ctx() {
@@ -166,7 +182,9 @@ export default class DeskPet extends Extension {
             this._tint = tint;
             this._glow = glow;
         }
-        p.floatEnabled = !st.timer;
+        const bob = !st.idle && !st.locked && !this._covered;
+        p.setBob(bob);
+        this._orbs?.setBob(bob);
         this._syncSway(st.music && !st.idle && !st.locked);
     }
 
@@ -251,6 +269,9 @@ export default class DeskPet extends Extension {
     }
 
     _destroyPet() {
+        if (this._coverId)
+            GLib.source_remove(this._coverId);
+        this._coverId = 0;
         hideBubble(false);
         destroyPeek();
         this._syncSway(false);

@@ -132,19 +132,51 @@ def build():
     imgs = {k: to_img(v) for k, v in f.items()}
     imgs['body_stretch'] = fit16(imgs['body_idle'], 14, 16)
     imgs['body_squash'] = fit16(imgs['body_idle'], 16, 13)
-    hp = [list('.' * 16) for _ in range(16)]
-    for x in range(3, 13):
-        hp[0][x] = 'K'
-    for y in (1, 2, 3, 4):
-        hp[y][2] = hp[y][13] = 'K'
-    for y in (5, 6, 7, 8):
-        hp[y][0] = hp[y][1] = hp[y][14] = hp[y][15] = 'A'
+    # headphones on the 24x24 glow grid (body sits at offset 4,4): band on the
+    # crown, big cups sticking out at ear level
+    PAL['K'], PAL['L'], PAL['C'], PAL['R'], PAL['Q'] = 0x39404F, 0x8C97B0, 0x39404F, 0xFF8FAB, 0xFFC7D6
+    hp_rows = [
+        "........................",
+        "........................",
+        "........KKKKKKKK........",
+        "......KKLLLLLLLLKK......",
+        ".....KLK........KLK.....",
+        "....KLK..........KLK....",
+        "...KLK............KLK...",
+        "...KK..............KK...",
+        "..CCCC............CCCC..",
+        ".CQRRC............CRRQC.",
+        ".CRRRC............CRRRC.",
+        ".CRRRC............CRRRC.",
+        ".CRRRC............CRRRC.",
+        "..CCCC............CCCC..",
+    ] + ["." * 24] * 10
+    hp = [list(r) for r in hp_rows]
     imgs['acc_headphones'] = to_img(hp)
-    orb = [".WWW.", "WWWWW", "WWWWW", "WWWWW", ".WWW."]
-    PAL['O'], PAL['G'], PAL['Y'] = 0xE8833A, 0x8A93A0, 0xFFC9A0
-    imgs['orb_claude'] = small([r.replace('W', 'O') for r in orb[:1]] + ["OOYOO", "OYYYO", "OOYOO"] + [orb[4].replace('W', 'O')])
-    imgs['orb_codex'] = small(orb)
-    imgs['orb_none'] = small([r.replace('W', 'G') for r in orb])
+    # limit wisps: 7x10 pixel flames (bottom aligned), size shows what is left
+    FL = {
+        'full': ["...O...", "...O...", "..OMO..", "..OMO.O", ".OMMMOO", ".OMCMO.", "OMMCCMO", "OMCCCMO", "OMMCMMO", ".OOOOO."],
+        'mid': ["...O...", "..OMO..", "..OMMO.", ".OMCMO.", "OMMCCMO", "OMCCCMO", "OMMCMMO", ".OOOOO."],
+        'low': ["...O...", "..OMO..", ".OMCMO.", ".OMCMO.", "..OOO.."],
+        'out': ["..G....", "...G...", "..G.G..", "...G...", "..GGG..", ".GHHHG."],
+    }
+    FC = {'claude': (0xE8833A, 0xFFA15C, 0xFFE0B8), 'codex': (0x6FA8FF, 0xB8D6FF, 0xFFFFFF)}
+    PAL['G'], PAL['H'] = 0x8A93A0, 0xB5BCC6
+
+    def flame(rows):
+        im = Image.new('RGBA', (7, 10), (0, 0, 0, 0))
+        im.paste(to_img([list(r) for r in rows]), (0, 10 - len(rows)))
+        return im
+    for who, (o, m, c) in FC.items():
+        PAL['O'], PAL['M'], PAL['C'] = o, m, c
+        for lvl in ('full', 'mid', 'low'):
+            imgs[f'flame_{who}_{lvl}'] = flame(FL[lvl])
+        sil = Image.new('L', (11, 14), 0)
+        sil.paste(imgs[f'flame_{who}_full'].getchannel('A'), (2, 2))
+        halo = Image.new('RGBA', (11, 14), ((o >> 16), (o >> 8) & 255, o & 255, 0))
+        halo.putalpha(sil.filter(ImageFilter.GaussianBlur(1.6)).point(lambda p: 0 if p < 6 else int(p * 0.7)))
+        imgs[f'flameglow_{who}'] = halo
+    imgs['flame_out'] = flame(FL['out'])
     imgs['icon_clock'] = small([".WWW.", "WWEWW", "WWEEW", "WWWWW", ".WWW."])
     imgs['zzz'] = small(["ZZZZ.", "..Z..", ".Z...", "ZZZZ.", "....."])
     for t in TINTS:

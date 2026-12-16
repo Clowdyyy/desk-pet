@@ -107,6 +107,12 @@ at(36000, 'notif check', () => {
     log('tray sources=' + q.map(s => s.title + ':' + s.notifications?.map(n => n.body).join('/')).join(';'));
 });
 at(36500, 'garbage limits', () => write('limits.json', '{oops'));
+at(37000, 'music+limits', () => {
+    ext()._sources._h.music(true);
+    write('limits.json', {updated: nowS(), claude: {five_hour: {used: 30, resets_at: nowS() + 6000}, seven_day: {used: 70, resets_at: nowS() + 90000}},
+        codex: {five_hour: {used: 85, resets_at: nowS() + 6000}}});
+});
+at(37800, 'headphones shot', () => shot('headphones.png'));
 at(38000, 'battery', () => ext()._sources._h.battery({level: 15, charging: false}));
 at(39000, 'menu', () => {
     ext()._menu.open();
