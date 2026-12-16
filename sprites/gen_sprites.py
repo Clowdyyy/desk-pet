@@ -140,7 +140,11 @@ def build():
     for y in (5, 6, 7, 8):
         hp[y][0] = hp[y][1] = hp[y][14] = hp[y][15] = 'A'
     imgs['acc_headphones'] = to_img(hp)
-    imgs['orb'] = small([".WWW.", "WWWWW", "WWWWW", "WWWWW", ".WWW."])
+    orb = [".WWW.", "WWWWW", "WWWWW", "WWWWW", ".WWW."]
+    PAL['O'], PAL['G'], PAL['Y'] = 0xE8833A, 0x8A93A0, 0xFFC9A0
+    imgs['orb_claude'] = small([r.replace('W', 'O') for r in orb[:1]] + ["OOYOO", "OYYYO", "OOYOO"] + [orb[4].replace('W', 'O')])
+    imgs['orb_codex'] = small(orb)
+    imgs['orb_none'] = small([r.replace('W', 'G') for r in orb])
     imgs['icon_clock'] = small([".WWW.", "WWEWW", "WWEEW", "WWWWW", ".WWW."])
     imgs['zzz'] = small(["ZZZZ.", "..Z..", ".Z...", "ZZZZ.", "....."])
     for t in TINTS:

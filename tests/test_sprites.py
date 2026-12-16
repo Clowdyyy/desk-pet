@@ -6,7 +6,7 @@ A = Path(__file__).resolve().parent.parent / 'extension' / 'desk-pet@clowdy' / '
 BODY = ['idle', 'blink', 'look_l', 'look_r', 'sleepy', 'sleep', 'happy', 'boo',
         'dizzy', 'shh', 'yawn', 'stretch', 'squash']
 TINTS = ['blue', 'mint', 'lavender', 'pink', 'gold']
-OTHER = ['acc_headphones', 'orb', 'icon_clock', 'zzz'] + [f'glow_{t}' for t in TINTS]
+OTHER = ['acc_headphones', 'orb_claude', 'orb_codex', 'orb_none', 'icon_clock', 'zzz'] + [f'glow_{t}' for t in TINTS]
 PALETTE = {0xD6E1EC, 0xA7B8CB, 0xF3F7FB, 0x2B3440, 0xFFFFFF, 0xF4AFC0, 0x6B7A8C}
 
 
