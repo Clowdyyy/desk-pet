@@ -96,13 +96,37 @@ def write_atomic(path, data):
         raise
 
 
-def main(out_path=OUT):
-    data = {'updated': int(time.time()), 'claude': None, 'codex': None}
-    for key, fn in (('claude', read_claude), ('codex', read_codex)):
+def _load(path):
+    try:
+        return json.loads(Path(path).read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def main(out_path=OUT, retry_delay=3):
+    now = int(time.time())
+    data = {'updated': now, 'claude': None, 'claude_at': None, 'codex': None}
+    try:
+        data['codex'] = read_codex()
+    except Exception:
+        pass
+    claude = None
+    for attempt in range(2):
         try:
-            data[key] = fn()
+            claude = read_claude()
         except Exception:
-            data[key] = None
+            claude = None
+        if claude or attempt:
+            break
+        time.sleep(retry_delay)
+    if claude:
+        data['claude'], data['claude_at'] = claude, now
+    else:
+        # the usage endpoint is rate limited: keep the last good reading for 30 min
+        prev = _load(out_path)
+        at = prev.get('claude_at')
+        if prev.get('claude') and isinstance(at, (int, float)) and now - at < 1800:
+            data['claude'], data['claude_at'] = prev['claude'], at
     try:
         write_atomic(out_path, data)
     except OSError:

@@ -82,6 +82,27 @@ class LimitsTests(unittest.TestCase):
             self.assertIsNone(data['codex'])
             self.assertNotIn('SECRET', out.read_text())
 
+    def test_main_keeps_recent_claude_on_failure(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / 'limits.json'
+            prev = {'five_hour': {'used': 40.0, 'resets_at': 1}}
+            out.write_text(json.dumps({'updated': int(time.time()) - 60, 'claude': prev,
+                                       'claude_at': int(time.time()) - 600, 'codex': None}))
+            orig = (L.read_codex, L.read_claude)
+            try:
+                L.read_codex = lambda *a, **k: None
+                L.read_claude = lambda *a, **k: None
+                L.main(out_path=out, retry_delay=0)
+                self.assertEqual(json.loads(out.read_text())['claude'], prev)
+                # too old (> 30 min): dropped
+                data = json.loads(out.read_text())
+                data['claude_at'] = int(time.time()) - 3600
+                out.write_text(json.dumps(data))
+                L.main(out_path=out, retry_delay=0)
+                self.assertIsNone(json.loads(out.read_text())['claude'])
+            finally:
+                L.read_codex, L.read_claude = orig
+
 
 if __name__ == '__main__':
     unittest.main()
