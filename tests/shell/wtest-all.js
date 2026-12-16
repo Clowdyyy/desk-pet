@@ -155,8 +155,9 @@ at(48000, 'peek', () => {
     e._lastBreakNag = null;
     e._onTick();
 });
-at(48900, 'peek shot', () => shot('peek.png'));
-at(52500, 'on top', () => {
+at(50200, 'peek shot', () => { shot('peek.png'); log('visit pos=' + pet().actor.x + ',' + pet().actor.y + ' onTop=' + pet().onTop); });
+at(56500, 'visit back', () => log('after visit pos=' + pet().actor.x + ',' + pet().actor.y + ' onTop=' + pet().onTop + ' home=' + pet().homeXY()));
+at(53300, 'on top', () => {
     ext()._pet.setOnTop(true);
     ext()._checkCovered();
     log('parent=' + pet().actor.get_parent().name + ' covered=' + ext()._covered);

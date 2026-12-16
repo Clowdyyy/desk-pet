@@ -42,50 +42,85 @@ export function peekOrLocal(ctx, text, frame) {
         dbg('peek=skipped-fullscreen');
         return;
     }
-    destroyPeek();
-    const mon = Main.layoutManager.monitors[mi] ?? Main.layoutManager.primaryMonitor;
+    visit(ctx, mi, text, frame);
+}
+
+// The pet itself flies over (above the windows) to the monitor the user is
+// looking at, lands left of the notification banners, speaks and flies home.
+let _visit = null;
+
+function visit(ctx, mi, text, frame) {
+    const {pet} = ctx;
+    if (_visit) { // already visiting: just say the new thing
+        _visit.text = text;
+        if (_visit.arrived)
+            arrive();
+        return;
+    }
     const wa = Main.layoutManager.getWorkAreaForMonitor(mi);
-    const c = pet.cell;
-    const box = new St.Widget({width: 24 * c, height: 24 * c, reactive: false});
-    const glow = sprite(dir, `glow_${settings.tint}`, 24 * c, 24 * c, false);
-    const body = sprite(dir, `body_${frame}`, 16 * c, 16 * c);
-    body.set_position(4 * c, 4 * c);
-    body.opacity = 209;
-    box.add_child(glow);
-    box.add_child(body);
-    Main.layoutManager.uiGroup.add_child(box);
-    const x = wa.x + wa.width - 24 * c - 24;
-    const yIn = wa.y + wa.height - 24 * c - 12;
-    box.set_position(x, mon.y + mon.height + 4);
-    _peek = box;
-    dbg(`peek=${frame}`);
-    box.ease({
-        y: yIn, duration: 400, mode: Clutter.AnimationMode.EASE_OUT_BACK,
-        onComplete: () => {
-            if (_peek !== box)
-                return;
-            showBubble(Main.layoutManager.uiGroup, box, [x + 12 * c, yIn + 2 * c], text);
-            box._t = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 4000, () => {
-                box._t = 0;
-                box.ease({
-                    y: mon.y + mon.height + 4, duration: 400, mode: Clutter.AnimationMode.EASE_IN_QUAD,
-                    onComplete: () => destroyPeek(box),
-                });
-                return GLib.SOURCE_REMOVE;
-            });
-        },
+    const banner = Math.max(560, (Main.messageTray._bannerBin?.width ?? 0) + 40);
+    const x = Math.max(wa.x + 20, wa.x + wa.width - banner - pet.size);
+    const y = wa.y + wa.height - pet.size - 16;
+    _visit = {text, frame, wasOnTop: !!pet.onTop, arrived: false, timer: 0, pet};
+    pet.stopIdle();
+    pet.cancelWander();
+    if (!pet.onTop)
+        pet.setOnTop(true);
+    dbg(`peek=${frame} visit monitor ${mi}`);
+    pet.flyTo(x, y, () => {
+        if (!_visit)
+            return;
+        _visit.arrived = true;
+        arrive();
+    }, true);
+}
+
+function arrive() {
+    const v = _visit;
+    dbg('visit arrived');
+    v.pet.setFrame(v.frame, 4500);
+    v.pet.hop();
+    showBubble(v.pet.actor.get_parent(), v.pet.actor, v.pet.anchorPoint(), v.text, 4500);
+    if (v.timer)
+        GLib.source_remove(v.timer);
+    v.timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 5200, () => {
+        v.timer = 0;
+        goHome(true);
+        return GLib.SOURCE_REMOVE;
     });
 }
 
-export function destroyPeek(only = null) {
-    if (!_peek || (only && only !== _peek))
+function goHome(animate) {
+    const v = _visit;
+    if (!v)
         return;
-    if (_peek._t)
-        GLib.source_remove(_peek._t);
-    _peek.destroy();
-    _peek = null;
+    if (v.timer)
+        GLib.source_remove(v.timer);
+    const pet = v.pet;
+    dbg(`visit going home animate=${animate}`);
+    const done = () => {
+        dbg('visit home');
+        if (_visit !== v)
+            return;
+        _visit = null;
+        if (!v.wasOnTop)
+            pet.setOnTop(false);
+        pet.startIdle();
+    };
+    const [hx, hy] = pet.homeXY();
+    if (animate) {
+        pet.flyTo(hx, hy, done, true);
+    } else {
+        pet.cancelFlight();
+        pet.actor.set_position(hx, hy);
+        done();
+    }
 }
 
-export function peekActor() {
-    return _peek;
+export function visiting() {
+    return !!_visit;
+}
+
+export function destroyPeek() {
+    goHome(false);
 }

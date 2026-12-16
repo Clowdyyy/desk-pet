@@ -427,7 +427,7 @@ export class PetActor {
     }
 
     // smooth flight along a gentle arc (two eased halves through a lifted midpoint)
-    flyTo(x, y, onDone = null) {
+    flyTo(x, y, onDone = null, fast = false) {
         this.cancelFlight();
         const [x0, y0] = [this.actor.x, this.actor.y];
         const dist = Math.hypot(x - x0, y - y0);
@@ -435,7 +435,7 @@ export class PetActor {
             onDone?.();
             return;
         }
-        const ms = Math.min(9000, 2500 + dist * 6);
+        const ms = fast ? Math.min(1800, 700 + dist * 0.6) : Math.min(9000, 2500 + dist * 6);
         const lift = Math.min(120, dist * 0.25) * this._sf;
         const mx = (x0 + x) / 2, my = Math.min(y0, y) - lift;
         const f = this._flight = {};
@@ -460,9 +460,18 @@ export class PetActor {
         dbg(`fly to ${Math.round(x)},${Math.round(y)} in ${Math.round(ms)}ms`);
     }
 
+    cancelWander() {
+        if (this._t_wanderStay) {
+            GLib.source_remove(this._t_wanderStay);
+            this._timers.delete(this._t_wanderStay);
+            this._t_wanderStay = 0;
+        }
+    }
+
     cancelFlight() {
         if (!this._flight)
             return;
+        dbg('flight cancelled');
         this._flight = null;
         this.actor.remove_transition('x');
         this.actor.remove_transition('y');

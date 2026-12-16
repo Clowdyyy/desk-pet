@@ -10,7 +10,7 @@ import {PetActor, clearTextures, dbg} from './pet.js';
 import {Sources, PATHS, readJson} from './sources.js';
 import {Orbs} from './orbs.js';
 import {showBubble, hideBubble, bubbleActor} from './bubble.js';
-import {peekOrLocal, destroyPeek, isCovered} from './peek.js';
+import {peekOrLocal, destroyPeek, isCovered, visiting} from './peek.js';
 import {PetMenu} from './menu.js';
 
 const NAMES = {claude: 'Claude', codex: 'Codex'};
@@ -217,7 +217,7 @@ export default class DeskPet extends Extension {
             this._wanderId = 0;
             const st = this._state, p = this._pet;
             if (p && this._settings.wander && !st.idle && !st.locked && !st.timer && !this._covered &&
-                !p.flying && !p._dragging && !this._menu?.menu.isOpen)
+                !p.flying && !visiting() && !p._dragging && !this._menu?.menu.isOpen)
                 p.wander();
             if (this._pet)
                 this._scheduleWander();
