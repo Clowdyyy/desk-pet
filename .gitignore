@@ -2,15 +2,9 @@ __pycache__/
 *.pyc
 .superpowers/
 
-# private notes, never published
-docs/design.md
-docs/superpowers/
-
-# keys and local state
+# keys, recordings and local state never belong here
 *.key
 .env*
 *.wav
 *.log
 /out/
-# old generated sprites (a running older version may still read them)
-extension/desk-pet@clowdy/assets/

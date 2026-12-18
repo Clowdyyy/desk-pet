@@ -1,11 +1,14 @@
+import array
+import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'extension' / 'desk-pet@clowdy'))
 import desk_pet_wake as W  # noqa: E402
 
-w = lambda text, conf=1.0: [(x, conf) for x in text.split()]
+w = str.split
 
 
 class WakeTest(unittest.TestCase):
@@ -18,14 +21,11 @@ class WakeTest(unittest.TestCase):
         for text in ['эй будь добр', 'будильник поставь', 'привет боря', 'слушай бухгалтер звонил']:
             self.assertIsNone(W.find_wake(w(text), 'Бу'), text)
 
-    def test_unsure_name_does_not_wake(self):
-        self.assertIsNone(W.find_wake([('эй', 1.0), ('бу', 0.4)], 'Бу'))
-
     def test_other_name(self):
         self.assertEqual(W.find_wake(w('эй каспер'), 'Каспер'), 2)
         self.assertIsNone(W.find_wake(w('эй бу'), 'Каспер'))
 
-    def test_name_vosk_does_not_know(self):
+    def test_name_in_pieces(self):
         self.assertEqual(W.find_wake(w('привет а сми какая погода'), 'Асми'), 3)
         self.assertEqual(W.find_wake(w('слушай а сми открой терминал'), 'Асми)'), 3)
         self.assertEqual(W.find_wake(w('эй осми'), 'Асми'), 2)
@@ -38,6 +38,108 @@ class WakeTest(unittest.TestCase):
         self.assertEqual(W.find_wake(w('бу'), 'Бу'), 1)
         self.assertIsNone(W.find_wake(w('открой ютуб асми'), 'Асми'))
         self.assertIsNone(W.find_wake(w('а самое главное'), 'Асми'))
+
+    def test_how_the_model_really_hears_an_unknown_name(self):
+        for text in ['привет асме', 'привет астме', 'привет асами', 'эй астме', 'слушай а сме', 'привет а сми']:
+            self.assertEqual(W.find_wake(w(text), 'Асми'), len(text.split()), text)
+        for text in ['привет а сам ты как', 'а с ними все хорошо', 'привет как дела', 'привет ася', 'эй осень', 'слушай а самолет']:
+            self.assertIsNone(W.find_wake(w(text), 'Асми'), text)
+
+    def test_unclear_call_word_needs_a_clearer_name(self):
+        for text in ['и асме', 'ты тасми сделай громче', 'эй асмисделай громче']:
+            self.assertIsNotNone(W.find_wake(w(text), 'Асми'), text)
+        for text in ['и сами', 'ты там', 'и астма', 'ты сама', 'и осень', 'а сам ты']:
+            self.assertIsNone(W.find_wake(w(text), 'Асми'), text)
+
+    def test_learned_variants(self):
+        self.assertIsNone(W.find_wake(w('привет властны'), 'Асми'))
+        self.assertEqual(W.find_wake(w('привет властны открой ютуб'), 'Асми', ['властны']), 2)
+        self.assertEqual(W.learn(w('привет астме'), 'Асми'), 'астме')
+        self.assertEqual(W.learn(w('эй а сне'), 'Асми'), 'асне')
+        self.assertIsNone(W.learn(w('какая сегодня погода на улице'), 'Асми'))
+        self.assertIsNone(W.learn(w('привет'), 'Асми'))
+
+    def test_name_in_other_letters(self):
+        self.assertEqual(W.in_script('Casper', 'ru'), 'каспер')
+        self.assertEqual(W.in_script('Асми', 'en'), 'asmi')
+        self.assertEqual(W.find_wake(w('hey boo open firefox'), 'Boo', lang='en'), 2)
+
+
+class HintsTest(unittest.TestCase):
+    def test_pieces(self):
+        pieces = {'\u2581', '\u2581при', 'ве', 'т', 'в', 'е', '\u2581а', 'с', 'ми', '\u2581э', 'й'}
+        self.assertEqual(W.split_word('привет', pieces), ['\u2581при', 'ве', 'т'])
+        self.assertEqual(W.split_word('щука', pieces), [])
+        self.assertEqual(W.name_hints('асми', 'ru', pieces), ['\u2581а с ми', '\u2581при ве т \u2581а с ми', '\u2581э й \u2581а с ми'])
+        self.assertEqual(W.name_hints('бу', 'ru', pieces), [])
+
+
+class FakeRec:
+    """Speech model stand-in: a phrase ends with these words when the sound reaches that chunk."""
+    def __init__(self, finals):
+        self.finals, self.n, self.last = finals, 0, []
+
+    def feed(self, chunk):
+        self.n += 1
+        self.last = self.finals.get(self.n, '').split()
+        return bool(self.last)
+
+    def words(self):
+        return []
+
+    def finish(self):
+        return self.last
+
+    def reset(self):
+        self.last = []
+
+
+def tone(level, seconds):
+    return [array.array('h', [level, -level] * 800).tobytes()] * round(seconds * 10)
+
+
+class ListenerTest(unittest.TestCase):
+    def run_audio(self, chunks, finals, **kw):
+        with tempfile.TemporaryDirectory() as d:
+            ear = W.Listener(FakeRec(finals), 'Бу', Path(d) / 'x.wav', **kw)
+            out = []
+            for i, c in enumerate(chunks):
+                out += [(round(i / 10, 1), e) for e in ear.feed(c)]
+        return out
+
+    def test_request_ends_soon_after_speech_even_in_a_loud_room(self):
+        for room in (20, 700):
+            # 2 s room, 1 s "эй бу" + 0.6 s pause (the phrase ends), 2 s request, then only the room
+            audio = tone(room, 2) + tone(4000, 1) + tone(room, .6) + tone(4000, 2) + tone(room, 8)
+            ev = self.run_audio(audio, {22: 'эй бу'})
+            self.assertEqual([e['type'] for _, e in ev], ['wake', 'utterance'], room)
+            self.assertLessEqual(ev[1][0], 6.6, room)  # speech ended at 5.6 s
+
+    def test_silence_after_wake(self):
+        ev = self.run_audio(tone(20, 1) + tone(4000, 1) + tone(20, 9), {15: 'эй бу'})
+        self.assertEqual([e['type'] for _, e in ev], ['wake', 'silence'])
+
+    def test_pause_between_call_and_name(self):
+        with tempfile.TemporaryDirectory() as d:
+            ear = W.Listener(FakeRec({10: 'эй', 20: 'асме', 60: 'эй', 90: 'асму'}), 'Асми', Path(d) / 'x')
+            ev = [e['type'] for c in tone(20, 2) + tone(4000, 2.5) for e in ear.feed(c)]
+        self.assertEqual(ev, ['wake'])
+
+    def test_quiet_room_does_not_run_the_recogniser(self):
+        rec = FakeRec({})
+        ear = W.Listener(rec, 'Бу', 'x')
+        for c in tone(20, 30):
+            ear.feed(c)
+        self.assertEqual(rec.n, 0)
+
+    def test_commands(self):
+        ear = W.Listener(FakeRec({}), 'Асми', 'x')
+        ear.command('names ["астме"]')
+        self.assertEqual(ear.variants, ['астме'])
+        ear.command('train 3')
+        self.assertEqual((ear.state, ear.train_left), ('train', 3))
+        ear.command('pause')
+        self.assertEqual(ear.state, 'paused')
 
 
 if __name__ == '__main__':

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Ask Gemini on behalf of the desk pet (mini "Jarvis").
+"""Gemini client of the desk pet (mini "Jarvis"): requests, model choice, music search.
+desk_pet_agent.py runs the conversation; run directly this file only does --music, --locate and --check.
 
-stdin:  {"text": str, "name": str, "history": [{"role": "user"|"model", "text": str}],
+request:  {"text": str, "name": str, "history": [{"role": "user"|"model", "text": str}],
          "context": {label: value}, "clipboard": str|null,
          "image_path": png of the screen|null, "audio_path": wav of the user's voice|null}
-stdout: {"ok": true, "say": str, "heard": str|null, "actions": [{"name": str, "args": {}}], "model": str}
-        {"ok": false, "error": "nokey"|"badkey"|"region"|"quota"|"net"|"http", "detail": str}
+answer:  {"ok": true, "say": str, "heard": str|null, "actions": [{"name": str, "args": {}}], "model": str}
+        {"ok": false, "error": "nokey"|"badkey"|"region"|"quota"|"net"|"slow"|"http", "detail": str}
 
 The API key lives in ~/.config/desk-pet/gemini.key (mode 600) and is never printed.
 Only what the user typed, the short history, counts/percentages from the pet
@@ -16,20 +17,42 @@ that happens to be there cannot make the pet do things.
 import base64
 import json
 import os
+import queue
 import re
-import urllib.parse
+import socket
 import sys
+import threading
+import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
 CONFIG = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config')
 CACHE = Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache')
 KEY_FILE = CONFIG / 'desk-pet' / 'gemini.key'
-MODEL_CACHE = CACHE / 'desk-pet' / 'gemini-model'
-MODELS = ['gemini-flash-latest', 'gemini-flash-lite-latest']
+# fast = answers in about a second; smart = thinks longer, better at several steps. Each list is
+# tried in order; a model that just failed (busy, out of quota) rests for a while (HEALTH).
+FAST = ['gemini-flash-lite-latest', 'gemini-3.1-flash-lite', 'gemini-3-flash-preview']
+SMART = ['gemini-3-flash-preview', 'gemini-flash-latest', 'gemini-flash-lite-latest']
+MODELS = FAST
+HEALTH = CACHE / 'desk-pet' / 'model-health.json'
+REST_S = {'quota': 900, 'http': 120, 'slow': 180, 'model': 86400}
 API = 'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent'
-TIMEOUT = 20
+TIMEOUT = 12        # one request; then the next model gets its turn
+HEDGE_S = 4.0       # no answer after this long: ask the next model too, the first answer wins
+
+LANG = 'ru'         # language of the pet's own words: 'ru' or 'en' (from the request)
+
+
+def tr(ru, en):
+    return en if LANG == 'en' else ru
+
+
+def set_lang(lang):
+    global LANG
+    LANG = 'en' if lang == 'en' else 'ru'
+
 
 TOOLS = [{'functionDeclarations': [
     {'name': 'open_app', 'description': 'Open an installed desktop application by its name (e.g. "Firefox", "Telegram", "Files", "Calculator", "Settings").',
@@ -54,6 +77,12 @@ TOOLS = [{'functionDeclarations': [
     {'name': 'volume', 'description': 'Change the sound volume. percent is used only with action "set".',
      'parameters': {'type': 'object', 'properties': {'action': {'type': 'string', 'enum': ['up', 'down', 'set', 'mute', 'unmute']},
                                                      'percent': {'type': 'integer'}}, 'required': ['action']}},
+    {'name': 'audio_output', 'description': 'Where the sound goes. list = show speakers/headphones and which one is in use; '
+     'set = switch the sound to a device by (approximate) name. Also fixes muffled Bluetooth headphones: '
+     'quality=music (stereo, good sound, no headset microphone) or quality=call (handsfree: microphone works, muffled sound).',
+     'parameters': {'type': 'object', 'properties': {'action': {'type': 'string', 'enum': ['list', 'set']},
+                                                     'device': {'type': 'string'},
+                                                     'quality': {'type': 'string', 'enum': ['music', 'call']}}, 'required': ['action']}},
     {'name': 'do_not_disturb', 'description': 'Turn "do not disturb" (hide notification banners) on or off.',
      'parameters': {'type': 'object', 'properties': {'on': {'type': 'boolean'}}, 'required': ['on']}},
     {'name': 'lock_screen', 'description': 'Lock the screen.', 'parameters': {'type': 'object', 'properties': {}}},
@@ -65,14 +94,21 @@ TOOLS = [{'functionDeclarations': [
     {'name': 'fly_around', 'description': 'Take a short flight around the screen now and come back.',
      'parameters': {'type': 'object', 'properties': {}}},
     {'name': 'pet_setting', 'description': 'Turn one of your own settings on or off: on_top = stay above windows; '
-     'wander = fly around by yourself from time to time; mail = announce new e-mails; app_notifications = announce app notifications; '
-     'limit_flames = the two flames showing Claude/Codex limits; break, meals, water, eyes, night = those reminders.',
+     'wander = fly around by yourself from time to time; trail = leave sparkles while flying; mail = announce new e-mails; app_notifications = announce app notifications; '
+     'limit_flames = the little flames beside you (AI limits, battery, memory...); break, meals, water, eyes, night = those reminders.',
      'parameters': {'type': 'object', 'properties': {'name': {'type': 'string', 'enum': [
-         'on_top', 'wander', 'mail', 'app_notifications', 'limit_flames', 'break', 'meals', 'water', 'eyes', 'night']},
+         'on_top', 'wander', 'trail', 'mail', 'app_notifications', 'limit_flames', 'break', 'meals', 'water', 'eyes', 'night']},
          'on': {'type': 'boolean'}}, 'required': ['name', 'on']}},
-    {'name': 'set_color', 'description': 'Change the colour of your glow.',
-     'parameters': {'type': 'object', 'properties': {'color': {'type': 'string', 'enum': ['blue', 'mint', 'lavender', 'pink', 'gold']}},
-                    'required': ['color']}},
+    {'name': 'set_look', 'description': 'Change how you look. part=random surprises the user with a new look. Values: '
+     'glow: blue mint lavender pink gold coral lime cyan white violet; '
+     'skin (body colour): classic cream mint rose sky lilac ember midnight slime mono; '
+     'shape: ghost cat drop jelly bunny; eyes: classic big dot star sleepy cool; '
+     'hat: none auto crown wizard party santa beanie tophat flower bow halo horns cap pumpkin; '
+     'face: none glasses shades monocle mustache mask; neck: none scarf bowtie medal bell; '
+     'size: small normal large huge; opacity: ghostly normal solid.',
+     'parameters': {'type': 'object', 'properties': {
+         'part': {'type': 'string', 'enum': ['glow', 'skin', 'shape', 'eyes', 'hat', 'face', 'neck', 'size', 'opacity', 'random']},
+         'value': {'type': 'string'}}, 'required': ['part']}},
     {'name': 'look_at_screen', 'description': 'Take a screenshot of the screen the user is looking at and answer about it. '
      'Call ONLY when the user refers to something on the screen ("what is this", "solve the task on the screen", "what does this error mean", "translate this").',
      'parameters': {'type': 'object', 'properties': {}}},
@@ -105,9 +141,9 @@ def system_prompt(name, context, actions, voice=False, screen=False):
     parts = [
         f'Ты — {name}, маленький светящийся пиксельный призрак. Ты живёшь прямо на рабочем столе Linux (GNOME) '
         'у своего человека и помогаешь ему, как маленький Джарвис. Ты не заперт в окне: ты летаешь по всему экрану '
-        'и между мониторами, можешь жить под окнами или поверх них, светишься разными цветами, рядом с тобой два огонька '
-        'лимитов Claude и Codex. Тебя зовут щелчком, тебя можно гладить, водя мышкой туда-сюда.',
-        'Отвечай на языке вопроса (обычно по-русски). Коротко: 1–2 предложения, до 200 знаков. '
+        'и между мониторами, можешь жить под окнами или поверх них, менять цвет, форму и наряды. '
+        'Тебя зовут щелчком или голосом, тебя можно гладить, водя мышкой туда-сюда.',
+        'Отвечай на языке вопроса' + tr(' (обычно по-русски)', ' (usually English)') + '. Коротко: 1–2 предложения, до 200 знаков. '
         'Если просят объяснить или рассказать подробно — до 600 знаков. '
         'Только простой текст: без markdown, звёздочек, заголовков и списков. Дружелюбно и чуть озорно, без сюсюканья.',
         'Не выдумывай: свежих новостей, курсов и погоды за окном ты не знаешь — так и скажи'
@@ -115,7 +151,9 @@ def system_prompt(name, context, actions, voice=False, screen=False):
     ]
     if actions:
         parts.append('Если просят что-то сделать на компьютере, вызови подходящую функцию и одной фразой скажи, что делаешь. '
-                     'Если такой функции нет, честно скажи, что пока так не умеешь.')
+                     'Делай ровно то, что просят: ничего лишнего не открывай и не запускай. Просят несколько дел — вызови несколько функций. '
+                     'Если часть просьбы выполнить нечем (например, открыть конкретный чат), сделай остальное и честно скажи, чего не умеешь. '
+                     'Фраза могла прийти голосом: слова бывают искажены, названия приложений и песен пойми по смыслу.')
     if screen:
         parts.append('К сообщению приложен снимок экрана, на который сейчас смотрит человек (и ты сам где-то на нём). '
                      'Отвечай про то, что на нём. Задачи решай по шагам, но коротко; можно до 800 знаков.')
@@ -163,16 +201,6 @@ def read_b64(path, limit=15 * 1024 * 1024):
     return base64.b64encode(data).decode() if 0 < len(data) <= limit else None
 
 
-def split_heard(text):
-    """'🎤 открой телеграм\nОткрываю!' -> ('открой телеграм', 'Открываю!')"""
-    t = (text or '').lstrip()
-    if not t.startswith('🎤'):
-        return None, text
-    first, _, rest = t.partition('\n')
-    heard = first.lstrip('🎤').strip().strip('«»"').strip()
-    return heard or None, rest.strip()
-
-
 def parse_response(data):
     """-> (say, actions). Thought parts are skipped; unknown functions dropped."""
     say, actions = [], []
@@ -218,105 +246,157 @@ def post(model, key, body):
         return json.load(resp)
 
 
-def model_order():
+def _health():
+    try:
+        h = json.loads(HEALTH.read_text())
+        return h if isinstance(h, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def mark_model(model, kind):
+    """Remember that a model failed (kind) or works again (None), so the next question does not wait for it."""
+    h = _health()
+    if kind is None:
+        if model not in h:
+            return
+        h.pop(model)
+    else:
+        h[model] = int(time.time()) + REST_S.get(kind, 120)
+    try:
+        HEALTH.parent.mkdir(parents=True, exist_ok=True)
+        tmp = HEALTH.with_suffix(f'.{os.getpid()}.{threading.get_ident()}')
+        tmp.write_text(json.dumps(h))
+        os.replace(tmp, HEALTH)
+    except OSError:
+        pass
+
+
+def model_order(models=None):
+    """Healthy models first, in order; resting ones stay as the last resort."""
     env = os.environ.get('DESK_PET_GEMINI_MODEL')
     if env:
         return [env]
-    order = list(MODELS)
+    models = list(models or MODELS)
+    h, now = _health(), time.time()
+    resting = [m for m in models if isinstance(h.get(m), (int, float)) and h[m] > now]
+    return [m for m in models if m not in resting] + resting
+
+
+def _attempt(model, key, body, poster):
+    """-> (data, None) or (None, error dict)"""
     try:
-        last = MODEL_CACHE.read_text().strip()
-        if last in order:
-            order.remove(last)
-            order.insert(0, last)
-    except OSError:
-        pass
-    return order
-
-
-def remember_model(model):
-    try:
-        MODEL_CACHE.parent.mkdir(parents=True, exist_ok=True)
-        MODEL_CACHE.write_text(model)
-    except OSError:
-        pass
-
-
-def call_models(body, key, poster):
-    """Try the models in order. -> (data, model) or (None, error dict)."""
-    last = {'ok': False, 'error': 'http', 'detail': ''}
-    for model in model_order():
+        return poster(model, key, body), None
+    except urllib.error.HTTPError as e:
         try:
-            return poster(model, key, body), model
-        except urllib.error.HTTPError as e:
+            detail = e.read().decode(errors='replace')[:400]
+        except Exception:
+            detail = ''
+        return None, {'ok': False, 'error': classify_error(e.code, detail), 'detail': f'{model}: HTTP {e.code}'}
+    except (TimeoutError, socket.timeout):
+        return None, {'ok': False, 'error': 'slow', 'detail': f'{model}: timeout'}
+    except urllib.error.URLError as e:
+        kind = 'slow' if isinstance(e.reason, TimeoutError) else 'net'
+        return None, {'ok': False, 'error': kind, 'detail': f'{model}: {type(e.reason).__name__}'}
+    except (OSError, ValueError) as e:
+        return None, {'ok': False, 'error': 'net', 'detail': type(e).__name__}
+
+
+def call_models(body, key, poster, models=None):
+    """Ask the models in order; when one is slow, the next is asked as well and the first answer wins.
+    -> (data, model) or (None, error dict)."""
+    order = model_order(models)
+    answers = queue.Queue()
+    running, last, tried = 0, {'ok': False, 'error': 'http', 'detail': ''}, 0
+
+    def start(model):
+        threading.Thread(target=lambda: answers.put((model, *_attempt(model, key, body, poster))), daemon=True).start()
+
+    while tried < len(order) or running:
+        if tried < len(order):
+            start(order[tried])
+            tried += 1
+            running += 1
+        while running:
             try:
-                detail = e.read().decode(errors='replace')[:400]
-            except Exception:
-                detail = ''
-            kind = classify_error(e.code, detail)
-            last = {'ok': False, 'error': kind, 'detail': f'{model}: HTTP {e.code}'}
-            if kind in ('quota', 'model', 'http'):
-                continue  # another model may still have room / exist
-            return None, last
-        except (urllib.error.URLError, TimeoutError, OSError) as e:
-            return None, {'ok': False, 'error': 'net', 'detail': type(e).__name__}
+                model, data, err = answers.get(timeout=HEDGE_S if tried < len(order) else None)
+            except queue.Empty:
+                break  # slow: let the next model try too
+            running -= 1
+            if data is not None:
+                mark_model(model, None)
+                return data, model
+            if err['error'] in ('quota', 'model', 'http', 'slow'):
+                mark_model(model, err['error'])
+                if last['error'] not in ('quota', 'slow') or err['error'] == 'quota':
+                    last = err
+                break  # the next model may have room
+            return None, err  # bad key, wrong country, no internet: no other model helps
     if last['error'] == 'model':
         last['error'] = 'http'
     return None, last
 
 
-def transcribe_request(audio):
+HARD_RE = re.compile(r'почему|зачем|объясни|расскажи|сравни|реши|посчитай|придумай|напиши|составь|переведи|проанализируй|разбер|'
+                     r'найди и|потом|а затем|после этого|summar|explain|why|compare|solve|write|translate|plan|analy[sz]e|and then', re.I)
+
+
+def pick_models(text, brain='auto'):
+    """Simple requests go to the fast model, ones that need thought to the smart one."""
+    if brain == 'fast':
+        return FAST
+    if brain == 'smart' or HARD_RE.search(text or '') or len(text or '') > 140:
+        return SMART
+    return FAST
+
+
+def transcribe_request(audio, name=None):
+    hint = (f' Помощника зовут «{name}»: если к нему обращаются, пиши имя именно так. '
+            'Это просьба к компьютеру: вероятны названия приложений, сайтов, песен.') if name else ''
     return {
         'contents': [{'role': 'user', 'parts': [
             {'text': 'Перепиши дословно, что сказано в этой записи, на том языке, на котором говорят. '
-                     'Только сам текст, без кавычек и комментариев. Если речи не слышно, ответь пустой строкой.'},
+                     'Только сам текст, без кавычек и комментариев. Если речи не слышно, ответь пустой строкой. '
+                     'Фоновую музыку и чужие голоса вдалеке не записывай.' + hint},
             {'inline_data': {'mime_type': 'audio/wav', 'data': audio}}]}],
         'generationConfig': {'maxOutputTokens': 1024},
     }
 
 
-# imperative wording ("make it darker", "turn on", "open"): such a request must end in a command
-COMMAND_RE = re.compile(r'(?<![а-яё])(сделай|поставь|включи|выключи|отключи|убавь|прибавь|убери|открой|запусти|закрой|увеличь|уменьши|'
-                        r'понизь|повысь|верни|смени|переключи|найди|напомни|заблокируй|перезагрузи|усыпи|переместись|лети|стань|'
-                        r'потише|погромче|ярче|темнее|тише|громче)', re.I)
+CALL_WORDS = r'(?:эй|хей|привет|слушай|окей|ок|hey|hi|hello|ok|okay|listen)'
 
 
-def ask(req, poster=post):
-    key = read_key()
-    if not key:
-        return {'ok': False, 'error': 'nokey', 'detail': ''}
-    heard = None
-    if req.get('audio_path') and not str(req.get('text') or '').strip():
-        # Voice: first only transcribe, then ask with the text exactly like a typed question.
-        # (Answering straight from audio, the model tends to *say* "opening Spotify" without calling the function.)
-        audio = read_b64(req['audio_path'])
-        if not audio:
-            return {'ok': True, 'say': 'Ничего не записалось. Проверь микрофон', 'heard': None, 'actions': [], 'model': ''}
-        data, model = call_models(transcribe_request(audio), key, poster)
-        if data is None:
-            return model
-        heard, _ = parse_response(data)
-        heard = heard.strip().strip('«»"').strip()
-        if not heard:
-            return {'ok': True, 'say': 'Не расслышал, повтори, пожалуйста', 'heard': None, 'actions': [], 'model': model}
-        req = {**req, 'text': heard, 'audio_path': None}
-    body = build_request(req)
-    data, model = call_models(body, key, poster)
+def strip_call(text, name):
+    """'Привет, Асми, открой ютуб' -> 'открой ютуб'; the bare greeting stays as it is."""
+    t = (text or '').strip()
+    rest = re.sub(rf'^\s*(?:{CALL_WORDS}[\s,!.]+)?{re.escape(name or "")}[\s,!.:—-]+', '', t, flags=re.I) if name else t
+    return rest.strip() or t
+
+
+def transcribe(req, key, poster):
+    """-> (heard text, None) or (None, final answer/error dict)"""
+    audio = read_b64(req['audio_path'])
+    if not audio:
+        return None, {'ok': True, 'say': tr('Ничего не записалось. Проверь микрофон', 'Nothing was recorded. Check the microphone'),
+                      'heard': None, 'actions': [], 'model': ''}
+    data, model = call_models(transcribe_request(audio, req.get('name')), key, poster, FAST)
     if data is None:
-        return model
-    say, actions = parse_response(data)
-    _, say = split_heard(say)
-    if not actions and 'tools' in body and COMMAND_RE.search(str(req.get('text') or '')):
-        # the model *said* it did something but called nothing: ask again, a function call is required
-        forced = {**body, 'toolConfig': {'functionCallingConfig': {'mode': 'ANY'}}}
-        data2, model2 = call_models(forced, key, poster)
-        if data2 is not None:
-            say2, actions2 = parse_response(data2)
-            if actions2:
-                say, actions, model = say2, actions2, model2
-    if not say and not actions:
-        return {'ok': False, 'error': 'empty', 'detail': model}
-    remember_model(model)
-    return {'ok': True, 'say': say, 'heard': heard, 'actions': actions, 'model': model}
+        return None, model
+    heard, _ = parse_response(data)
+    heard = heard.strip().strip('«»"').strip()
+    if not heard:
+        return None, {'ok': True, 'say': tr('Не расслышал, повтори, пожалуйста', 'I did not catch that, say it again please'),
+                      'heard': None, 'actions': [], 'model': model}
+    return strip_call(heard, req.get('name')), None
+
+
+# A request that *starts* as a command ("сделай темнее", "open Firefox") must end in a function call.
+# Only at the start: "напомни, как звали..." or "ты можешь найти ошибку в тексте" are for words.
+COMMAND_RE = re.compile(r'^\W*(?:(?:ну|а|пожалуйста|можешь|можно|давай|please|can you|could you)[\s,]+)*'
+                        r'(сделай|поставь|включи|выключи|отключи|убавь|прибавь|открой|запусти|закрой|увеличь|уменьши|'
+                        r'понизь|повысь|переключи|заблокируй|перезагрузи|усыпи|переместись|лети|стань|надень|сними|'
+                        r'потише|погромче|ярче|темнее|тише|громче|'
+                        r'open|launch|close|play|pause|mute|unmute|lock|turn|set|increase|decrease|switch|wear)(?![а-яёa-z])', re.I)
 
 
 def check(getter=None):
@@ -473,12 +553,7 @@ def main():
     if sys.argv[1:] == ['--check']:
         json.dump(check((lambda key: None) if fake else None), sys.stdout)
         return
-    try:
-        req = json.load(sys.stdin)
-    except ValueError:
-        req = {}
-    out = ask(req, fake_poster(fake) if fake else post) if isinstance(req, dict) and (req.get('text') or req.get('audio_path')) else {'ok': False, 'error': 'http', 'detail': 'empty request'}
-    json.dump(out, sys.stdout, ensure_ascii=False)
+    sys.exit('use desk_pet_agent.py to ask; here only --music, --locate, --check')
 
 
 if __name__ == '__main__':
