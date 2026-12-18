@@ -122,8 +122,14 @@ export class PetActor {
                 global.display.disconnect(this._restackId);
             this._restackId = 0;
             this._bob.destroy();
+            this._keepComposited(false);
         });
-        this._monitorsId = Main.layoutManager.connect('monitors-changed', () => this.applyPos());
+        for (const what of ['visible', 'allocation'])
+            this.actor.connect(`notify::${what}`, () => this._keepComposited());
+        this._monitorsId = Main.layoutManager.connect('monitors-changed', () => {
+            this.applyPos();
+            this._keepComposited();
+        });
         this._scheduleIdle();
         this.setGaze(true);
     }
@@ -705,6 +711,7 @@ export class PetActor {
             this._queueRestack();
         }
         this.onTop = on;
+        this._keepComposited();
         // reparenting stops running transitions (e.g. the fade-in at startup):
         // settle opacities, then restart the hover
         this.actor.remove_transition('opacity');
@@ -713,6 +720,23 @@ export class PetActor {
         this.glow.opacity = Math.round(Math.min(255, 170 * this._glowLevel));
         this._hooks.restacked?.();
         dbg(`onTop=${on}`);
+    }
+
+    // A window that fills a whole monitor may be sent straight to it, past everything drawn above: he would
+    // flicker. Asks the shell not to do that while he is above the windows, anywhere but on the main
+    // monitor: there the top bar keeps windows from filling it.
+    _keepComposited(allowed = true) {
+        const a = this.actor, m = Main.layoutManager.primaryMonitor;
+        const on = allowed && !!this.onTop && a.visible && !(m && Main.layoutManager.panelBox.visible &&
+            a.x >= m.x && a.y >= m.y && a.x + this.size <= m.x + m.width && a.y + this.size <= m.y + m.height);
+        if (on === !!this._composited)
+            return;
+        this._composited = on;
+        if (on)
+            global.compositor.disable_unredirect();
+        else
+            global.compositor.enable_unredirect();
+        dbg(`composited=${on}`);
     }
 
     monitorIndex() {
