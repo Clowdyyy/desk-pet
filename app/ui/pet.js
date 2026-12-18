@@ -1,0 +1,630 @@
+// Puts him together: mouse, words, reminders, flames, questions, the menu and updates.
+import {flameGlow, flameSprite, icon} from './shared/sprites.js';
+import {lang, tr} from './shared/i18n.js';
+import {LOOK, LOOK_KEY, dayGlow, label, randomLook, serviceName, serviceOfKey} from './shared/options.js';
+import {ClickBurst, Nagger, PetGesture, breakDue, detectedAgents, eyesDue, limitView, mealDue, metricView, nightDue, pickFlames, waterDue} from './shared/logic.js';
+import {actionReply, bubbleMs, errorReply, fmtMinutes, keyProblem, looksLikeKey, normalizeAction, placeXY, pushHistory, splitReminders, wantsClipboard} from './shared/asklogic.js';
+import {quickCommand, quickSay} from './shared/quick.js';
+import {MAC, call, load, log, on, patch, ready, version} from './bridge.js';
+import {CAN, ask as askAI} from './brain.js';
+import {W, H, Ghost, rnd} from './ghost.js';
+import {buttons, cardKind, close, colours, el, position, show} from './card.js';
+import {paint} from './draw.js';
+
+const $ = id => document.getElementById(id);
+const MIN = 60000, AWAY_MS = 5 * MIN;
+let s = await load();
+const ghost = new Ghost(s), me = await version();
+let status = {idle: 0}, limits = null, asleep = false, full = false, hidden = false, busy = false, views = [null, null];
+let history = {turns: [], lastAt: 0};
+
+// ---------- saying things ----------
+function say(text, {quote = '', ms = bubbleMs(text), frame = null} = {}) {
+    if (frame)
+        ghost.frame(frame, Math.min(ms, 2500));
+    log(`say ${text.replace(/\n/g, ' | ')}`);
+    show(ghost, 'say', [quote && el('p', 'dim', quote), el('p', '', text)], {ms});
+}
+$('card').addEventListener('click', e => {
+    if (['say', 'hint'].includes(cardKind()) && !getSelection().toString())
+        close();
+});
+
+// the parts of the window that take clicks; everywhere else they go to the desktop below
+let sent = '';
+function syncHits() {
+    const rects = [$('body'), $('card'), ...document.querySelectorAll('.flame')].filter(e => !e.hidden && !e.closest('[hidden]')).map(e => {
+        const r = e.getBoundingClientRect();
+        return [r.x, r.y, r.width, r.height].map(Math.round);
+    }).filter(r => r[2] && r[3]);
+    if (JSON.stringify(rects) !== sent) {
+        sent = JSON.stringify(rects);
+        call('set_hits', {rects});
+    }
+}
+ghost.changed = syncHits;
+new MutationObserver(syncHits).observe($('card'), {attributes: true, childList: true, subtree: true});
+
+// ---------- settings ----------
+async function change(c) {
+    const before = {...s};
+    Object.assign(s, c);
+    apply(before);
+    await patch(c);
+}
+
+function apply(before = {}) {
+    colours(s);
+    if (ghost.look()) {
+        syncHits();
+        position(ghost);
+        drawFlames();
+    }
+    if (before.onTop !== s.onTop)
+        call('set_layer', {top: s.onTop});
+    if (before.hiddenUntil !== s.hiddenUntil)
+        visible();
+    if (['orbs', 'flameLeft', 'flameRight', 'lang'].some(k => before[k] !== s[k]))
+        drawFlames();
+    if (before.liveliness !== s.liveliness) {
+        ghost.later('gesture');
+        ghost.later('glance');
+    }
+    mood();
+    trayMenu();
+}
+
+on('settings', raw => {
+    const before = {...s}, fresh = ready(raw);
+    if (JSON.stringify(fresh) !== JSON.stringify(s)) {
+        Object.assign(s, fresh);
+        apply(before);
+    }
+});
+
+// ---------- here, asleep or away ----------
+function visible() {
+    const away = Number.isFinite(s.hiddenUntil) && Date.now() < s.hiddenUntil, hide = away || full;
+    if (hide === hidden)
+        return;
+    hidden = hide;
+    log(hide ? 'hidden' : 'shown');
+    if (hide)
+        close();
+    call('show_pet', {on: !hide});
+    mood();
+    trayMenu();
+}
+
+function mood() {
+    const battery = status.battery && !status.battery.charging;
+    asleep = status.idle > AWAY_MS;
+    ghost.bob(hidden || asleep || s.bob === 'off' ? 'off' : s.bob === 'auto' ? battery ? 'eco' : 'smooth' : s.bob);
+    $('zzz').hidden = !asleep;
+    $('clock').hidden = !s.reminders.length;
+    if (asleep || hidden) {
+        ghost.rest();
+        ghost.base(asleep ? 'sleep' : 'idle');
+    } else {
+        if (ghost._base === 'sleep') {
+            ghost.base('idle');
+            ghost.gesture('yawn');
+        }
+        if (!ghost.waits('blink'))
+            ghost.live();
+    }
+}
+
+on('gaze', side => ghost.gaze(side));
+on('fullscreen', f => {
+    full = f;
+    visible();
+});
+
+// ---------- flames ----------
+const level = v => v.state === 'unknown' || v.state === 'out' ? 'out' : v.remaining >= 50 ? 'full' : v.remaining >= 20 ? 'mid' : 'low';
+function drawFlames() {
+    const now = Date.now() / 1000, agents = detectedAgents(limits), kinds = s.orbs ? pickFlames(s.flameLeft, s.flameRight, agents, !!status.battery) : [null, null];
+    const seen = limitView(limits, now, kinds.filter(Boolean));
+    views = kinds.map((k, i) => {
+        const box = $(`flame${i}`), [glow, flame] = box.children;
+        box.hidden = !k;
+        if (!k)
+            return null;
+        const v = seen[k] && k !== 'worst' && ['claude', 'codex'].includes(k) ? seen[k] : metricView(k, k === 'battery' ? status.battery?.level : status[k], status.battery ?? {});
+        const lvl = level(v);
+        paint(glow, flameGlow(k));
+        paint(flame, flameSprite(k, lvl));
+        glow.style.opacity = {full: 0.9, mid: 0.67, low: 0.43, out: 0}[lvl];
+        flame.style.opacity = v.state === 'unknown' ? 0.43 : 1;
+        return v;
+    });
+    syncHits();
+}
+[0, 1].forEach(i => {
+    $(`flame${i}`).onpointerenter = () => views[i] && !['ask', 'update', 'think'].includes(cardKind()) && show(ghost, 'hint', [el('p', '', views[i].label)]);
+    $(`flame${i}`).onpointerleave = () => cardKind() === 'hint' && close();
+});
+
+async function readStatus() {
+    status = await call('status').catch(() => status) ?? status;
+    mood();
+    drawFlames();
+}
+async function readLimits() {
+    if (!hidden)
+        limits = await call('limits').catch(() => limits);
+    drawFlames();
+}
+
+// ---------- mouse ----------
+const body = $('body'), petting = new PetGesture(2500, 3, 2), burst = new ClickBurst();
+let press = null, lastClick = 0, swing = 0;
+on('over', over => document.body.classList.toggle('over', over));
+body.onpointerdown = e => {
+    if (e.button !== 0 || e.ctrlKey && MAC)
+        return;
+    body.setPointerCapture(e.pointerId);
+    press = [e.clientX, e.clientY];
+};
+body.onpointermove = e => {
+    if (press && !ghost.held && Math.hypot(e.clientX - press[0], e.clientY - press[1]) >= 6) {
+        ghost.stop();
+        ghost.held = true;
+        close();
+        ghost._temp = 'stretch';
+        ghost._show('stretch');
+        ghost.later('temp');
+        call('drag_start');
+        log('drag');
+    }
+    if (!press && !asleep && petting.feed(e.clientX, Date.now())) {
+        ghost.hop();
+        ghost.frame('happy', 2000);
+        $('glow').style.opacity = 1;
+        ghost.later('petglow', 2000, () => {
+            $('glow').style.opacity = 170 / 255;
+        });
+        log('petted');
+    }
+};
+on('dragged', ([x, y, dx]) => {
+    ghost.x = x;
+    ghost.y = y;
+    if (!ghost.held)
+        return;
+    swing = swing * 0.8 + dx * 0.35;
+    ghost.lean(Math.max(-18, Math.min(18, swing)));
+    ghost.later('swing', 90, () => ghost.lean(0, 350));
+});
+async function release(click) {
+    const held = ghost.held, pressed = press;
+    press = null;
+    if (held) {
+        ghost.held = false;
+        const [x, y] = await call('drag_end');
+        await ghost.readScreens();
+        await ghost.put(...ghost.inside(x, y));
+        ghost.frame('squash', 250);
+        ghost.lean(0, 400);
+        ghost.pop();
+        swing = 0;
+        log(`dropped ${Math.round(ghost.x)},${Math.round(ghost.y)}`);
+        change({pos: ghost.homeHere()});
+        return;
+    }
+    if (!pressed || !click)
+        return;
+    const now = Date.now(), n = burst.add(now);
+    if (n >= 5) {
+        close();
+        ghost.spin(2, () => {
+            ghost.frame('dizzy', 2000);
+            ghost.sway();
+        });
+        return;
+    }
+    if (now - lastClick < 400) {
+        lastClick = 0;
+        info();
+        return;
+    }
+    lastClick = now;
+    ghost.hop();
+    ghost.frame('boo', 600);
+    ghost.later('click', 420, () => cardKind() === 'ask' ? close() : n < 4 && openAsk());
+}
+body.onpointerup = () => release(true);
+body.onpointercancel = () => release(false);
+addEventListener('contextmenu', e => {
+    e.preventDefault();
+    if (e.target === body)
+        call('popup_menu', {items: menuItems()}).catch(err => log(`menu: ${err}`));
+});
+
+function info() {
+    ghost.later('click');
+    const lines = views.filter(Boolean).map(v => v.label.split('\n')[0]);
+    s.reminders.forEach(r => lines.push(`⏰ ${fmtMinutes(Math.max(1, Math.round((r.at - Date.now()) / MIN)))}: ${r.text}`));
+    say(lines.join('\n') || tr('Всё спокойно', 'All is calm'), {frame: 'happy'});
+}
+
+// ---------- asking ----------
+function openAsk() {
+    if (busy)
+        return say(errorReply('busy'));
+    const input = el('input');
+    input.placeholder = tr(`Спроси меня, я ${s.name}`, `Ask me, I am ${s.name}`);
+    input.maxLength = 2000;
+    input.spellcheck = false;
+    input.onkeydown = e => {
+        if (e.key === 'Escape')
+            close();
+        if (e.key === 'Enter' && input.value.trim() && !e.isComposing) {
+            const text = input.value.trim();
+            close();
+            ask(text);
+        }
+    };
+    show(ghost, 'ask', [input], {closed: () => call('keyboard', {on: false})});
+    call('keyboard', {on: true}).then(() => setTimeout(() => input.focus(), 30));
+    log('ask open');
+}
+addEventListener('blur', () => cardKind() === 'ask' && setTimeout(() => !document.hasFocus() && cardKind() === 'ask' && close(), 200));
+
+const context = () => ({
+    [tr('Время', 'Time')]: new Date().toLocaleString(tr('ru-RU', 'en-GB'), {weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'}),
+    [tr('Батарея', 'Battery')]: status.battery ? `${status.battery.level}%` : null,
+    [tr('Огоньки', 'Flames')]: views.filter(Boolean).map(v => v.label.replace(/\n/g, '; ')).join('; '),
+    [tr('Твой вид', 'Your look')]: Object.entries(LOOK_KEY).map(([p, k]) => `${p}=${s[k]}`).join(' '),
+    [tr('Напоминания', 'Reminders')]: s.reminders.map(r => r.text).join(', '),
+});
+
+async function ask(text) {
+    log(`ask ${text}`);
+    const q = quickCommand(text, s.name);
+    if (q) {
+        const done = await quick(q);
+        if (done)
+            return say(done, {quote: text});
+    }
+    busy = true;
+    const dots = el('p', '', '.');
+    let n = 1;
+    ghost.base('look_l');
+    const wait = setInterval(() => {
+        dots.textContent = '.'.repeat(n = n % 3 + 1);
+        ghost.base(n === 1 ? 'look_r' : 'look_l');
+    }, 450);
+    show(ghost, 'think', [el('p', 'dim', text), dots]);
+    try {
+        const port = (path, body, beta) => call('ai_send', {ai: s.ai, path, body, beta});
+        const clipboard = wantsClipboard(text) ? await call('clipboard') : null, fresh = Date.now() - history.lastAt < 10 * MIN ? history.turns : [];
+        const a = await askAI({port, ai: s.ai, model: s.aiModels[s.ai] ?? '', brain: s.brain, name: s.name, os: MAC ? 'macOS' : 'Windows', context: context(), history: fresh, text, clipboard});
+        const replies = [];
+        for (const act of a.actions)
+            replies.push(await run(act));
+        const failed = replies.filter(r => r.bad).map(r => r.text), answer = failed.join('\n') || a.say || replies.map(r => r.text).join('\n') || tr('Хм, не знаю', 'Hm, I do not know');
+        history = pushHistory(pushHistory(history, 'user', text, Date.now()), 'model', answer, Date.now());
+        log(`answer ${a.model}: ${a.actions.map(x => x.name).join() || 'no actions'}`);
+        done();
+        say(answer, {quote: text, frame: failed.length ? 'boo' : 'happy'});
+    } catch (e) {
+        log(`answer failed: ${e?.kind ?? e}`);
+        done();
+        say(errorReply(e?.kind ?? 'http', s.ai), {frame: 'boo', ms: 9000});
+    }
+    function done() {
+        clearInterval(wait);
+        busy = false;
+        ghost.base('idle');
+        close();
+    }
+}
+
+async function quick(q) {
+    if (q.ask)
+        return quickSay(q.ask, {battery: status.battery});
+    if ('app' in q) {
+        const browser = q.app === '@browser';
+        if (!browser && await call('open_app', {name: q.app}).catch(() => false))
+            return actionReply({name: 'open_app', args: {name: q.app}});
+        if (browser || q.url)
+            return call('open_web', {url: q.url ?? 'https://www.google.com'}).then(() => actionReply({name: 'open_url', args: {}}), () => null);
+        return null; // maybe the AI understands what is meant
+    }
+    const acts = q.actions.map(normalizeAction).filter(Boolean), out = [];
+    for (const a of acts)
+        out.push((await run(a)).text);
+    return [...new Set(out)].join('\n') || null;
+}
+
+const CANNOT = () => tr('Этого на этом компьютере я пока не умею', 'I cannot do that on this computer yet');
+// -> {text, bad}
+async function run(a) {
+    const g = a.args, ok = () => ({text: actionReply(a)}), bad = text => ({text, bad: true});
+    log(`do ${a.name} ${JSON.stringify(g)}`);
+    if (!CAN.has(a.name))
+        return bad(CANNOT());
+    try {
+        switch (a.name) {
+        case 'open_app': return await call('open_app', g) ? ok() : bad(tr(`Не нашёл программу «${g.name}»`, `I could not find “${g.name}”`));
+        case 'open_url': await call('open_web', {url: g.url}); return ok();
+        case 'web_search': await call('open_web', {url: `https://www.google.com/search?q=${encodeURIComponent(g.query)}`}); return ok();
+        case 'open_folder': await call('open_folder', g); return ok();
+        case 'media': case 'volume': case 'lock_screen': return await call(a.name, g) ? ok() : bad(CANNOT());
+        case 'set_reminder': await change({reminders: [...s.reminders, {at: Date.now() + g.minutes * MIN, text: g.text}]}); return ok();
+        case 'cancel_reminders': await change({reminders: []}); return ok();
+        case 'pet_setting': await change({[g.key]: g.on}); return ok();
+        case 'set_look': await change(g.part === 'random' ? randomLook() : {[LOOK_KEY[g.part]]: g.value, ...g.part === 'glow' && {dayGlow: false}}); return ok();
+        case 'fly_around': ghost.wander(null, 2); return ok();
+        case 'hide_pet': setTimeout(hide, 2500); return ok();
+        case 'move_pet': await move(g.place); return ok();
+        }
+    } catch (e) {
+        log(`failed ${a.name}: ${e}`);
+    }
+    return bad(tr('Не получилось', 'That did not work'));
+}
+
+async function move(place) {
+    await ghost.readScreens();
+    let m = ghost.screen();
+    const p = ghost.homeHere();
+    if (place === 'other_monitor') {
+        m = ghost.screens.find(x => x.name !== m.name) ?? m;
+        fly([m.x + m.w - p.right * m.scale, m.y + m.h - p.bottom * m.scale]);
+        return;
+    }
+    const cursor = place === 'here' ? await call('cursor') : null;
+    if (cursor)
+        m = ghost.screen(...cursor);
+    const size = ghost.size * m.scale, [x, y] = placeXY(place, {x: m.x, y: m.y, width: m.w, height: m.h}, size, 24 * m.scale, cursor);
+    fly([x + size / 2, y + size / 2]);
+    function fly([fx, fy]) {
+        ghost.fly(fx, fy, () => change({pos: ghost.homeHere()}), true);
+    }
+}
+
+// ---------- the menu ----------
+const PARTS = [['glow', 'Свечение', 'Glow'], ['skin', 'Цвет тела', 'Body colour'], ['shape', 'Облик', 'Shape'], ['eyes', 'Глаза', 'Eyes'], ['hat', 'Шляпа', 'Hat'], ['face', 'На лицо', 'Face'],
+    ['neck', 'На шею', 'Neck'], ['size', 'Размер', 'Size']];
+const SWITCHES = [['onTop', 'Поверх окон', 'Above windows'], ['wander', 'Летать по экрану', 'Fly around'], ['orbs', 'Огоньки', 'Flames']];
+function menuItems() {
+    const away = Number.isFinite(s.hiddenUntil) && Date.now() < s.hiddenUntil, line = {};
+    return [
+        away ? {id: 'back', text: tr('Вернуть', 'Bring back')} : {id: 'ask', text: tr('Спросить…', 'Ask…')}, line,
+        {text: tr('Внешность', 'Look'), items: [{id: 'random', text: tr('Удиви меня!', 'Surprise me!')}, line, ...PARTS.map(([part, ru, en]) => ({
+            text: tr(ru, en), items: LOOK[part].map(([v]) => ({id: `look ${LOOK_KEY[part]} ${v}`, text: label(LOOK[part], v, lang()), checked: s[LOOK_KEY[part]] === v}))}))]},
+        ...SWITCHES.map(([k, ru, en]) => ({id: `toggle ${k}`, text: tr(ru, en), checked: !!s[k]})), line,
+        {id: 'key', text: tr('Вставить ключ ИИ из буфера', 'Paste the AI key')},
+        {id: 'settings', text: tr('Настройки…', 'Settings…')},
+        {id: 'update', text: news ? tr(`Обновить до ${news.version}`, `Update to ${news.version}`) : tr('Проверить обновления', 'Check for updates')}, line,
+        ...away ? [] : [{id: 'hide', text: tr('Спрятать до завтра', 'Hide until tomorrow')}],
+        {id: 'quit', text: tr('Выйти', 'Quit')},
+    ];
+}
+let trayShown = '';
+function trayMenu() {
+    const items = menuItems(), id = JSON.stringify(items);
+    if (id !== trayShown) {
+        trayShown = id;
+        call('tray_menu', {items, tooltip: `${s.name} · ${tr('Призрачок', 'Ghostling')}`}).catch(e => log(`tray: ${e}`));
+    }
+}
+on('menu', id => {
+    log(`menu ${id}`);
+    const [what, key, value] = id.split(' ');
+    ({
+        ask: openAsk, back: () => change({hiddenUntil: null}), random: () => change(randomLook()), hide, quit: () => call('quit'), key: pasteKey,
+        look: () => change({[key]: value, ...key === 'tint' && {dayGlow: false}}), toggle: () => change({[key]: !s[key]}),
+        settings: () => call('open_settings', {title: tr('Призрачок', 'Ghostling')}), update: () => news ? offer() : checkUpdate(true),
+    })[what]?.();
+});
+on('call', () => { // the app was started a second time
+    if (hidden)
+        change({hiddenUntil: null});
+    ghost.hop();
+    say(tr('Я тут!', 'I am here!'), {frame: 'happy'});
+});
+
+function hide() {
+    const t = new Date();
+    t.setHours(t.getHours() < 5 ? 6 : 30, 0, 0, 0);
+    change({hiddenUntil: t.getTime()});
+}
+
+async function pasteKey() {
+    const text = (await call('clipboard')).trim();
+    if (!looksLikeKey(text))
+        return say(keyProblem(text), {frame: 'boo'});
+    const found = serviceOfKey(text), ai = found === 'gemini' && !text.startsWith('AIza') && s.ai !== 'ollama' || s.ai === 'custom' ? s.ai : found;
+    await call('key_set', {ai, key: text});
+    await change({ai});
+    say(tr(`Ключ ${serviceName(ai)} сохранил. Спрашивай!`, `Saved the ${serviceName(ai)} key. Ask me!`), {frame: 'happy'});
+}
+
+// ---------- updates: he brings the news himself ----------
+let news = null;
+async function checkUpdate(asked = false) {
+    if (!asked && (!s.updates || Date.now() < s.later))
+        return;
+    try {
+        news = await call('update_check');
+        log(`update ${news?.version ?? 'none'}`);
+        trayMenu();
+        if (news)
+            offer(asked);
+        else if (asked)
+            say(tr(`У тебя самая новая версия, ${me}`, `You have the newest version, ${me}`), {frame: 'happy'});
+    } catch (e) {
+        log(`update check failed: ${e}`);
+        if (asked)
+            say(tr('Не получилось проверить обновления. Есть интернет?', 'Could not check for updates. Is there internet?'), {frame: 'boo'});
+    }
+}
+
+const firstLines = t => t.split('\n').map(l => l.replace(/^[#*\s-]+/, '').trim()).filter(Boolean).slice(0, 4).join('\n');
+async function offer(now = true) {
+    if (!now && (hidden || asleep || busy || ghost.held || cardKind()))
+        return ghost.later('offer', 2 * MIN, () => offer(false)); // not a good moment
+    const tell = () => {
+        ghost.hop();
+        ghost.frame('happy', 2500);
+        const notes = firstLines(news.notes);
+        show(ghost, 'update', [el('p', '', tr(`Вышла новая версия ${news.version}! Обновить меня?`, `Version ${news.version} is out! Update me?`)), notes && el('p', 'small', notes), buttons(
+            [tr('Обновить', 'Update'), install, true],
+            [tr('Позже', 'Later'), () => {
+                change({later: Date.now() + 24 * 60 * MIN});
+                close();
+                ghost.goHome();
+            }])]);
+        const b = document.querySelector('.btn.main').getBoundingClientRect(), k = ghost.screen().scale;
+        log(`offer ${Math.round(ghost.x + (b.x + b.width / 2 - W / 2) * k)},${Math.round(ghost.y + (b.y + b.height / 2 - H / 2) * k)}`);
+    };
+    const cursor = await call('cursor').catch(() => null);
+    await ghost.readScreens();
+    if (!cursor || Math.hypot(cursor[0] - ghost.x, cursor[1] - ghost.y) < 400)
+        return tell();
+    const m = ghost.screen(...cursor);
+    close();
+    ghost.fly(cursor[0] + 130 * m.scale, cursor[1] - 60 * m.scale, tell, true); // flies up to you, his home stays
+}
+
+on('news', n => {
+    news = n;
+    trayMenu();
+});
+
+let bar = null;
+async function install() {
+    const fill = el('i'), text = el('p', '', tr('Обновляюсь…', 'Updating…')), box = el('div', 'bar wait');
+    box.append(fill);
+    show(ghost, 'update', [text, box]);
+    bar = {fill, text, box};
+    ghost.base('happy');
+    log('install');
+    try {
+        await call('update_install');
+    } catch (e) {
+        bar = null;
+        log(`update failed: ${e}`);
+        ghost.base('idle');
+        news = null;
+        trayMenu();
+        say(tr('Обновиться не вышло, я остался прежним. Попробуй ещё раз позже', 'The update did not work, I stayed as I was. Try again later'), {frame: 'boo', ms: 9000});
+    }
+}
+on('progress', part => {
+    if (!bar || part === null)
+        return;
+    bar.box.classList.remove('wait');
+    bar.fill.style.width = `${Math.floor(part * 78) * 3}px`; // in whole pixels of the picture
+    bar.text.textContent = part >= 1 ? tr('Готово! Сейчас вернусь…', 'Done! Back in a moment…') : tr(`Обновляюсь… ${Math.round(part * 100)}%`, `Updating… ${Math.round(part * 100)}%`);
+    if (part >= 1)
+        log('loaded');
+});
+
+// ---------- once a minute: rest, water, meals, flying around ----------
+const nag = new Nagger(2), since = {active: Date.now(), water: Date.now(), break: null, eyes: null, meal: null, night: null, chat: Date.now(), wander: Date.now() + rnd(20, 50) * MIN};
+async function minute() {
+    visible();
+    await readStatus();
+    if (s.dayGlow)
+        Object.assign(s, {tint: dayGlow(new Date().getHours())});
+    ghost.look();
+    const now = Date.now();
+    if (status.idle > AWAY_MS)
+        since.active = null;
+    else
+        since.active ??= now;
+    if (hidden || asleep || busy || cardKind() || ghost.held || ghost.flying)
+        return;
+    if (s.wander && now > since.wander && ghost.resting) {
+        since.wander = now + rnd(25, 60) * MIN;
+        ghost.wander();
+        return;
+    }
+    nag.max = {quiet: 1, normal: 3, chatty: 5}[s.talk];
+    if (!nag.canSpeak(now))
+        return;
+    const tell = (text, frame) => {
+        nag.spoke(now);
+        say(text, {frame});
+    };
+    const d = new Date(now), meal = mealDue(d, since.meal), night = nightDue(d, since.night);
+    if (s.mealReminder && meal.due) {
+        since.meal = meal.key;
+        tell(meal.which === 'lunch' ? tr('Пора пообедать!', 'Time for lunch!') : tr('Пора поужинать!', 'Time for dinner!'), 'boo');
+    } else if (s.breakReminder && breakDue(since.active, now, since.break)) {
+        since.break = now;
+        tell(tr('Перерыв?', 'A break?'), 'stretch');
+    } else if (s.waterReminder && waterDue(since.water, now)) {
+        since.water = now;
+        tell(tr('Попей воды', 'Drink some water'), 'happy');
+    } else if (s.eyesReminder && eyesDue(since.active, now, since.eyes)) {
+        since.eyes = now;
+        tell(tr('Посмотри вдаль 20 секунд', 'Look into the distance for 20 seconds'), 'look_l');
+    } else if (s.nightReminder && night.due) {
+        since.night = night.key;
+        tell(tr('Может, спать?', 'Maybe go to sleep?'), 'yawn');
+    } else if (s.talk === 'chatty' && now - since.chat > 45 * MIN) {
+        since.chat = now;
+        const lines = [tr('Я тут, если что', 'I am here if you need me'), tr('Как дела?', 'How is it going?'), tr('У тебя отлично получается', 'You are doing great'), tr('Бу! Просто проверяю', 'Boo! Just checking')];
+        tell(lines[Math.floor(Math.random() * lines.length)], 'happy');
+    }
+}
+
+setInterval(() => { // reminders, to the second
+    const {due, rest} = splitReminders(s.reminders, Date.now());
+    if (!due.length || busy || cardKind() === 'update')
+        return;
+    if (hidden && !full)
+        change({hiddenUntil: null});
+    change({reminders: rest});
+    ghost.hop();
+    say(due.map(r => `⏰ ${r.text}`).join('\n'), {frame: 'boo', ms: 20000});
+}, 5000);
+setInterval(minute, MIN);
+setInterval(readLimits, 5 * MIN);
+setInterval(checkUpdate, 6 * 60 * MIN);
+setInterval(async () => { // a monitor was unplugged, or the resolution changed
+    const before = JSON.stringify(ghost.screens);
+    await ghost.readScreens();
+    if (JSON.stringify(ghost.screens) !== before && !ghost.held && !ghost.flying) {
+        ghost.look();
+        ghost.put(...ghost.home());
+        position(ghost);
+        syncHits();
+    }
+}, 4000);
+
+// ---------- hello ----------
+paint($('zzz'), icon('zzz'));
+paint($('clock'), icon('clock'));
+colours(s);
+await ghost.readScreens();
+await ghost.put(...ghost.home());
+await readStatus();
+call('set_layer', {top: s.onTop});
+trayMenu();
+syncHits();
+hidden = true;
+visible();
+document.body.animate([{opacity: 0}, {opacity: 1}], 500);
+log(`ready ${me} at ${Math.round(ghost.x)},${Math.round(ghost.y)} size ${ghost.size}`);
+if (s.lastVersion !== me) {
+    const first = !s.lastVersion;
+    await change({lastVersion: me, later: 0, ...first && {name: s.name}});
+    setTimeout(() => {
+        if (first) {
+            say(tr(`Привет! Я ${s.name}. Щёлкни по мне, чтобы спросить, правой кнопкой открой меню, а ещё меня можно таскать`,
+                `Hi! I am ${s.name}. Click me to ask, right-click for the menu, and you can carry me around`), {frame: 'happy', ms: 14000});
+        } else {
+            ghost.spin(1, () => ghost.frame('happy', 2500));
+            say(tr(`Я обновился до ${me}! Спасибо`, `I am updated to ${me}! Thank you`), {ms: 8000});
+        }
+    }, 900);
+}
+readLimits();
+setTimeout(checkUpdate, 20000);

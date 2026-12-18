@@ -1,0 +1,69 @@
+name: app
+on:
+  push:
+    branches: [main, app]
+    paths: ['app/**', 'extension/desk-pet@clowdy/*.js', 'extension/desk-pet@clowdy/*.py', 'data/**', '.github/workflows/app.yml']
+permissions:
+  contents: read
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  # builds two versions, starts the first one and lets it update itself to the second
+  try:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, bundle: nsis }
+          - { os: macos-latest, bundle: app }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults: { run: { shell: bash, working-directory: app } }
+    env:
+      CARGO_PROFILE_RELEASE_LTO: 'false'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            app/src-tauri/target
+          key: app-${{ matrix.os }}-${{ hashFiles('app/src-tauri/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: app-${{ matrix.os }}-${{ hashFiles('app/src-tauri/Cargo.lock') }}-
+      - run: npm ci && npm test
+      - name: Build the old and the new version
+        run: | # signed with a key made here and now; the real one is not on GitHub
+          B=src-tauri/target/release/bundle; rm -rf $B; mkdir -p ../try/old ../try/new
+          npx tauri signer generate --ci -p "" -w try.key > /dev/null
+          export TAURI_SIGNING_PRIVATE_KEY="$(cat try.key)" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
+          for v in old:0.9.0 new:0.9.1; do
+            echo "{\"version\":\"${v#*:}\",\"plugins\":{\"updater\":{\"pubkey\":\"$(cat try.key.pub)\",\"dangerousInsecureTransportProtocol\":true,\"endpoints\":[\"http://127.0.0.1:8123/latest.json\"]}}}" > try.conf.json
+            npx tauri build --bundles ${{ matrix.bundle }} --config try.conf.json
+            if [ ${{ matrix.bundle }} = nsis ]; then mv $B/nsis/*-setup.exe $B/nsis/*.sig ../try/${v%:*}/; else mv $B/macos/*.tar.gz $B/macos/*.sig ../try/${v%:*}/; fi
+          done
+          cd ../try/new; f=$(ls | grep -v sig); t=$([ ${{ matrix.bundle }} = nsis ] && echo windows-x86_64 || echo darwin-aarch64)
+          echo "{\"version\":\"0.9.1\",\"notes\":\"## New\\n- Learned to update\",\"platforms\":{\"$t\":{\"signature\":\"$(cat *.sig)\",\"url\":\"http://127.0.0.1:8123/$f\"}}}" > latest.json; cat latest.json
+      - run: cargo test --release
+        working-directory: app/src-tauri
+      - name: Walk through it on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: .
+        run: |
+          Start-Process python -ArgumentList '-m', 'http.server', '8123', '--bind', '127.0.0.1' -WorkingDirectory try/new
+          ./app/tests/smoke.ps1 -Old (Get-ChildItem try/old/*.exe).FullName -Out try/out
+      - name: Walk through it on a Mac
+        if: runner.os == 'macOS'
+        working-directory: .
+        run: |
+          brew install -q cliclick
+          (cd try/new && python3 -m http.server 8123 --bind 127.0.0.1 > /dev/null 2>&1 &)
+          bash app/tests/smoke.sh try/old/*.tar.gz try/out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'try-${{ runner.os }}', path: 'try/out/*.*', retention-days: 7 }

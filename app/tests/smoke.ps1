@@ -1,0 +1,91 @@
+# Runs on a real Windows: installs the old version, clicks, types, carries him, then lets him update himself.
+param([string]$Old, [string]$Out)
+$ErrorActionPreference = 'Stop'
+if (-not $env:GITHUB_ACTIONS) { throw 'Only for the throw-away machines of GitHub: it moves the mouse and installs programs.' }
+New-Item -ItemType Directory -Force $Out | Out-Null
+$log = Join-Path (Resolve-Path $Out) 'pet.log'
+$env:GHOSTLING_LOG = $log
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type @'
+using System; using System.Runtime.InteropServices;
+public static class U {
+  [StructLayout(LayoutKind.Sequential)] public struct P { public int X; public int Y; }
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);
+  [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(P p);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  public static int Owner(int x, int y) { P p; p.X = x; p.Y = y; uint id; GetWindowThreadProcessId(WindowFromPoint(p), out id); return (int)id; }
+}
+'@
+[U]::SetProcessDPIAware() | Out-Null
+$failed = 0
+function Check($name, $ok, $more = '') { if (-not $ok) { $script:failed++ }; Write-Host "$(if ($ok) {'PASS'} else {'FAIL'}) $name $more" }
+function Lines { if (Test-Path $log) { @(Get-Content $log -Encoding utf8) } else { @() } }
+function WaitFor($pattern, $seconds, $from = 0) {
+  for ($i = 0; $i -lt $seconds * 5; $i++) {
+    $hit = Lines | Select-Object -Skip $from | Where-Object { $_ -match $pattern } | Select-Object -First 1
+    if ($hit) { return $hit }
+    Start-Sleep -Milliseconds 200
+  }
+  return $null
+}
+function Shot($name) {
+  $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+  $g = [System.Drawing.Graphics]::FromImage($bmp)
+  $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+  $bmp.Save((Join-Path (Resolve-Path $Out) "$name.png")); $g.Dispose(); $bmp.Dispose()
+}
+function Press($down) { [U]::mouse_event($(if ($down) { 2 } else { 4 }), 0, 0, 0, [UIntPtr]::Zero) }
+function Go($x, $y) { [U]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 300 }
+function Owner($x, $y) { (Get-Process -Id ([U]::Owner($x, $y)) -ErrorAction SilentlyContinue).ProcessName }
+
+Start-Process $Old -ArgumentList '/S' -Wait
+$exe = Join-Path $env:LOCALAPPDATA 'Ghostling\ghostling.exe'
+Check 'installed for this user' (Test-Path $exe)
+Go 200 200
+$front = [U]::GetForegroundWindow()
+Start-Process $exe
+$ready = WaitFor '^ready' 60
+Check 'started' $ready $ready
+if (-not $ready) { Shot 'failed'; exit 1 }
+$null = $ready -match 'ready (\S+) at (-?\d+),(-?\d+)'; $first = $Matches[1]; $x = [int]$Matches[2]; $y = [int]$Matches[3]
+Start-Sleep 2; Shot '1-hello'
+Check 'did not take the keyboard' ([U]::GetForegroundWindow() -eq $front)
+Go ($x - 250) ($y - 250)
+Check 'clicks beside him reach the desktop' ((Owner ($x - 250) ($y - 250)) -notmatch 'ghostling|msedgewebview2') (Owner ($x - 250) ($y - 250))
+Go $x $y
+Check 'the pointer is on him' ((Owner $x $y) -match 'ghostling|msedgewebview2') (Owner $x $y)
+Press $true; Press $false
+Check 'a click opens the question' (WaitFor '^ask open' 5)
+Start-Sleep -Milliseconds 500
+[System.Windows.Forms.SendKeys]::SendWait('what time is it'); Start-Sleep -Milliseconds 300; Shot '2-ask'
+[System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+Check 'answers by himself' (WaitFor '^say It is \d\d:\d\d' 5); Start-Sleep -Milliseconds 400; Shot '3-answer'
+Press $true; Start-Sleep -Milliseconds 100
+1..20 | ForEach-Object { [U]::SetCursorPos($x - 20 * $_, $y - 10 * $_) | Out-Null; Start-Sleep -Milliseconds 25 }
+Start-Sleep -Milliseconds 300; Press $false
+$drop = WaitFor '^dropped' 5
+$null = $drop -match '(-?\d+),(-?\d+)'
+Check 'carried by the mouse' ($drop -and [Math]::Abs([int]$Matches[1] - ($x - 400)) -lt 12 -and [Math]::Abs([int]$Matches[2] - ($y - 200)) -lt 12) "$drop from $x,$y"
+Go 300 300
+function Ours { Get-Process ghostling, msedgewebview2 -ErrorAction SilentlyContinue }
+$a = (Ours | Measure-Object CPU -Sum).Sum; Start-Sleep 8; $now = Ours | Measure-Object CPU -Sum
+Write-Host ("LOAD {0:n1}% of one core, {1:n0} MB private in {2} processes" -f (($now.Sum - $a) / 8 * 100), ((Ours | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB), $now.Count)
+
+$offer = WaitFor '^offer' 45
+Check 'flies up with the news' $offer $offer; Start-Sleep -Milliseconds 400; Shot '4-offer'
+if ($offer) {
+  $n = (Lines).Count
+  $null = $offer -match 'offer (-?\d+),(-?\d+)'
+  Go ([int]$Matches[1]) ([int]$Matches[2]); Press $true; Press $false
+  Check 'loads the new version' (WaitFor '^loaded' 60); Shot '5-bar'
+  $again = WaitFor '^ready' 90 $n
+  Check 'came back as the new version' ($again -and $again -notmatch "ready $([regex]::Escape($first)) ") $again
+  Check 'says so' (WaitFor '^say I am updated' 10 $n); Start-Sleep -Milliseconds 600; Shot '6-updated'
+}
+Check 'keeps his settings' ((Get-Content (Join-Path $env:APPDATA 'io.github.clowdyyy.ghostling\settings.json') -Raw) -match '"pos"')
+Write-Host '--- log'; Lines | Where-Object { $_ -notmatch '^frame' } | Write-Host
+exit $failed

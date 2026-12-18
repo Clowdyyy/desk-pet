@@ -1,0 +1,14 @@
+{
+  "name": "ghostling-app",
+  "private": true,
+  "type": "module",
+  "description": "Ghostling for Windows and macOS",
+  "scripts": {
+    "ui": "node build.mjs",
+    "test": "node build.mjs && node --test tests/*.test.mjs",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.1"
+  }
+}

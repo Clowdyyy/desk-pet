@@ -1,0 +1,117 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod ai;
+mod limits;
+mod menu;
+mod screen;
+mod store;
+mod system;
+mod update;
+
+use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+
+/// The window around the ghost. It is much larger than he is, so that bubbles fit on every side;
+/// the empty part lets every click through.
+pub const PET_W: f64 = 820.0;
+pub const PET_H: f64 = 860.0;
+
+#[tauri::command]
+async fn open_settings(app: tauri::AppHandle, page: Option<String>, title: Option<String>) -> Result<(), String> {
+    let page: String = page.unwrap_or_default().chars().filter(char::is_ascii_lowercase).collect();
+    if let Some(w) = app.get_webview_window("settings") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.emit("page", page);
+        return w.set_focus().map_err(|e| e.to_string());
+    }
+    WebviewWindowBuilder::new(&app, "settings", WebviewUrl::App(format!("settings.html#{page}").into()))
+        .title(title.unwrap_or_else(|| "Ghostling".into()))
+        .inner_size(860.0, 680.0)
+        .min_inner_size(640.0, 480.0)
+        .center()
+        .build()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn quit(app: tauri::AppHandle) {
+    app.exit(0);
+}
+
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            let _ = app.emit("call", ()); // started a second time: he shows where he is
+        }))
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_autostart::Builder::new().build())
+        .manage(store::Settings::default())
+        .manage(screen::Pet::default())
+        .manage(ai::Client::default())
+        .manage(update::Found::default())
+        .invoke_handler(tauri::generate_handler![
+            open_settings,
+            quit,
+            ai::ai_send,
+            ai::key_has,
+            ai::key_set,
+            limits::limits,
+            menu::popup_menu,
+            menu::tray_menu,
+            screen::cursor,
+            screen::drag_end,
+            screen::drag_start,
+            screen::keyboard,
+            screen::monitors,
+            screen::place,
+            screen::set_hits,
+            screen::set_layer,
+            screen::show_pet,
+            store::debug_log,
+            store::settings_get,
+            store::settings_patch,
+            system::autostart,
+            system::clipboard,
+            system::lock_screen,
+            system::media,
+            system::open_app,
+            system::open_folder,
+            system::open_web,
+            system::status,
+            system::volume,
+            update::update_check,
+            update::update_install,
+        ])
+        .setup(|app| {
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory); // no icon in the Dock
+            store::load(app.handle());
+            let w = WebviewWindowBuilder::new(app, "pet", WebviewUrl::App("pet.html".into()))
+                .title("Ghostling")
+                .inner_size(PET_W, PET_H)
+                .transparent(true)
+                .decorations(false)
+                .shadow(false)
+                .resizable(false)
+                .skip_taskbar(true)
+                .always_on_top(true)
+                .visible_on_all_workspaces(true)
+                .focused(false)
+                .focusable(false)
+                .visible(false)
+                .build()?;
+            w.set_ignore_cursor_events(true)?;
+            menu::tray(app.handle())?;
+            screen::watch(app.handle().clone());
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("Ghostling could not start")
+        .run(|_, event| {
+            // closing the settings window must not end the pet
+            if let tauri::RunEvent::ExitRequested { api, code: None, .. } = event {
+                api.prevent_exit();
+            }
+        });
+}

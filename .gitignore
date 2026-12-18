@@ -8,3 +8,10 @@ __pycache__/
 *.wav
 *.log
 /out/
+
+# the app for Windows and macOS
+node_modules/
+/app/dist/
+/app/src-tauri/target/
+/app/src-tauri/gen/
+/try/

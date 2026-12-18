@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "The pages may listen to events; everything else goes through the app's own commands",
+  "windows": ["pet", "settings"],
+  "permissions": ["core:event:default", "core:app:allow-version"]
+}
