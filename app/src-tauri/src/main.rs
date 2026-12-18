@@ -26,16 +26,18 @@ async fn open_settings(app: tauri::AppHandle, page: Option<String>, title: Optio
     }
     // as tall as on Linux, but never taller than the screen
     let room = app.primary_monitor().ok().flatten().map_or(900.0, |m| f64::from(m.work_area().size.height) / m.scale_factor());
+    // where the page also draws the round corners and the shadow, they take this much on every side
+    let edge = if cfg!(target_os = "macos") { 0.0 } else { 20.0 };
     let w = WebviewWindowBuilder::new(&app, "settings", WebviewUrl::App(format!("settings.html#{page}").into()))
         .title(title.unwrap_or_else(|| "Ghostling".into()))
-        .inner_size(820.0, (room - 40.0).clamp(420.0, 840.0))
-        .min_inner_size(580.0, 400.0)
+        .inner_size(820.0 + edge, (room - 40.0).clamp(420.0, 840.0) + edge)
+        .min_inner_size(580.0 + edge, 400.0 + edge)
         .center();
     // the page draws the top of the window itself, with the tabs in it
     #[cfg(target_os = "macos")]
     let w = w.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true).traffic_light_position(tauri::LogicalPosition::new(16.0, 23.0));
     #[cfg(not(target_os = "macos"))]
-    let w = w.decorations(false).shadow(true);
+    let w = w.decorations(false).transparent(true).shadow(false);
     w.build()
         .map(|_| ())
         .map_err(|e| e.to_string())

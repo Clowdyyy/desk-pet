@@ -7,6 +7,12 @@ import {check} from './brain.js';
 import {MAC, call, load, on, patch, ready, tellPet, version} from './bridge.js';
 import {paintPet} from './draw.js';
 
+const root = document.documentElement.classList;
+root.add(MAC ? 'mac' : 'own'); // a Mac draws the frame and its three buttons itself
+const fit = () => root.toggle('full', innerWidth >= screen.availWidth && innerHeight >= screen.availHeight);
+addEventListener('resize', fit);
+fit();
+
 let s = await load(), redraw = [], frame = 'idle', face = null; // face: draws the big preview
 const $ = id => document.getElementById(id), main = $('main');
 
@@ -240,7 +246,6 @@ function open(page) {
 
 document.title = tr('Призрачок', 'Ghostling');
 document.documentElement.lang = lang();
-document.documentElement.classList.toggle('mac', MAC); // a Mac keeps its own three buttons
 $('close').append(icon('close'));
 $('close').title = tr('Закрыть', 'Close');
 $('close').onclick = () => call('close_settings');

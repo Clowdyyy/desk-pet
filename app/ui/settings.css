@@ -1,10 +1,14 @@
 /* The same window as on Linux: tabs on top, one column, white cards. */
-:root { color-scheme: light dark; --page: #fafafa; --panel: #fff; --line: #ededed; --text: #2e2e33; --dim: #77777c; --soft: #e7e7e7; --off: #dcdcdf; --accent: #d34615; --ring: #ed5b00; --tint: #f9e3d5;
+:root { --page: #fafafa; --panel: #fff; --line: #ededed; --text: #2e2e33; --dim: #77777c; --soft: #e7e7e7; --off: #dcdcdf; --accent: #d34615; --ring: #ed5b00; --tint: #f9e3d5;
   --shadow: 0 0 0 1px #00000008, 0 1px 3px 1px #00000012, 0 2px 6px 2px #00000008; }
 @media (prefers-color-scheme: dark) { :root { --page: #222226; --panel: #36363a; --line: #28282c; --text: #f6f6f7; --dim: #a9a9b0; --soft: #3d3d42; --off: #56565b; --tint: #56372b; --shadow: none; } }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; overflow: hidden; }
-body { display: flex; flex-direction: column; background: var(--page); color: var(--text); font: 14.5px/1.35 "Segoe UI Variable Text", "Segoe UI", -apple-system, system-ui, sans-serif; user-select: none; -webkit-user-select: none; cursor: default; }
+body { color-scheme: light dark; display: flex; flex-direction: column; background: var(--page); color: var(--text); font: 14.5px/1.35 "Segoe UI Variable Text", "Segoe UI", -apple-system, system-ui, sans-serif; user-select: none; -webkit-user-select: none; cursor: default; }
+/* Windows: the window itself is see-through, its round corners and shadow are drawn here */
+.own { background: linear-gradient(transparent, transparent); } /* or the colour of the page would fill the corners */
+.own body { height: calc(100% - 20px); margin: 10px; border-radius: 14px; box-shadow: 0 0 0 1px #0000001f, 0 2px 8px #00000038; }
+.own.full body { height: 100%; margin: 0; border-radius: 0; }
 canvas { display: block; image-rendering: pixelated; }
 button, select, input { font: inherit; color: inherit; margin: 0; }
 button { border: 0; background: none; }
