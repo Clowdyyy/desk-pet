@@ -1,12 +1,20 @@
 // Pure helpers for the "mini Jarvis" (no GNOME imports, tested with gjs -m tests/run.js).
+import {tr, lang} from './i18n.js';
+import {LOOK, label} from './options.js';
 
 export function wantsClipboard(text) {
     return /буфер|скопирова|clipboard/i.test(text ?? '');
 }
 
-// typed questions about the screen get the screenshot right away (no extra round trip)
+// Typed questions about the screen get the screenshot right away (no extra round trip). With a screenshot
+// attached he can only answer, not act, so this must not catch "посмотри погоду" or "что это за фильм ...".
 export function wantsScreen(text) {
-    return /(на|с|этом|моём|моем) экран|что (тут|здесь|это)(?![а-яё])|скрин|посмотри|глянь|эт(у|а|о|ой) (ошибк|задач|окн|страниц|картинк|текст)/i.test(text ?? '');
+    const t = text ?? '';
+    return /((на|с) (моем |моём |этом |моего )?экран|на этом скрин|скриншот)/i.test(t) && !/(яркост|заблок|громк|ярче|темнее|полный экран|весь экран)/i.test(t) ||
+        /^(а |ну |слушай,? )?(посмотри|глянь|взгляни)([ ,]+(сюда|что (тут|здесь|это|за )|на это)|[.!]?$)/i.test(t) ||
+        /^(а |ну )?что (тут|здесь|это)( такое| написано| за ошибка| значит| не так)?[?!. ]*$/i.test(t) ||
+        /(реши|объясни|переведи|исправь|разбер)[а-я]*( мне)? эт(у|о|от|и)( (задач|ошибк|окн|страниц|картинк|текст|пример|тест)[а-я]*)?[?!. ]*$/i.test(t) ||
+        /\b(on (my|the|this) screen|this (error|window|page|picture|screenshot)|look at (this|the screen)|what('s| is) this\??$)/i.test(t);
 }
 
 // how long an answer stays on screen
@@ -43,7 +51,7 @@ export function normalizeAction(a) {
     }
     case 'set_reminder': {
         const minutes = clampInt(args.minutes, 1, 1440);
-        const text = String(args.text ?? '').trim().slice(0, 120) || 'Напоминание';
+        const text = String(args.text ?? '').trim().slice(0, 120) || tr('Напоминание', 'Reminder');
         return minutes ? {name: 'set_reminder', args: {minutes, text}} : null;
     }
     case 'cancel_reminders':
@@ -95,28 +103,32 @@ export function normalizeAction(a) {
         return {name: a.name, args: {}};
     case 'pet_setting':
         return SETTING_KEYS[args.name] ? {name: 'pet_setting', args: {key: SETTING_KEYS[args.name], on: !!args.on}} : null;
-    case 'set_color':
-        return COLORS[args.color] ? {name: 'set_color', args: {color: args.color}} : null;
+    case 'set_look': {
+        if (args.part === 'random')
+            return {name: 'set_look', args: {part: 'random', value: null}};
+        const value = String(args.value ?? '').toLowerCase();
+        return LOOK[args.part]?.some(([v]) => v === value) ? {name: 'set_look', args: {part: args.part, value}} : null;
+    }
     default:
         return null;
     }
 }
 
 export const FOLDERS = ['home', 'downloads', 'documents', 'desktop', 'pictures', 'music', 'videos', 'trash'];
-const POWER_WORDS = {shutdown: 'выключу компьютер', reboot: 'перезагружу компьютер', suspend: 'усыплю компьютер'};
+const POWER_WORDS = {shutdown: ['выключу компьютер', 'I will shut down'], reboot: ['перезагружу компьютер', 'I will reboot'], suspend: ['усыплю компьютер', 'I will go to sleep']};
 
 export const PLACES = ['here', 'bottom_right', 'bottom_left', 'top_right', 'top_left', 'center', 'left', 'right', 'top', 'bottom', 'other_monitor'];
 // model name -> key in ~/.config/desk-pet.json, and the word for the reply
 export const SETTING_KEYS = {
-    on_top: 'onTop', wander: 'wander', mail: 'mailNotify', app_notifications: 'appNotify', limit_flames: 'orbs',
+    on_top: 'onTop', wander: 'wander', mail: 'mailNotify', app_notifications: 'appNotify', limit_flames: 'orbs', trail: 'trail',
     break: 'breakReminder', meals: 'mealReminder', water: 'waterReminder', eyes: 'eyesReminder', night: 'nightReminder',
 };
-const SETTING_WORDS = {
-    onTop: 'Поверх окон', wander: 'Полёты по экрану', mailNotify: 'Новые письма', appNotify: 'Уведомления приложений',
-    orbs: 'Огоньки лимитов', breakReminder: 'Перерывы', mealReminder: 'Обед и ужин', waterReminder: 'Вода',
-    eyesReminder: 'Отдых для глаз', nightReminder: 'Ночное напоминание',
+export const SETTING_WORDS = {
+    onTop: ['Поверх окон', 'Above windows'], wander: ['Полёты по экрану', 'Flying around'], trail: ['Искры в полёте', 'Sparkles in flight'],
+    mailNotify: ['Новые письма', 'New mail'], appNotify: ['Уведомления приложений', 'App notifications'],
+    orbs: ['Огоньки', 'Flames'], breakReminder: ['Перерывы', 'Breaks'], mealReminder: ['Обед и ужин', 'Lunch and dinner'], waterReminder: ['Вода', 'Water'],
+    eyesReminder: ['Отдых для глаз', 'Eye rest'], nightReminder: ['Ночное напоминание', 'Night reminder'],
 };
-const COLORS = {blue: 'голубой', mint: 'мятный', lavender: 'лавандовый', pink: 'розовый', gold: 'золотой'};
 
 // target top-left corner for move_pet inside a work area {x, y, width, height}; size = pet size, m = margin
 export function placeXY(place, wa, size, m, pointer = null) {
@@ -140,50 +152,56 @@ export function placeXY(place, wa, size, m, pointer = null) {
 export function actionReply(a) {
     const g = a.args;
     switch (a.name) {
-    case 'open_app': return `Открываю ${g.name}`;
-    case 'open_url': return 'Открываю страницу';
-    case 'play_music': return `Ищу в Spotify: ${g.query}`;
-    case 'web_search': return `Ищу: ${g.query}`;
-    case 'set_reminder': return `Напомню через ${fmtMinutes(g.minutes)}`;
-    case 'cancel_reminders': return 'Напоминания отменил';
-    case 'lock_screen': return 'Запираю экран';
-    case 'media': return {play_pause: 'Готово', next: 'Следующий трек', previous: 'Предыдущий трек'}[g.action];
-    case 'volume': return g.action === 'set' ? `Громкость ${g.percent}%` : {up: 'Громче', down: 'Тише', mute: 'Звук выключен', unmute: 'Звук включён'}[g.action];
-    case 'do_not_disturb': return g.on ? 'Не беспокоить: включено' : 'Не беспокоить: выключено';
-    case 'brightness': return g.action === 'set' ? `Яркость ${g.percent}%` : g.action === 'up' ? 'Ярче' : 'Темнее';
-    case 'wifi': return g.on ? 'Wi-Fi включён' : 'Wi-Fi выключен. Пока его нет, я не смогу отвечать';
-    case 'bluetooth': return g.on ? 'Bluetooth включён' : 'Bluetooth выключен';
+    case 'open_app': return tr(`Открываю ${g.name}`, `Opening ${g.name}`);
+    case 'open_url': return tr('Открываю страницу', 'Opening the page');
+    case 'play_music': return tr(`Ищу в Spotify: ${g.query}`, `Looking in Spotify: ${g.query}`);
+    case 'web_search': return tr(`Ищу: ${g.query}`, `Searching: ${g.query}`);
+    case 'set_reminder': return tr(`Напомню через ${fmtMinutes(g.minutes)}`, `I will remind you in ${fmtMinutes(g.minutes)}`);
+    case 'cancel_reminders': return tr('Напоминания отменил', 'Reminders cancelled');
+    case 'lock_screen': return tr('Запираю экран', 'Locking the screen');
+    case 'media': return {play_pause: tr('Готово', 'Done'), next: tr('Следующий трек', 'Next track'), previous: tr('Предыдущий трек', 'Previous track')}[g.action];
+    case 'volume': return g.action === 'set' ? tr(`Громкость ${g.percent}%`, `Volume ${g.percent}%`)
+        : {up: tr('Громче', 'Louder'), down: tr('Тише', 'Quieter'), mute: tr('Звук выключен', 'Muted'), unmute: tr('Звук включён', 'Sound is on')}[g.action];
+    case 'do_not_disturb': return g.on ? tr('Не беспокоить: включено', 'Do not disturb: on') : tr('Не беспокоить: выключено', 'Do not disturb: off');
+    case 'brightness': return g.action === 'set' ? tr(`Яркость ${g.percent}%`, `Brightness ${g.percent}%`) : g.action === 'up' ? tr('Ярче', 'Brighter') : tr('Темнее', 'Darker');
+    case 'wifi': return g.on ? tr('Wi-Fi включён', 'Wi-Fi is on') : tr('Wi-Fi выключен. Пока его нет, я не смогу отвечать', 'Wi-Fi is off. Without it I cannot answer');
+    case 'bluetooth': return g.on ? tr('Bluetooth включён', 'Bluetooth is on') : tr('Bluetooth выключен', 'Bluetooth is off');
     case 'power':
         if (g.action === 'cancel')
-            return 'Отменил';
-        return g.minutes ? `Через ${fmtMinutes(g.minutes)} ${POWER_WORDS[g.action]}` : g.action === 'suspend' ? 'Сплю…' : 'Подтверди в окошке';
-    case 'open_folder': return 'Открываю папку';
-    case 'find_file': return `Ищу «${g.query}»`;
-    case 'move_pet': return g.place === 'here' ? 'Лечу к тебе!' : 'Переезжаю!';
-    case 'fly_around': return 'Уиии!';
-    case 'hide_pet': return 'Ладно, до завтра! Позовёшь — вернусь';
-    case 'pet_setting': return `${SETTING_WORDS[g.key]}: ${g.on ? 'включено' : 'выключено'}`;
-    case 'set_color': return `Теперь я ${COLORS[g.color]}`;
+            return tr('Отменил', 'Cancelled');
+        return g.minutes ? tr(`Через ${fmtMinutes(g.minutes)} ${POWER_WORDS[g.action][0]}`, `${POWER_WORDS[g.action][1]} in ${fmtMinutes(g.minutes)}`)
+            : g.action === 'suspend' ? tr('Сплю…', 'Going to sleep…') : tr('Подтверди в окошке', 'Confirm in the dialog');
+    case 'open_folder': return tr('Открываю папку', 'Opening the folder');
+    case 'find_file': return tr(`Ищу «${g.query}»`, `Looking for “${g.query}”`);
+    case 'move_pet': return g.place === 'here' ? tr('Лечу к тебе!', 'Coming to you!') : tr('Переезжаю!', 'Moving!');
+    case 'fly_around': return tr('Уиии!', 'Wheee!');
+    case 'hide_pet': return tr('Ладно, до завтра! Позовёшь — вернусь', 'See you tomorrow! Call me and I am back');
+    case 'pet_setting': return `${tr(...SETTING_WORDS[g.key])}: ${g.on ? tr('включено', 'on') : tr('выключено', 'off')}`;
+    case 'set_look': return g.part === 'random' ? tr('Как тебе?', 'How do I look?') : g.value === 'none' ? tr('Снял', 'Took it off')
+        : tr(`Теперь так: ${label(LOOK[g.part], g.value, lang()).toLowerCase()}`, `Now: ${label(LOOK[g.part], g.value, lang()).toLowerCase()}`);
     }
-    return 'Готово';
+    return tr('Готово', 'Done');
 }
 
 export function fmtMinutes(m) {
+    const H = tr('ч', 'h'), M = tr('мин', 'min');
     if (m < 60)
-        return `${m} мин`;
+        return `${m} ${M}`;
     const h = Math.floor(m / 60), r = m % 60;
-    return r ? `${h} ч ${r} мин` : `${h} ч`;
+    return r ? `${h} ${H} ${r} ${M}` : `${h} ${H}`;
 }
 
 export function errorReply(kind) {
     return {
-        nokey: 'Мне нужен ключ Gemini.\nСкопируй его в aistudio.google.com и выбери в моём меню «Вставить ключ Gemini из буфера»',
-        badkey: 'Ключ Gemini не подходит. Скопируй новый и вставь через моё меню',
-        region: 'Gemini не работает из этой страны без VPN',
-        quota: 'Бесплатные запросы Gemini на сегодня кончились, попробуй позже',
-        net: 'Не могу достучаться до Gemini — есть интернет?',
-        busy: 'Секунду, ещё думаю над прошлым',
-    }[kind] ?? 'Gemini ответил ошибкой, попробуй ещё раз';
+        nokey: tr('Мне нужен ключ Gemini (он бесплатный).\nСкопируй его в aistudio.google.com и выбери в моём меню «Вставить ключ Gemini из буфера»',
+            'I need a Gemini key (it is free).\nCopy one at aistudio.google.com and choose “Paste the Gemini key” in my menu'),
+        badkey: tr('Ключ Gemini не подходит. Скопируй новый и вставь через моё меню', 'The Gemini key does not work. Copy a new one and paste it from my menu'),
+        region: tr('Gemini не работает из этой страны без VPN', 'Gemini is not available in this country without a VPN'),
+        quota: tr('Бесплатные запросы Gemini на сегодня кончились, попробуй позже', 'The free Gemini requests are used up for today, try later'),
+        net: tr('Не могу достучаться до Gemini — есть интернет?', 'I cannot reach Gemini. Is there internet?'),
+        slow: tr('Gemini сейчас перегружен и молчит. Попробуй ещё раз чуть позже', 'Gemini is overloaded and silent right now. Try again in a bit'),
+        busy: tr('Секунду, ещё думаю над прошлым', 'One second, still thinking about the last one'),
+    }[kind] ?? tr('Gemini ответил ошибкой, попробуй ещё раз', 'Gemini answered with an error, try again');
 }
 
 // Google keys used to start with "AIza"; newer AI Studio keys look different,
@@ -195,8 +213,9 @@ export function looksLikeKey(s) {
 export function keyProblem(s) {
     const t = (s ?? '').trim();
     if (!t)
-        return 'Буфер обмена пуст.\nСкопируй ключ в AI Studio ещё раз';
-    return `В буфере не ключ, а текст из ${t.length} знаков.\nСкопируй ключ в AI Studio ещё раз`;
+        return tr('Буфер обмена пуст.\nСкопируй ключ в AI Studio ещё раз', 'The clipboard is empty.\nCopy the key in AI Studio again');
+    return tr(`В буфере не ключ, а текст из ${t.length} знаков.\nСкопируй ключ в AI Studio ещё раз`,
+        `The clipboard holds ${t.length} characters that are not a key.\nCopy the key in AI Studio again`);
 }
 
 // split reminders into due and pending

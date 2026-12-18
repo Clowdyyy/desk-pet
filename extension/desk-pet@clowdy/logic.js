@@ -1,4 +1,5 @@
 // Pure logic for desk-pet: no gi:// or resource:// imports (tested with plain gjs).
+import {tr} from './i18n.js';
 
 const NAMES = {claude: 'Claude', codex: 'Codex'};
 const RANK = {unknown: 0, ok: 1, low: 2, out: 3};
@@ -7,10 +8,10 @@ export function fmtDuration(sec) {
     sec = Math.max(0, Math.round(sec));
     const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60);
     if (d > 0)
-        return `${d} д ${h} ч`;
+        return tr(`${d} д ${h} ч`, `${d} d ${h} h`);
     if (h > 0)
-        return `${h} ч ${m} мин`;
-    return `${m} мин`;
+        return tr(`${h} ч ${m} мин`, `${h} h ${m} min`);
+    return tr(`${m} мин`, `${m} min`);
 }
 
 function readWindow(w, nowSec) {
@@ -25,40 +26,111 @@ function orbFor(key, d, nowSec) {
     const name = NAMES[key];
     const wins = [];
     if (d && typeof d === 'object') {
-        for (const [wk, title] of [['five_hour', '5 ч'], ['seven_day', 'Неделя']]) {
+        for (const [wk, title] of [['five_hour', tr('5 ч', '5 h')], ['seven_day', tr('Неделя', 'Week')]]) {
             const w = readWindow(d[wk], nowSec);
             if (w)
                 wins.push({...w, title});
         }
     }
     if (!wins.length)
-        return {state: 'unknown', remaining: null, resetsAt: null, label: `${name}: нет данных`};
+        return {state: 'unknown', remaining: null, resetsAt: null, label: tr(`${name}: нет данных`, `${name}: no data`)};
     wins.sort((a, b) => a.remaining - b.remaining);
     const w = wins[0];
     const state = w.remaining <= 0 ? 'out' : w.remaining < 20 ? 'low' : 'ok';
-    const line = x => `использовано ${x.used}%` + (x.resetsAt && x.used > 0 ? ` · сброс через ${fmtDuration(x.resetsAt - nowSec)}` : '');
+    const line = x => tr(`использовано ${x.used}%`, `${x.used}% used`) +
+        (x.resetsAt && x.used > 0 ? tr(` · сброс через ${fmtDuration(x.resetsAt - nowSec)}`, ` · resets in ${fmtDuration(x.resetsAt - nowSec)}`) : '');
     const lines = [`${name}: ${line(w)}`];
     for (const x of wins.slice(1))
         lines.push(`${x.title}: ${line(x)}`);
     return {state, remaining: w.remaining, resetsAt: w.resetsAt, label: lines.join('\n')};
 }
 
-export function limitView(data, nowSec) {
+// shown: which limits have a flame; only those may change his mood
+export function limitView(data, nowSec, shown = ['claude', 'codex']) {
     const src = data && typeof data === 'object' ? data : {};
-    const claude = orbFor('claude', src.claude, nowSec);
-    const codex = orbFor('codex', src.codex, nowSec);
-    let worst = 'unknown', worstName = null;
-    for (const [k, o] of [['claude', claude], ['codex', codex]]) {
-        if (o.state === 'unknown')
+    const out = {claude: orbFor('claude', src.claude, nowSec), codex: orbFor('codex', src.codex, nowSec), worst: 'unknown', worstName: null};
+    for (const k of ['claude', 'codex']) {
+        const o = out[k], cur = out[out.worstName];
+        if (o.state === 'unknown' || !shown.includes(k))
             continue;
-        const cur = worstName ? (worstName === 'claude' ? claude : codex) : null;
-        if (!cur || RANK[o.state] > RANK[cur.state] ||
-            (RANK[o.state] === RANK[cur.state] && o.remaining < cur.remaining)) {
-            worst = o.state;
-            worstName = k;
+        if (!cur || RANK[o.state] > RANK[cur.state] || (RANK[o.state] === RANK[cur.state] && o.remaining < cur.remaining)) {
+            out.worst = o.state;
+            out.worstName = k;
         }
     }
-    return {claude, codex, worst, worstName};
+    return out;
+}
+
+// ---------- the two flames beside him ----------
+// which AI agents this computer has (older limits files do not say: go by the data)
+export function detectedAgents(data) {
+    const d = data && typeof data === 'object' ? data : {};
+    return ['claude', 'codex'].filter(k => d.detected ? !!d.detected[k] : !!d[k]);
+}
+
+// settings ('auto', a metric or 'off') -> what the left and the right flame show (null = no flame).
+// auto: the AI agents that were found; without any, the battery (or CPU) and the memory.
+export function pickFlames(left, right, agents, hasBattery) {
+    const fallback = [hasBattery ? 'battery' : 'cpu', 'memory'];
+    const own = agents.length ? agents : fallback;
+    const fixed = [left, right].map(v => v === 'off' ? null : v);
+    const free = own.filter(k => !fixed.includes(k));
+    const auto = side => {
+        const want = own[side];
+        if (free.includes(want))
+            return free.splice(free.indexOf(want), 1)[0];
+        return free.shift() ?? null;
+    };
+    return fixed.map((v, i) => v === 'auto' ? auto(i) : v);
+}
+
+// percent left of something -> the same shape as a limit
+export function metricView(kind, left, extra = {}) {
+    if (!Number.isFinite(left))
+        return {state: 'unknown', remaining: null, label: tr('нет данных', 'no data')};
+    const remaining = Math.round(Math.min(100, Math.max(0, left)));
+    const used = 100 - remaining;
+    const text = {
+        battery: () => tr(`Батарея: ${remaining}%`, `Battery: ${remaining}%`) + (extra.charging ? tr(', заряжается', ', charging') : ''),
+        cpu: () => tr(`Процессор занят на ${used}%`, `CPU: ${used}% busy`),
+        memory: () => tr(`Память занята на ${used}%`, `Memory: ${used}% used`),
+        disk: () => tr(`На диске свободно ${remaining}%`, `Disk: ${remaining}% free`),
+    }[kind]?.() ?? '';
+    return {state: remaining <= 3 ? 'out' : remaining < 20 ? 'low' : 'ok', remaining, label: text};
+}
+
+// /proc/meminfo -> percent of memory still available
+export function memoryLeft(text) {
+    const n = k => Number(new RegExp(`^${k}:\\s+(\\d+)`, 'm').exec(text ?? '')?.[1]);
+    const left = n('MemAvailable') / n('MemTotal') * 100;
+    return Number.isFinite(left) ? left : null;
+}
+
+// two readings of the first line of /proc/stat -> percent of time idle between them
+export function cpuTimes(text) {
+    const f = (/^cpu\s+(.+)$/m.exec(text ?? '')?.[1] ?? '').trim().split(/\s+/).map(Number);
+    return f.length >= 5 && f.every(Number.isFinite) ? {idle: f[3] + f[4], total: f.slice(0, 8).reduce((a, b) => a + b, 0)} : null;
+}
+export function cpuLeft(a, b) {
+    return a && b && b.total > a.total ? (b.idle - a.idle) / (b.total - a.total) * 100 : null;
+}
+
+// how he flies: a point on a curve at time t (0..1), p = [x, y]
+export function bezier(p0, p1, p2, p3, t) {
+    const u = 1 - t;
+    return [0, 1].map(i => u * u * u * p0[i] + 3 * u * u * t * p1[i] + 3 * u * t * t * p2[i] + t * t * t * p3[i]);
+}
+
+// control points of a curved way from a to b: lifts off upwards, bends to one side, comes down softly
+export function flightPath(a, b, lift, bend = 0) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy) || 1;
+    const nx = -dy / d * bend, ny = dx / d * bend;
+    return [a, [a[0] + dx * 0.25 + nx, a[1] + dy * 0.1 - lift + ny], [a[0] + dx * 0.8 + nx, b[1] - lift * 0.7 + ny], b];
+}
+
+// slow start, fast middle, long soft landing
+export function flightEase(t) {
+    return t < 0.4 ? 2.5 * t * t * 0.8 : 1 - Math.pow((1 - t) / 0.6, 2.2) * 0.68;
 }
 
 // "Petting": the pointer sweeps back and forth over the pet.

@@ -1,5 +1,10 @@
-import {limitView, PetGesture, ClickBurst, Nagger, breakDue, nightDue, mealDue, waterDue, eyesDue} from '../extension/desk-pet@clowdy/logic.js';
+import GLib from 'gi://GLib';
+import {limitView, detectedAgents, pickFlames, metricView, memoryLeft, cpuTimes, cpuLeft, flightPath, flightEase, bezier, PetGesture, ClickBurst, Nagger, breakDue, nightDue, mealDue, waterDue, eyesDue} from '../extension/desk-pet@clowdy/logic.js';
 import {wantsClipboard, bubbleMs, normalizeAction, actionReply, errorReply, looksLikeKey, keyProblem, splitReminders, pushHistory, fmtMinutes, placeXY, wantsScreen} from '../extension/desk-pet@clowdy/asklogic.js';
+import {quickCommand, quickSay, wordsToNumber} from '../extension/desk-pet@clowdy/quick.js';
+import {tr, setLang, pickLang} from '../extension/desk-pet@clowdy/i18n.js';
+import * as O from '../extension/desk-pet@clowdy/options.js';
+import * as S from '../extension/desk-pet@clowdy/sprites.js';
 
 function eq(a, b, msg = '') {
     if (a !== b)
@@ -145,8 +150,11 @@ export const tests = {
         eq(st.args.key, 'onTop');
         eq(st.args.on, true);
         eq(normalizeAction({name: 'pet_setting', args: {name: 'hiddenUntil', on: true}}), null);
-        eq(normalizeAction({name: 'set_color', args: {color: 'pink'}}).args.color, 'pink');
-        eq(normalizeAction({name: 'set_color', args: {color: 'red'}}), null);
+        eq(normalizeAction({name: 'set_look', args: {part: 'glow', value: 'pink'}}).args.value, 'pink');
+        eq(normalizeAction({name: 'set_look', args: {part: 'hat', value: 'helmet'}}), null);
+        eq(normalizeAction({name: 'set_look', args: {part: 'pos', value: 'x'}}), null);
+        eq(normalizeAction({name: 'set_look', args: {part: 'random'}}).args.part, 'random');
+        eq(actionReply(normalizeAction({name: 'set_look', args: {part: 'hat', value: 'crown'}})), 'Теперь так: корона');
         eq(actionReply(st), 'Поверх окон: включено');
     },
     ask_screen_and_system() {
@@ -155,7 +163,10 @@ export const tests = {
         ok(wantsScreen('глянь, что за ошибка'));
         ok(wantsScreen('что тут написано'));
         ok(!wantsScreen('открой телеграм'));
-        ok(!wantsScreen('какая погода'));
+        for (const t of ['какая погода', 'посмотри погоду на завтра', 'что это за фильм с Киану Ривзом', 'сделай ярче на экране', 'найди скрипт', 'открой это окно', 'переведи на английский привет'])
+            ok(!wantsScreen(t), t);
+        for (const t of ['глянь', 'что это?', 'переведи этот текст', 'what is this?', 'explain this error'])
+            ok(wantsScreen(t), t);
         eq(normalizeAction({name: 'brightness', args: {action: 'set', percent: 0}}).args.percent, 5);
         eq(normalizeAction({name: 'power', args: {action: 'shutdown', minutes: 30}}).args.minutes, 30);
         eq(normalizeAction({name: 'power', args: {action: 'format_disk'}}), null);
@@ -198,5 +209,203 @@ export const tests = {
         eq(h.turns[0].text, 'm2');
         h = pushHistory(h, 'user', 'late', 1009 + 11 * MIN);
         eq(h.turns.length, 1);
+    },
+
+    flames_adapt_to_the_computer() {
+        const p = (...a) => JSON.stringify(pickFlames(...a));
+        eq(p('auto', 'auto', ['claude', 'codex'], true), '["claude","codex"]');
+        eq(p('auto', 'auto', ['claude'], true), '["claude",null]');
+        eq(p('auto', 'auto', ['codex'], true), '["codex",null]');
+        eq(p('auto', 'auto', [], true), '["battery","memory"]');
+        eq(p('auto', 'auto', [], false), '["cpu","memory"]');
+        eq(p('disk', 'auto', ['claude', 'codex'], true), '["disk","codex"]');
+        eq(p('codex', 'auto', ['claude', 'codex'], true), '["codex","claude"]');
+        eq(p('off', 'off', ['claude'], true), '[null,null]');
+        eq(detectedAgents({detected: {claude: true, codex: false}, codex: {}}).join(), 'claude');
+        eq(detectedAgents({claude: {five_hour: {}}}).join(), 'claude');
+        eq(detectedAgents(null).length, 0);
+    },
+    only_shown_limits_change_the_mood() {
+        const d = {claude: {five_hour: win(100, NOW + 10)}, codex: {five_hour: win(10, NOW + 10)}};
+        eq(limitView(d, NOW).worst, 'out');
+        eq(limitView(d, NOW, ['codex']).worst, 'ok');
+        eq(limitView(d, NOW, []).worst, 'unknown');
+    },
+    metrics() {
+        eq(Math.round(memoryLeft('MemTotal:  1000 kB\nMemFree: 1 kB\nMemAvailable:   250 kB\n')), 25);
+        eq(memoryLeft('junk'), null);
+        const a = cpuTimes('cpu  10 0 10 80 0 0 0 0 0 0\ncpu0 1 1 1 1'), b = cpuTimes('cpu  40 0 10 130 20 0 0 0 0 0\n');
+        eq(Math.round(cpuLeft(a, b)), 70);
+        eq(cpuLeft(a, a), null);
+        eq(metricView('battery', 80, {charging: true}).label, 'Батарея: 80%, заряжается');
+        eq(metricView('cpu', 5).state, 'low');
+        eq(metricView('memory', null).state, 'unknown');
+    },
+    flight() {
+        const p = flightPath([0, 0], [300, 0], 40);
+        eq(bezier(...p, 0).join(), '0,0');
+        eq(bezier(...p, 1).join(), '300,0');
+        ok(bezier(...p, 0.5)[1] < 0, 'arcs upwards');
+        let prev = -1;
+        for (let t = 0; t <= 1.0001; t += 0.05) {
+            const v = flightEase(Math.min(1, t));
+            ok(v >= prev && v <= 1, `ease ${t} ${v}`);
+            prev = v;
+        }
+        eq(flightEase(0), 0);
+        eq(flightEase(1), 1);
+        ok(Math.abs(flightEase(0.3999) - flightEase(0.4001)) < 0.01, 'no jump');
+    },
+    quick_commands() {
+        const is = (text, name, args) => {
+            const q = quickCommand(text, 'Асми');
+            eq(q?.actions?.[0]?.name, name, text);
+            for (const [k, v] of Object.entries(args ?? {}))
+                eq(q.actions[0].args[k], v, text);
+            ok(normalizeAction(q.actions[0]), `valid: ${text}`);
+        };
+        is('Громче!', 'volume', {action: 'up'});
+        is('Привет, Асми, сделай потише, пожалуйста', 'volume', {action: 'down'});
+        is('громкость на 30%', 'volume', {action: 'set', percent: 30});
+        is('поставь громкость на тридцать пять процентов', 'volume', {percent: 35});
+        is('set volume to twenty', 'volume', {percent: 20});
+        is('яркость 70', 'brightness', {percent: 70});
+        is('Сделай темнее', 'brightness', {action: 'down'});
+        is('пауза', 'media', {action: 'play_pause'});
+        is('next song', 'media', {action: 'next'});
+        is('следующий трек', 'media', {action: 'next'});
+        is('Заблокируй экран', 'lock_screen');
+        is('открой загрузки', 'open_folder', {folder: 'downloads'});
+        is('напомни через 20 минут выпить чай', 'set_reminder', {minutes: 20, text: 'Выпить чай'});
+        is('напомни мне через час позвонить', 'set_reminder', {minutes: 60});
+        is('remind me in five minutes to stretch', 'set_reminder', {minutes: 5, text: 'Stretch'});
+        is('надень корону', 'set_look', {part: 'hat', value: 'crown'});
+        is('стань розовым', 'set_look', {part: 'glow', value: 'pink'});
+        is('превратись в котика', 'set_look', {part: 'shape', value: 'cat'});
+        is('сними шляпу', 'set_look', {part: 'hat', value: 'none'});
+        is('выключи блютуз', 'bluetooth', {on: false});
+        is('включи вай фай', 'wifi', {on: true});
+        is('лети сюда', 'move_pet', {place: 'here'});
+        eq(quickCommand('сними всё').actions.length, 3);
+        eq(quickCommand('открой ютуб').url, 'https://www.youtube.com');
+        eq(quickCommand('открой телеграм').app, 'Telegram');
+        eq(quickCommand('Эй, Асми, привет', 'Асми').ask, 'hello');
+        eq(quickCommand('Привет, Асми!', 'Асми').ask, 'hello');
+        eq(quickCommand('который час?').ask, 'time');
+    },
+    quick_leaves_the_rest_to_gemini() {
+        for (const t of ['открой ютуб и включи музыку', 'открой чат с мамой в телеграме', 'почему стало тише', 'сделай громче и потом выключи свет', 'как сделать экран ярче',
+            'включи imagine dragons believer в спотифай', 'напомни через 20 минут', 'напомни завтра позвонить', 'громкость побольше чем была', 'привет, как дела?', 'поставь громкость на 300',
+            'что такое пауза в музыке', 'стань моим другом', 'время летит', ''])
+            eq(quickCommand(t, 'Асми'), null, t);
+    },
+    quick_answers() {
+        eq(wordsToNumber('сорок два'), 42);
+        eq(wordsToNumber('много'), null);
+        const date = new Date(2026, 11, 18, 9, 5);
+        eq(quickSay('time', {date}), 'Сейчас 09:05');
+        ok(quickSay('hello', {date, rnd: () => 0}).startsWith('Доброе утро'));
+        eq(quickSay('battery', {battery: {level: 50, charging: false}}), 'Батарея 50%');
+    },
+    language() {
+        eq(pickLang('auto', ['ru_RU.UTF-8', 'C']), 'ru');
+        eq(pickLang('auto', ['de_DE.UTF-8']), 'en');
+        eq(pickLang('auto', ['C']), 'en');
+        eq(pickLang('en', ['ru_RU']), 'en');
+        setLang('en');
+        try {
+            eq(tr('да', 'yes'), 'yes');
+            const cyr = /[а-яё]/i;
+            const acts = [['open_app', {name: 'X'}], ['volume', {action: 'up'}], ['set_reminder', {minutes: 90, text: 'x'}], ['power', {action: 'reboot', minutes: 5}], ['pet_setting', {name: 'trail', on: true}],
+                ['set_look', {part: 'hat', value: 'crown'}], ['brightness', {action: 'set', percent: 40}], ['find_file', {query: 'x'}], ['hide_pet', {}], ['wifi', {on: false}]];
+            for (const [name, args] of acts)
+                ok(!cyr.test(actionReply(normalizeAction({name, args}))), name);
+            for (const k of ['nokey', 'badkey', 'region', 'quota', 'net', 'slow', 'busy', '?'])
+                ok(!cyr.test(errorReply(k)), k);
+            ok(!cyr.test(limitView({claude: {five_hour: win(62, NOW + 6000)}}, NOW).claude.label));
+            for (const k of ['time', 'date', 'battery', 'hello', 'thanks'])
+                ok(!cyr.test(quickSay(k)), k);
+        } finally {
+            setLang('ru');
+        }
+    },
+    settings_are_repaired() {
+        const s = O.normalize({tint: 'zzz', hat: 5, name: ' «Асми») ', wake: 1, extra: 7, flameLeft: 'gpu', reminders: 'x', wakeVariants: [1, 'асме']});
+        eq(s.tint, 'blue');
+        eq(s.hat, 'none');
+        eq(s.name, 'Асми');
+        eq(s.wake, true);
+        eq(s.extra, 7);
+        eq(s.flameLeft, 'auto');
+        eq(s.reminders.length, 0);
+        eq(s.wakeVariants.join(), 'асме');
+        eq(O.normalize(null).name, 'Бу');
+        eq(O.normalize(null, 'en').name, 'Boo');
+    },
+    default_look_is_the_original_ghost() {
+        const d = O.normalize({});
+        eq([d.tint, d.skin, d.shape, d.eyes, d.hat, d.face, d.neck, d.size, d.opacity].join(), 'blue,classic,ghost,classic,none,none,none,normal,normal');
+        eq(d.trail || d.dayGlow, false);
+        // the body in idle, as letters: exactly the ghost of the first version
+        const p = S.petSprite(d), ch = {D6E1EC: 'B', A7B8CB: 'S', F3F7FB: 'H', '2B3440': 'E', FFFFFF: 'W', F4AFC0: 'P', '6B7A8C': 'M'};
+        const rows = [];
+        for (let y = 4; y < 20; y++) {
+            let r = '';
+            for (let x = 4; x < 20; x++) {
+                const i = (y * 24 + x) * 4, hex = [0, 1, 2].map(k => p.data[i + k].toString(16).padStart(2, '0')).join('').toUpperCase();
+                r += p.data[i + 3] ? ch[hex] ?? '?' : '.';
+            }
+            rows.push(r);
+        }
+        eq(rows.join('/'), '.....SSSSSS...../...SSBBBBBBSS.../..SBBHHBBBBBBS../.SBBHBBBBBBBBBS./.SBBBBBBBBBBBBS./SBBBBBBBBBBBBBBS/SBBBBBBBBBBBBBBS/SBBBWEBBBBWEBBBS/SBBBEEBBBBEEBBBS/SBBBEEBBBBEEBBBS/SBPPBBBMMBBBPPBS/SBBBBBBBBBBBBBBS/SBBBBBBBBBBBBBBS/SBBBBBBBBBBBBBBS/SBBS.SBBBBS.SBBS/.SS...SSSS...SS.');
+    },
+    every_option_has_a_picture() {
+        const opaque = s => s.data.filter((v, i) => i % 4 === 3 && v).length;
+        const plain = O.normalize({}), n = opaque(S.petSprite(plain));
+        const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+        for (const [part, names] of [['skin', S.SKIN_NAMES], ['shape', S.SHAPE_NAMES], ['hat', S.HAT_NAMES], ['face', S.FACE_NAMES], ['neck', S.NECK_NAMES]]) {
+            for (const [v] of O.LOOK[part]) {
+                if (v === 'none' || v === 'auto')
+                    continue;
+                ok(names.includes(v), `${part} ${v}`);
+                if (v !== plain[part])
+                    ok(!same(S.petSprite({...plain, [part]: v}).data, S.petSprite(plain).data), `${part} ${v} changes the picture`);
+            }
+            eq(names.length, O.LOOK[part].filter(([v]) => v !== 'none' && v !== 'auto').length, part);
+        }
+        eq(O.LOOK.glow.map(([v]) => v).sort().join(), [...S.GLOW_NAMES].sort().join());
+        ok(n > 150);
+        for (const [v] of O.LOOK.eyes) {
+            if (v !== 'classic')
+                ok(!same(S.petSprite({...plain, eyes: v}).data, S.petSprite(plain).data), v);
+        }
+        for (const shape of S.SHAPE_NAMES) { // the light is soft and not cut off at the corners
+            const g = S.glowSprite(shape, 'mint');
+            for (const i of [0, 23, 23 * 24, 575])
+                ok(g.data[i * 4 + 3] < 20, shape);
+        }
+        ok(Object.keys(O.SIZE_PX).join() === O.LOOK.size.map(([v]) => v).join());
+        ok(Object.keys(O.OPACITY).join() === O.LOOK.opacity.map(([v]) => v).join());
+    },
+    the_assistant_knows_every_option() {
+        const dir = GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]);
+        const py = new TextDecoder().decode(GLib.file_get_contents(`${dir}/../extension/desk-pet@clowdy/desk_pet_ask.py`)[1]);
+        const doc = py.slice(py.indexOf("'name': 'set_look'"), py.indexOf("'name': 'look_at_screen'"));
+        for (const [part, list] of Object.entries(O.LOOK))
+            for (const [v] of list)
+                ok(new RegExp(`\\b${v}\\b`).test(doc), `${part} ${v} in the tool description`);
+    },
+    random_and_seasons() {
+        for (let i = 0; i < 50; i++) {
+            const s = O.normalize({...O.randomLook()});
+            const raw = O.randomLook();
+            for (const [k, v] of Object.entries(raw))
+                eq(O.normalize(raw)[k], v, k);
+            ok(s.hat !== 'auto');
+        }
+        eq(O.seasonalHat(new Date(2026, 11, 31)), 'santa');
+        eq(O.seasonalHat(new Date(2026, 9, 31)), 'pumpkin');
+        eq(O.seasonalHat(new Date(2026, 3, 5)), 'flower');
+        eq(O.dayGlow(23), 'violet');
     },
 };
