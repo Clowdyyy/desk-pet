@@ -1,7 +1,7 @@
 :root { color-scheme: light dark; --page: #eef1f6; --panel: #fff; --line: #d3dae5; --text: #232a36; --dim: #5f6b7d; --accent: #4a62a0; --soft: #e1e8f5; }
 @media (prefers-color-scheme: dark) { :root { --page: #171a26; --panel: #20243a; --line: #343a56; --text: #e3e8f2; --dim: #9aa5ba; --accent: #8fabe8; --soft: #2c3352; } }
 * { box-sizing: border-box; }
-html, body { height: 100%; margin: 0; }
+html, body { height: 100%; margin: 0; overflow: hidden; }
 body { display: flex; background: var(--page); color: var(--text); font: 14px/1.45 "Segoe UI", -apple-system, system-ui, sans-serif; user-select: none; -webkit-user-select: none; }
 canvas { display: block; image-rendering: pixelated; }
 button, select, input { font: inherit; color: inherit; }

@@ -169,13 +169,18 @@ async function readLimits() {
 const body = $('body'), petting = new PetGesture(2500, 3, 2), burst = new ClickBurst();
 let press = null, lastClick = 0, swing = 0;
 on('over', over => document.body.classList.toggle('over', over));
-body.onpointerdown = e => {
+// plain mouse events: a system menu swallows the release of the right button, and after that
+// a page may get no "pointerdown" for the next press
+body.addEventListener('pointerdown', e => log(`pointerdown ${e.button}`));
+body.onmousedown = e => {
+    log(`mousedown ${e.button}`);
     if (e.button !== 0 || e.ctrlKey && MAC)
         return;
-    body.setPointerCapture(e.pointerId);
     press = [e.clientX, e.clientY];
 };
-body.onpointermove = e => {
+addEventListener('mousemove', e => {
+    if (press && !(e.buttons & 1))
+        return void release(false); // let go where the page could not see it
     if (press && !ghost.held && Math.hypot(e.clientX - press[0], e.clientY - press[1]) >= 6) {
         ghost.stop();
         ghost.held = true;
@@ -186,7 +191,7 @@ body.onpointermove = e => {
         call('drag_start', {dx: press[0] - W / 2, dy: press[1] - H / 2}); // where the hand holds him
         log('drag');
     }
-    if (!press && !asleep && petting.feed(e.clientX, Date.now())) {
+    if (!press && !asleep && e.target === body && petting.feed(e.clientX, Date.now())) {
         ghost.hop();
         ghost.frame('happy', 2000);
         $('glow').style.opacity = 1;
@@ -195,7 +200,7 @@ body.onpointermove = e => {
         });
         log('petted');
     }
-};
+});
 on('dragged', ([x, y, dx]) => {
     ghost.x = x;
     ghost.y = y;
@@ -242,8 +247,7 @@ async function release(click) {
     ghost.frame('boo', 600);
     ghost.later('click', 420, () => cardKind() === 'ask' ? close() : n < 4 && openAsk());
 }
-body.onpointerup = () => release(true);
-body.onpointercancel = () => release(false);
+addEventListener('mouseup', e => e.button === 0 && press && release(true));
 addEventListener('contextmenu', e => {
     e.preventDefault();
     if (e.target === body)

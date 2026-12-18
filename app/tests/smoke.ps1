@@ -102,7 +102,7 @@ foreach ($lang in 'en', 'ru') {
   $null = $at -match ' at (-?\d+),(-?\d+)'; $x = [int]$Matches[1]; $y = [int]$Matches[2]
   Go $x $y; [U]::mouse_event(8, 0, 0, 0, [UIntPtr]::Zero); [U]::mouse_event(16, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 1; Shot "p-menu-$lang"
   [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep -Milliseconds 500
-  Press $true; Press $false; $null = WaitFor '^ask open' 5 $n; Start-Sleep 1; Shot "p-ask-$lang"
+  Press $true; Press $false; Check 'a click works after the menu' (WaitFor '^ask open' 5 $n); Start-Sleep 1; Shot "p-ask-$lang"
   [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
   foreach ($page in 'look', 'behaviour', 'flames', 'assistant', 'updates') { Start-Process $exe "--settings=$page"; Start-Sleep 3; Shot "p-$page-$lang" }
 }
