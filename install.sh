@@ -126,7 +126,8 @@ except Exception:
     fi
     mkdir -p "$DATA/desk-pet"
     VENV="$DATA/desk-pet/venv"
-    [ -x "$VENV/bin/python" ] || python3 -m venv "$VENV" || die "python venv is missing: sudo apt install python3-venv"
+    # also repairs an environment that was made without pip
+    "$VENV/bin/python" -I -m pip --version >/dev/null 2>&1 || python3 -m venv "$VENV" || die "python venv is missing: sudo apt install python3-venv"
     say "Installing speech recognition…"
     "$VENV/bin/python" -I -m pip install --quiet --disable-pip-version-check "sherpa-onnx==$SHERPA" || die "pip could not install sherpa-onnx"
     case $VOICE in ru | all) model ru sherpa-onnx-streaming-zipformer-small-ru-vosk-int8-2025-08-16 6ba68a01ff3c5445aaf2d61e9b97b026f1149dcc9049d11af3f44f55176341d8 ;; esac
