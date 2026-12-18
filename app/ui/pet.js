@@ -284,10 +284,21 @@ function openAsk() {
         }
     };
     show(ghost, 'ask', [input], {closed: () => call('keyboard', {on: false})});
-    call('keyboard', {on: true}).then(() => setTimeout(() => input.focus(), 30));
+    takeKeys().then(() => setTimeout(() => input.focus(), 30));
     log('ask open');
 }
 const typing = () => ['ask', 'menu'].includes(cardKind()); // while these are open he has the keyboard
+// a Mac does not always hand over the keyboard at once, least of all after a right click: asks again
+async function takeKeys(tries = 8) {
+    await call('keyboard', {on: true});
+    ghost.later('keys', 200, () => {
+        if (!typing() || document.hasFocus())
+            return;
+        log('keyboard: once more');
+        if (tries > 1)
+            takeKeys(tries - 1);
+    });
+}
 addEventListener('blur', () => typing() && setTimeout(() => !document.hasFocus() && typing() && close(), 200));
 
 const context = () => ({
@@ -496,7 +507,7 @@ function openMenu() {
         call('keyboard', {on: false});
         log('menu closed');
     }});
-    call('keyboard', {on: true});
+    takeKeys();
     log('menu open');
 }
 addEventListener('keydown', e => {

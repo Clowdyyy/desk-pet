@@ -12,5 +12,7 @@ for what in "$@"; do
   esac
   f=sherpa-onnx-$v-$f.tar.bz2
   curl -fsSL --retry 3 -o "$f" "https://github.com/k2-fsa/sherpa-onnx/releases/download/$v/$f"
-  echo "$sum  $f" | shasum -a 256 -c -
+  if command -v sha256sum >/dev/null; then got=$(sha256sum < "$f"); else got=$(shasum -a 256 < "$f"); fi
+  [ "${got%% *}" = "$sum" ] || { echo "$f is damaged or was changed"; exit 1; }
+  echo "$f ok"
 done
