@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/hero.png" alt="Pixel ghosts in different colours, shapes and hats" width="100%"></p>
 
-<h1 align="center">desk-pet</h1>
+<h1 align="center"><img src="data/icon.svg" width="40" alt=""> Ghostling</h1>
 
 <p align="center">A small glowing ghost that lives on your GNOME desktop, keeps you company and does what you ask.<br>
 <a href="README.ru.md">По-русски</a></p>
@@ -14,6 +14,7 @@
 - **Answers questions** with a free Gemini key. He can look at your screen when you ask, find files, open apps and play music.
 - **Comes when called.** Say "Hey, Boo" (or any name you give him). The name is recognised on your computer, offline.
 - **Takes care of you.** Breaks, water, lunch, rest for your eyes, time to sleep. Each reminder can be switched off.
+- **Is light.** Hovering takes 1 to 3% of one processor core, calling by name about 3% more and 120 MB of memory.
 - **Shows two flames.** The bigger the flame, the more is left.
 
 | Ask | Get an answer |
@@ -50,7 +51,7 @@ cd desk-pet
 ./install.sh
 ```
 
-Log out and back in: he will be waiting in the corner. Right-click him for the menu and settings.
+Log out and back in: he will be waiting in the corner. Right-click him for the menu. The settings are an app of their own, **Ghostling**, in your app list.
 
 Extras, add them now or later:
 

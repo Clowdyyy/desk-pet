@@ -23,6 +23,7 @@ export const LOOK = {
 };
 
 export const SIZE_PX = {small: 2, normal: 3, large: 4, huge: 6}; // screen pixels per sprite pixel
+export const GLOW_OPACITY = 170; // of 255, the calm glow: on the desktop and in the preview
 export const OPACITY = {ghostly: 0.6, normal: 0.82, solid: 1};
 
 export const BEHAVIOUR = {

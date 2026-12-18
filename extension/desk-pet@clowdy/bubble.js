@@ -90,3 +90,46 @@ export function hideBubble(animate = true) {
     }
     b.ease({opacity: 0, duration: 180, mode: Clutter.AnimationMode.EASE_OUT_QUAD, onComplete: () => b.destroy()});
 }
+
+// ---------- a card with one button, for taking something back ----------
+let _undo = null, _undoTimer = 0;
+
+export function showUndo([ax, ay], text, button, ms, onUndo) {
+    hideUndo(false);
+    const card = new St.BoxLayout({style_class: 'desk-pet-confirm desk-pet-undo', reactive: true, opacity: 0, style: cardStyle()});
+    card.add_child(new St.Label({style_class: 'desk-pet-confirm-title', text, style: textStyle(), y_align: Clutter.ActorAlign.CENTER}));
+    const b = new St.Button({style_class: 'desk-pet-btn desk-pet-btn-primary', label: button, can_focus: true});
+    b.connect('clicked', () => {
+        hideUndo();
+        onUndo();
+    });
+    card.add_child(b);
+    Main.layoutManager.addTopChrome(card);
+    const [, w] = card.get_preferred_width(-1), [, h] = card.get_preferred_height(w);
+    const mon = Main.layoutManager.monitors.find(m => ax >= m.x && ax < m.x + m.width && ay >= m.y && ay < m.y + m.height) ??
+        Main.layoutManager.primaryMonitor;
+    card.set_position(Math.round(Math.min(Math.max(ax - w / 2, mon.x + 4), mon.x + mon.width - w - 4)),
+        Math.round(Math.min(Math.max(ay, mon.y + Main.panel.height + 4), mon.y + mon.height - h - 8)));
+    card.ease({opacity: 255, duration: 200, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+    _undo = card;
+    _undoTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+        _undoTimer = 0;
+        hideUndo();
+        return GLib.SOURCE_REMOVE;
+    });
+}
+
+export function hideUndo(animate = true) {
+    if (_undoTimer)
+        GLib.source_remove(_undoTimer);
+    _undoTimer = 0;
+    const c = _undo;
+    _undo = null;
+    if (!c)
+        return;
+    c.reactive = false;
+    if (animate)
+        c.ease({opacity: 0, duration: 180, mode: Clutter.AnimationMode.EASE_OUT_QUAD, onComplete: () => c.destroy()});
+    else
+        c.destroy();
+}

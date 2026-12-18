@@ -11,6 +11,14 @@ mkdir -p "$EXT"
 rm -rf "${EXT:?}/desk-pet@clowdy" "${EXT:?}/wtest@clowdy" "${T:?}/config/desk-pet.json" "${T:?}/config/desk-pet" "${T:?}"/petdata/* "${T:?}"/out/*
 cp -a "$REPO/extension/desk-pet@clowdy" "$EXT/"
 [ -n "${SEED_SETTINGS:-}" ] && cp "$SEED_SETTINGS" "$T/config/desk-pet.json"
+# his settings app, unless NO_APP=1 (then GNOME's Extensions shows the window)
+mkdir -p "$T/data/applications"
+A="$T/data/applications/io.github.clowdyyy.DeskPet.desktop"
+if [ -n "${NO_APP:-}" ]; then
+    if [ -e "$A" ]; then unlink "$A"; fi
+else
+    printf '[Desktop Entry]\nType=Application\nName=Ghostling\nExec=gjs -m "%s/desk-pet@clowdy/app.js"\n' "$EXT" > "$A"
+fi
 mkdir -p "$EXT/wtest@clowdy"
 cp "$SCEN" "$EXT/wtest@clowdy/extension.js"
 echo '{"uuid":"wtest@clowdy","name":"wtest","description":"test driver","shell-version":["50"]}' > "$EXT/wtest@clowdy/metadata.json"

@@ -3,6 +3,7 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
+import Shell from 'gi://Shell';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
@@ -11,7 +12,7 @@ import {load, save, watch} from './settings.js';
 import {PetActor, clearTextures, dbg} from './pet.js';
 import {Sources, PATHS, readJson, readMetric} from './sources.js';
 import {Orbs} from './orbs.js';
-import {showBubble, hideBubble, bubbleActor, setBubbleSkin} from './bubble.js';
+import {showBubble, hideBubble, bubbleActor, setBubbleSkin, showUndo, hideUndo} from './bubble.js';
 import {peekOrLocal, destroyPeek, isCovered, visiting, setHomeLayer} from './peek.js';
 import {PetMenu} from './menu.js';
 import {Jarvis} from './jarvis.js';
@@ -59,6 +60,7 @@ export default class DeskPet extends Extension {
     }
 
     _create() {
+        hideUndo();
         const s = this._settings;
         setBubbleSkin(s.skin);
         this._pet = new PetActor(s, {
@@ -103,16 +105,14 @@ export default class DeskPet extends Extension {
                 hideBubble();
         });
         this._orbs.visible = s.orbs;
-        if (s.onTop) {
+        if (s.onTop)
             this._pet.setOnTop(true);
-            this._orbs.restartBob();
-        }
         this._menu = new PetMenu(this._pet.body, s, {
             look: change => this._change(change),
             random: () => this._change(randomLook()),
             toggle: (key, v) => this._change({[key]: v}),
             train: () => this._jarvis?.train(),
-            settings: () => this.openPreferences(),
+            settings: () => this._openSettings(),
             ask: () => GLib.timeout_add(GLib.PRIORITY_DEFAULT, 200, () => {
                 this._jarvis?.open();
                 return GLib.SOURCE_REMOVE;
@@ -217,11 +217,23 @@ export default class DeskPet extends Extension {
         this._say(lines[Math.floor(Math.random() * lines.length)], 2500);
     }
 
+    // his own app; without it (installed by hand) the window of GNOME's Extensions
+    _openSettings() {
+        const app = Shell.AppSystem.get_default().lookup_app('io.github.clowdyyy.DeskPet.desktop');
+        if (app)
+            app.activate();
+        else
+            this.openPreferences();
+    }
+
     _hideUntilTomorrow() {
         const s = this._settings, d = new Date();
         s.hiddenUntil = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
         save(s);
+        const at = this._pet?.anchorPoint();
         this._destroyPet();
+        if (at) // one wrong click must not cost a whole day
+            showUndo(at, tr('Спрятался до завтра', 'Hidden until tomorrow'), tr('Вернуть', 'Bring back'), 12000, () => this._change({hiddenUntil: null}));
     }
 
     // every change of settings goes through here, whoever made it: menu, assistant...
@@ -277,7 +289,6 @@ export default class DeskPet extends Extension {
                 setHomeLayer(s.onTop); // he is above the windows for the visit; this is where he goes after
             } else {
                 p.setOnTop(s.onTop);
-                this._orbs.restartBob();
                 this._checkCovered();
             }
         }
@@ -448,7 +459,8 @@ export default class DeskPet extends Extension {
             return;
         const st = this._state, s = this._settings;
         const lim = st.limitView?.worst ?? 'unknown';
-        let base = 'idle', zzz = false, tint = s.dayGlow ? dayGlow(new Date().getHours()) : s.tint, glow = 1, opacity = 1;
+        let base = 'idle', zzz = false, glow = 1, opacity = 1;
+        const tint = s.dayGlow ? dayGlow(new Date().getHours()) : s.tint; // always the chosen colour: being tired shows on his face
         if (st.idle) {
             base = 'sleep';
             zzz = true;
@@ -460,8 +472,6 @@ export default class DeskPet extends Extension {
         } else if (lim === 'low') {
             base = 'sleepy';
         }
-        if (lim === 'low' || lim === 'out')
-            tint = 'lavender';
         if (st.battery && !st.battery.charging && st.battery.level < 20)
             glow = 0.45;
         else if (st.battery?.charging)
@@ -646,6 +656,7 @@ export default class DeskPet extends Extension {
             GLib.source_remove(this._tick);
         this._tick = 0;
         this._destroyPet();
+        hideUndo(false);
         clearTextures();
         this._settings = null;
     }

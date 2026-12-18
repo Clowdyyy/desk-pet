@@ -63,7 +63,17 @@ at(4700, 'instant commands', () => {
     run('отмени напоминания');
     check('reminder cancelled', ext()._settings.reminders.length === 0);
 });
-at(6000, 'shot', () => shot('l-crown.png'));
+const limits = used => {
+    const now = Math.floor(Date.now() / 1000);
+    GLib.file_set_contents(`${PET_DIR}/limits.json`, JSON.stringify({updated: now, detected: {claude: true, codex: false}, claude: {five_hour: {used, resets_at: now + 6000}}}));
+};
+at(5000, 'the limit is almost over', () => limits(95));
+at(5700, 'tired, but in his own colour', () => {
+    check('tired face', pet().baseFrame === 'sleepy', pet().baseFrame);
+    check('keeps the chosen glow', ext()._tint === 'pink' && pet()._tint === 'pink', pet()._tint);
+    limits(30);
+});
+at(6300, 'shot', () => shot('l-crown.png'));
 at(6500, 'settings window writes the file', () => edit({shape: 'cat', skin: 'midnight', hat: 'none', neck: 'bell', flameLeft: 'disk', flameRight: 'cpu', bob: 'eco', talk: 'chatty'}));
 at(7500, 'applied live', () => {
     check('look', pet()._look.shape === 'cat' && pet()._look.skin === 'midnight' && pet()._look.neck === 'bell');
@@ -167,11 +177,20 @@ at(32500, 'hide and bring back', () => {
     ext()._change({size: 'normal', wake: true});
     ext()._hideUntilTomorrow();
     check('hidden', !pet());
-    edit({hiddenUntil: null});
+    GLib.timeout_add(GLib.PRIORITY_DEFAULT, 400, () => {
+        shot('l-undo.png');
+        const card = Main.uiGroup.get_children().find(a => /desk-pet-undo/.test(a.style_class ?? ''));
+        check('offers to come back', !!card && card.x >= 0 && card.y + card.height <= global.stage.height);
+        card?.get_children()[1].emit('clicked', 1);
+        return GLib.SOURCE_REMOVE;
+    });
 });
 at(33500, 'back', () => {
     check('came back', !!pet());
     check('listens again', jar()._wakeOn === true);
+    check('the card is gone', !Main.uiGroup.get_children().some(a => /desk-pet-undo/.test(a.style_class ?? '')));
+    ext()._hideUntilTomorrow();
+    edit({hiddenUntil: null}); // the other way back: through the file
 });
 at(34500, 'off', () => {
     Main.extensionManager.disableExtension('desk-pet@clowdy');

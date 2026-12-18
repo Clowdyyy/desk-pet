@@ -175,7 +175,7 @@ export function actionReply(a) {
     case 'find_file': return tr(`Ищу «${g.query}»`, `Looking for “${g.query}”`);
     case 'move_pet': return g.place === 'here' ? tr('Лечу к тебе!', 'Coming to you!') : tr('Переезжаю!', 'Moving!');
     case 'fly_around': return tr('Уиии!', 'Wheee!');
-    case 'hide_pet': return tr('Ладно, до завтра! Позовёшь — вернусь', 'See you tomorrow! Call me and I am back');
+    case 'hide_pet': return tr('Ладно, до завтра!', 'See you tomorrow!');
     case 'pet_setting': return `${tr(...SETTING_WORDS[g.key])}: ${g.on ? tr('включено', 'on') : tr('выключено', 'off')}`;
     case 'set_look': return g.part === 'random' ? tr('Как тебе?', 'How do I look?') : g.value === 'none' ? tr('Снял', 'Took it off')
         : tr(`Теперь так: ${label(LOOK[g.part], g.value, lang()).toLowerCase()}`, `Now: ${label(LOOK[g.part], g.value, lang()).toLowerCase()}`);

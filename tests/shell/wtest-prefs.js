@@ -9,7 +9,7 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 const OUT = GLib.getenv('WTEST_OUT');
 const log = m => console.log('wtest: ' + m);
 const ext = () => Main.extensionManager.lookup('desk-pet@clowdy')?.stateObj;
-const win = () => global.get_window_actors().map(a => a.meta_window).find(w => /desk pet/i.test(w.title ?? ''));
+const win = () => global.get_window_actors().map(a => a.meta_window).find(w => /ghostling|призрачок/i.test(w.title ?? ''));
 const t = () => GLib.get_monotonic_time();
 let ptr;
 function shot(name) {
@@ -37,9 +37,9 @@ function waitForWindow() {
     if (!win() && ++tries < 40)
         return later(500, waitForWindow);
     const w = win()?.get_frame_rect(), before = JSON.stringify(ext()._settings);
-    log(`${w ? 'PASS' : 'FAIL'} window ${w?.width}x${w?.height}`);
+    log(`${w ? 'PASS' : 'FAIL'} window ${w?.width}x${w?.height} of ${win()?.get_wm_class()}`);
     later(1500, () => shot('p-look.png'));
-    later(2500, () => click(250, 300)); // "Surprise me"
+    later(2500, () => click(300, 300)); // "Surprise me"
     later(4000, () => {
         log(`${JSON.stringify(ext()._settings) !== before ? 'PASS' : 'FAIL'} the pet took the new look at once`);
         shot('p-surprise.png');
@@ -55,7 +55,7 @@ export default class T extends Extension {
         ptr = Clutter.get_default_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
         later(2500, () => {
             Main.overview.hide();
-            ext().openPreferences();
+            ext()._openSettings();
             waitForWindow();
         });
     }

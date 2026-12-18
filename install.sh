@@ -36,6 +36,7 @@ done
 
 [ "$(id -u)" != 0 ] || die "run me as yourself, without sudo"
 need python3 "sudo apt install python3"
+need gjs "sudo apt install gjs"
 need systemctl "desk-pet needs systemd"
 if command -v gnome-shell >/dev/null; then
     v=$(gnome-shell --version | grep -oE '[0-9]+' | head -1)
@@ -64,6 +65,24 @@ else
     fi
     mv "$NEW" "$EXT"
 fi
+
+# ---------- his app: settings with their own name and icon ----------
+APP=io.github.clowdyyy.DeskPet
+mkdir -p "$DATA/applications" "$DATA/icons/hicolor/scalable/apps"
+cp "$REPO/data/icon.svg" "$DATA/icons/hicolor/scalable/apps/$APP.svg"
+cat > "$DATA/applications/$APP.desktop" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=Ghostling
+Name[ru]=Призрачок
+Comment=Dress up your desktop ghost and choose what he does
+Comment[ru]=Наряди своего призрака и реши, что он будет делать
+Exec=gjs -m "${EXT//%/%%}/app.js"
+Icon=$APP
+Categories=Utility;GTK;GNOME;
+Keywords=desk-pet;ghost;pet;призрак;питомец;
+StartupNotify=true
+DESKTOP
 
 # ---------- background helpers ----------
 unit() { # name, description, script, every, description of the timer
@@ -149,5 +168,5 @@ PY
 
 say ""
 say "desk-pet is installed. Log out and back in: he will be waiting in the corner."
-say "Right-click him for the menu and settings."
+say "Right-click him for the menu. Settings are also in your apps: Ghostling."
 [ -z "$VOICE" ] || say "Voice: switch on 'Call by voice' in his menu, then 'Teach me my name'."

@@ -42,6 +42,10 @@ class Install(unittest.TestCase):
         self.assertFalse(self.ext.is_symlink())
         for f in ('extension.js', 'prefs.js', 'metadata.json', 'stylesheet.css', 'desk_pet_limits.py'):
             self.assertTrue((self.ext / f).is_file(), f)
+        app = self.home / '.local/share/applications/io.github.clowdyyy.DeskPet.desktop'
+        icon = self.home / '.local/share/icons/hicolor/scalable/apps/io.github.clowdyyy.DeskPet.svg'
+        self.assertIn(f'Exec=gjs -m "{self.ext}/app.js"', app.read_text())
+        self.assertTrue(icon.is_file())
         unit = (self.units / 'desk-pet-limits.service').read_text()
         self.assertIn(f'python3 -I "{self.ext}/desk_pet_limits.py"', unit)
         self.assertFalse((self.units / 'desk-pet-mail.timer').exists())
@@ -57,7 +61,7 @@ class Install(unittest.TestCase):
         settings = self.home / '.config/desk-pet.json'
         settings.write_text('{}')
         self.assertIn(str(settings), self.run_sh('uninstall.sh'))
-        self.assertFalse(self.ext.exists())
+        self.assertFalse(self.ext.exists() or app.exists() or icon.exists())
         self.assertEqual(list(self.units.iterdir()), [])
         self.assertTrue(settings.exists())
 

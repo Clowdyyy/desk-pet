@@ -10,7 +10,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {getPointerWatcher} from 'resource:///org/gnome/shell/ui/pointerWatcher.js';
 import {PetGesture, ClickBurst, flightPath, flightEase, bezier} from './logic.js';
 import {Bob} from './bob.js';
-import {SIZE_PX, OPACITY, seasonalHat} from './options.js';
+import {SIZE_PX, OPACITY, GLOW_OPACITY, seasonalHat} from './options.js';
 import {petSprite, glowSprite, glowColor, icon} from './sprites.js';
 
 const DEBUG = !!GLib.getenv('DESK_PET_DEBUG');
@@ -213,7 +213,7 @@ export class PetActor {
             this.glow.set_content(this._glowTexture());
         }
         this._glowLevel = level;
-        this.glow.ease({opacity: Math.round(Math.min(255, 170 * level)), duration: 400, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+        this.glow.ease({opacity: Math.round(Math.min(255, GLOW_OPACITY * level)), duration: 400, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
         dbg(`glow=${level}${tint ? ` tint=${tint}` : ''}`);
     }
 
@@ -278,7 +278,9 @@ export class PetActor {
     }
 
     anchorPoint() {
-        const [x, y] = this.actor.get_transformed_position();
+        let [x, y] = this.actor.get_transformed_position();
+        if (!Number.isFinite(x) || !Number.isFinite(y)) // just made, not on the screen yet
+            ({x, y} = this.actor);
         return [x + this.size / 2, y + (this._look.hat === 'none' && this._look.shape !== 'bunny' ? 2 * this.cell : 0)];
     }
 
@@ -693,7 +695,6 @@ export class PetActor {
         this.actor.opacity = 255;
         this.glow.remove_transition('opacity');
         this.glow.opacity = Math.round(Math.min(255, 170 * this._glowLevel));
-        this._bob.restart();
         this._hooks.restacked?.();
         dbg(`onTop=${on}`);
     }

@@ -17,6 +17,9 @@ for t in desk-pet-limits desk-pet-mail; do
     done
 done
 systemctl --user daemon-reload || true
+for f in "$DATA/applications/io.github.clowdyyy.DeskPet.desktop" "$DATA/icons/hicolor/scalable/apps/io.github.clowdyyy.DeskPet.svg"; do
+    if [ -e "$f" ]; then unlink "$f"; fi
+done
 if [ -L "$EXT" ]; then
     unlink "$EXT"
 elif [ -d "$EXT" ]; then

@@ -56,10 +56,6 @@ export class Orbs {
         this._flames.forEach(w => w._bob.set(mode));
     }
 
-    restartBob() {
-        this._flames.forEach(w => w._bob.restart());
-    }
-
     // slots: [{kind, view}|null, ...] for the left and the right flame
     update(slots) {
         this._flames.forEach((w, i) => {
