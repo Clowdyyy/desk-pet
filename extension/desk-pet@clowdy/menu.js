@@ -70,6 +70,8 @@ export class PetMenu {
 
     // settings can change by voice and in the settings window too: show the current state
     sync() {
+        if (this._destroyed) // a new size makes a new pet with a new menu
+            return;
         if (this._lang !== lang()) {
             this._fill();
             return;
@@ -87,6 +89,7 @@ export class PetMenu {
     }
 
     destroy() {
+        this._destroyed = true;
         this.menu.destroy();
     }
 }

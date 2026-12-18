@@ -239,14 +239,14 @@ export default class DeskPet extends Extension {
         const s = this._settings, has = (...list) => list.some(k => keys.includes(k));
         dbg(`settings changed: ${keys.join()}`);
         setBubbleSkin(s.skin);
-        if (has('wake', 'name', 'lang'))
-            this._jarvis?.setWake(!!s.wake && !!this._pet);
         if (has('hiddenUntil') && !!this._pet === this._isHidden()) {
             if (this._pet)
                 this._destroyPet();
             else
                 this._create();
         }
+        if (has('wake', 'name', 'lang', 'hiddenUntil')) // after he is hidden or back: he listens only when he is here
+            this._jarvis?.setWake(!!s.wake && !!this._pet);
         const p = this._pet;
         if (!p)
             return;

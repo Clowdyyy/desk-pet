@@ -162,11 +162,17 @@ at(31500, 'random look x20', () => {
     check('random look', pet().actor.visible);
 });
 at(32500, 'hide and bring back', () => {
+    edit({wake: true});
+    ext()._menu._choices.size.it.activate(Clutter.get_current_event()); // the menu is replaced while it is used
+    ext()._change({size: 'normal', wake: true});
     ext()._hideUntilTomorrow();
     check('hidden', !pet());
     edit({hiddenUntil: null});
 });
-at(33500, 'back', () => check('came back', !!pet()));
+at(33500, 'back', () => {
+    check('came back', !!pet());
+    check('listens again', jar()._wakeOn === true);
+});
 at(34500, 'off', () => {
     Main.extensionManager.disableExtension('desk-pet@clowdy');
     check('nothing left behind', !Main.uiGroup.get_children().concat(global.window_group.get_children()).some(a => /desk-pet/.test(a.style_class ?? '')));
