@@ -3,6 +3,7 @@
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import Pango from 'gi://Pango';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {cardStyle, textStyle, cardY, follow, hideBubble, monitorAt} from './bubble.js';
@@ -11,6 +12,7 @@ import {firstLines} from './logic.js';
 import {dbg} from './pet.js';
 import {lang, tr} from './i18n.js';
 
+const WIDTH = 360; // the widest card
 const FIRST_S = 60, EVERY_S = 6 * 3600, AGAIN_S = 30, DAY = 24 * 3600 * 1000, BAR = 78, CELL = 3; // the bar fills in whole pixels of the picture
 
 export class Updates {
@@ -147,7 +149,9 @@ export class Updates {
         const card = new St.BoxLayout({style_class: 'desk-pet-confirm', vertical: true, reactive: true, style: cardStyle()});
         children.filter(Boolean).forEach(c => card.add_child(c));
         Main.layoutManager.addTopChrome(card);
-        const [, w] = card.get_preferred_width(-1), [, h] = card.get_preferred_height(w);
+        const w = Math.min(card.get_preferred_width(-1)[1], WIDTH * St.ThemeContext.get_for_stage(global.stage).scale_factor);
+        card.width = w; // a long line wraps instead of stretching the card over half of the screen
+        const [, h] = card.get_preferred_height(w);
         follow(card, pet.actor, () => {
             const [x, y] = pet.anchorPoint(), m = monitorAt(x, y);
             card.set_position(Math.round(Math.min(Math.max(x - w / 2, m.x + 8), m.x + m.width - w - 8)), cardY(y, h, m, pet.actor.y + pet.size));
@@ -174,6 +178,8 @@ export class Updates {
         };
         const title = new St.Label({style_class: 'desk-pet-confirm-title', text: tr(`Вышла новая версия ${n.version}! Обновить меня?`, `Version ${n.version} is out! Update me?`), style: textStyle()});
         const text = firstLines(n.notes, lang()), notes = text && new St.Label({style_class: 'desk-pet-notes', text, style: textStyle(true)});
+        if (notes)
+            notes.clutter_text.set({line_wrap: true, line_wrap_mode: Pango.WrapMode.WORD_CHAR, ellipsize: Pango.EllipsizeMode.NONE});
         const row = new St.BoxLayout({style_class: 'desk-pet-confirm-row', x_align: Clutter.ActorAlign.END});
         row.add_child(button(tr('Позже', 'Later'), false, () => {
             this._on.change({updateLater: Date.now() + DAY});

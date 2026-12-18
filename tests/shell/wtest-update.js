@@ -72,6 +72,15 @@ async function go() {
     const c = card(), feet = old._pet.actor.y + old._pet.size;
     check('near the top the card is below him', c.y >= feet - 2 && c.y < feet + 40, `${c.y} ${feet}`);
     await shot('u-top');
+    const news = old._updates.news;
+    old._updates.news = {...news, notes: 'New: at the first start he flies in, says hello and helps you set him up: a name, a look, a key for the AI, the voice.'};
+    old._updates._showOffer();
+    await wait(600);
+    check('long notes wrap, the card stays narrow', card().width <= 360 && card().height > c.height - 60, `${card().width}x${card().height}`);
+    await shot('u-long');
+    old._updates.news = news;
+    old._updates._showOffer();
+    await wait(400);
 
     await click(button('Later'));
     check('"Later" closes it for a day', await until(() => !card(), 1000) && ext()._settings.updateLater > Date.now() + 23 * 3600e3);
