@@ -10,7 +10,7 @@ jobs:
       matrix:
         include:
           - { os: windows-latest, args: '--bundles nsis' }
-          - { os: macos-latest, args: '--bundles app,dmg --target universal-apple-darwin' }
+          - { os: macos-15, args: '--bundles app,dmg --target universal-apple-darwin' }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     defaults: { run: { shell: bash, working-directory: app } }
