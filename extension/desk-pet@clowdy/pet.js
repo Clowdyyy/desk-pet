@@ -97,7 +97,8 @@ export class PetActor {
         this._base = 'idle';
         this._temp = null;
         this._glowLevel = 1;
-        this._gesture = new PetGesture();
+        // petting: two back-and-forth turns within 2.5 s (was 3 in 1.5 s: too strict by hand)
+        this._gesture = new PetGesture(2500, 3, 2);
         this._burst = new ClickBurst();
         this._timers = new Set();
         this.idleEnabled = true;
@@ -112,6 +113,12 @@ export class PetActor {
         this.applyPos();
         this.actor.ease({opacity: 255, duration: 500, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
         this._restackId = global.display.connect('restacked', () => this._queueRestack());
+        // at logout the actor can be destroyed from C before our destroy(): stop listening then
+        this.actor.connect('destroy', () => {
+            if (this._restackId)
+                global.display.disconnect(this._restackId);
+            this._restackId = 0;
+        });
         this._monitorsId = Main.layoutManager.connect('monitors-changed', () => this.applyPos());
         this._scheduleIdle();
     }
@@ -234,6 +241,15 @@ export class PetActor {
         return id;
     }
 
+    _cancelLater(key) {
+        const id = this[`_t_${key}`];
+        if (id) {
+            GLib.source_remove(id);
+            this._timers.delete(id);
+            this[`_t_${key}`] = 0;
+        }
+    }
+
     _scheduleIdle() {
         this._later(rnd(6000, 14000), () => {
             if (this._canIdle())
@@ -292,12 +308,19 @@ export class PetActor {
         const [x, y] = e.get_coords();
         this._pressAt = [x, y];
         this._dragOff = [x - this.actor.x, y - this.actor.y];
+        // press and hold without moving = talk to him (voice)
+        this._later(450, () => {
+            if (this._pressAt && !this._dragging && !this._holding) {
+                this._holding = true;
+                this._hooks.holdStart?.();
+            }
+        }, 'hold');
         return Clutter.EVENT_STOP;
     }
 
     _onMotion(e) {
         const [x, y] = e.get_coords();
-        if (!this._dragging && this._pressAt && (e.get_state() & Clutter.ModifierType.BUTTON1_MASK)) {
+        if (!this._dragging && !this._holding && this._pressAt && (e.get_state() & Clutter.ModifierType.BUTTON1_MASK)) {
             if (Math.hypot(x - this._pressAt[0], y - this._pressAt[1]) >= 6 * this._sf) {
                 this._dragging = true;
                 this.cancelFlight();
@@ -315,8 +338,9 @@ export class PetActor {
             this.actor.set_position(Math.round(x - this._dragOff[0]), Math.round(y - this._dragOff[1]));
             return Clutter.EVENT_STOP;
         }
-        if (this._base === 'idle' || this._base === 'shh') {
+        if (this._base === 'idle' || this._base === 'shh' || this._base === 'sleepy') {
             if (this._gesture.feed(x, Date.now())) {
+                this.hop();
                 this.setFrame('happy', 2000);
                 const prev = this._glowLevel;
                 this.setGlow(1.4);
@@ -338,6 +362,12 @@ export class PetActor {
             return Clutter.EVENT_PROPAGATE;
         const wasPress = !!this._pressAt;
         this._pressAt = null;
+        this._cancelLater('hold');
+        if (this._holding) {
+            this._holding = false;
+            this._hooks.holdEnd?.();
+            return Clutter.EVENT_STOP;
+        }
         if (this._dragging) {
             this._dragging = false;
             this._grab?.dismiss();
@@ -397,15 +427,26 @@ export class PetActor {
         this.actor.set_position(Math.round(x), Math.round(y));
     }
 
-    _savePos() {
-        const idx = Main.layoutManager.findIndexForActor(this.actor);
+    // fly somewhere and make it the new home (like dragging him there)
+    moveHome(x, y, onDone = null) {
+        this.cancelWander();
+        const mon = Main.layoutManager.monitors.find(m => x + this.size / 2 >= m.x && x + this.size / 2 < m.x + m.width &&
+            y + this.size / 2 >= m.y && y + this.size / 2 < m.y + m.height) ?? homeMonitor();
+        x = Math.min(Math.max(x, mon.x), mon.x + mon.width - this.size);
+        y = Math.min(Math.max(y, mon.y + Main.panel.height), mon.y + mon.height - this.size);
+        // the new home is saved right away, so a "fly home" that starts mid-flight goes there too
+        this._savePos(Math.round(x), Math.round(y), Main.layoutManager.monitors.indexOf(mon));
+        this.flyTo(Math.round(x), Math.round(y), onDone, true);
+    }
+
+    _savePos(x = this.actor.x, y = this.actor.y, idx = Main.layoutManager.findIndexForActor(this.actor)) {
         const mon = Main.layoutManager.monitors[idx];
         if (!mon)
             return;
         this._settings.pos = {
             connector: monitorInfos().find(i => i.index === idx)?.connector ?? null,
-            right: Math.round(mon.x + mon.width - this.actor.x - this.size),
-            top: Math.round(this.actor.y - mon.y),
+            right: Math.round(mon.x + mon.width - x - this.size),
+            top: Math.round(y - mon.y),
         };
         this._hooks.save?.();
     }
@@ -563,7 +604,9 @@ export class PetActor {
         for (const id of this._timers)
             GLib.source_remove(id);
         this._timers.clear();
-        global.display.disconnect(this._restackId);
+        if (this._restackId)
+            global.display.disconnect(this._restackId);
+        this._restackId = 0;
         Main.layoutManager.disconnect(this._monitorsId);
         if (this._laterId)
             global.compositor.get_laters().remove(this._laterId);

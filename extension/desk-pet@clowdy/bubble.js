@@ -7,19 +7,34 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 let _bubble = null, _timer = 0;
 
 // parent: actor container (window_group for desktop, uiGroup for peek); above: sibling to sit over
-export function showBubble(parent, above, anchor, text, ms = 4000) {
+// quote: optional small dim line above the text (what the user said)
+export function showBubble(parent, above, anchor, text, ms = 4000, quote = null) {
     hideBubble(false);
-    const b = new St.Label({style_class: 'desk-pet-bubble', text, reactive: true, opacity: 0});
-    b.clutter_text.line_wrap = true;
+    const sf = St.ThemeContext.get_for_stage(global.stage).scale_factor;
+    const b = new St.BoxLayout({style_class: 'desk-pet-bubble', vertical: true, reactive: true, opacity: 0});
+    if (quote) {
+        const q = new St.Label({style_class: 'desk-pet-bubble-quote', text: quote});
+        q.clutter_text.line_wrap = true;
+        b.add_child(q);
+    }
+    const label = new St.Label({style_class: 'desk-pet-bubble-text', text});
+    label.clutter_text.line_wrap = true;
+    b.add_child(label);
+    b._label = label;
     parent.add_child(b);
     if (above && above.get_parent() === parent)
         parent.set_child_above_sibling(b, above);
-    const [, w] = b.get_preferred_width(-1);
+    let [, w] = b.get_preferred_width(-1);
+    const maxW = 400 * sf;
+    if (w > maxW) { // long answers wrap instead of stretching across the screen
+        w = maxW;
+        b.width = w;
+    }
     const [, h] = b.get_preferred_height(w);
     const mon = Main.layoutManager.monitors.find(m => anchor[0] >= m.x && anchor[0] < m.x + m.width &&
         anchor[1] >= m.y && anchor[1] < m.y + m.height) ?? Main.layoutManager.primaryMonitor;
     const x = Math.min(Math.max(anchor[0] - w / 2, mon.x + 4), mon.x + mon.width - w - 4);
-    const y = Math.max(anchor[1] - h - 6, mon.y + Main.panel.height + 4);
+    const y = Math.max(anchor[1] - h - 8, mon.y + Main.panel.height + 4);
     b.set_position(Math.round(x), Math.round(y));
     b.translation_y = 6;
     b.ease({opacity: 255, translation_y: 0, duration: 200, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
@@ -36,6 +51,12 @@ export function showBubble(parent, above, anchor, text, ms = 4000) {
     if (GLib.getenv('DESK_PET_DEBUG'))
         console.log(`desk-pet bubble=${text.replace(/\n/g, ' | ')}`);
     return b;
+}
+
+// update the text of the bubble that is showing (thinking dots)
+export function setBubbleText(text) {
+    if (_bubble)
+        _bubble._label.text = text;
 }
 
 export function bubbleActor() {

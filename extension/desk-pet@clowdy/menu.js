@@ -7,7 +7,7 @@ import {TINTS} from './settings.js';
 
 const TINT_NAMES = {blue: 'Голубой', mint: 'Мятный', lavender: 'Лавандовый', pink: 'Розовый', gold: 'Золотой'};
 
-// on: {tint(t), name(n), toggle(key, val), hide()}
+// on: {tint(t), name(n), toggle(key, val), ask(), pasteKey(), hide()}
 export class PetMenu {
     constructor(sourceActor, settings, on) {
         this._s = settings;
@@ -42,14 +42,23 @@ export class PetMenu {
         this.menu.addMenuItem(nameItem);
 
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-        for (const [key, label] of [['onTop', 'Поверх окон'], ['wander', 'Летать по экрану'], ['mailNotify', 'Новые письма'], ['appNotify', 'Уведомления приложений'], ['orbs', 'Огоньки лимитов'], ['breakReminder', 'Перерыв'], ['mealReminder', 'Обед и ужин'], ['waterReminder', 'Вода'], ['eyesReminder', 'Отдых для глаз'], ['nightReminder', 'Ночное напоминание']]) {
+        this._switches = {};
+        for (const [key, label] of [['onTop', 'Поверх окон'], ['wander', 'Летать по экрану'], ['mailNotify', 'Новые письма'], ['appNotify', 'Уведомления приложений'], ['wake', 'Звать голосом («Эй, …» и имя)'], ['orbs', 'Огоньки лимитов'], ['breakReminder', 'Перерыв'], ['mealReminder', 'Обед и ужин'], ['waterReminder', 'Вода'], ['eyesReminder', 'Отдых для глаз'], ['nightReminder', 'Ночное напоминание']]) {
             const sw = new PopupMenu.PopupSwitchMenuItem(label, !!settings[key]);
+            this._switches[key] = sw;
             sw.connect('toggled', (i, v) => {
                 this._s[key] = v;
                 on.toggle(key, v);
             });
             this.menu.addMenuItem(sw);
         }
+        this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        const ask = new PopupMenu.PopupMenuItem('Спросить…  (или просто щёлкни по мне)');
+        ask.connect('activate', () => on.ask());
+        this.menu.addMenuItem(ask);
+        const key = new PopupMenu.PopupMenuItem('Вставить ключ Gemini из буфера');
+        key.connect('activate', () => on.pasteKey());
+        this.menu.addMenuItem(key);
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         const hide = new PopupMenu.PopupMenuItem('Спрятать до завтра');
         hide.connect('activate', () => on.hide());
@@ -62,15 +71,25 @@ export class PetMenu {
     }
 
     _commitName() {
-        const n = this._entry.get_text().trim();
+        const n = this._entry.get_text().trim().replace(/^[^\p{L}\d]+|[^\p{L}\d]+$/gu, '');
+        if (n !== this._entry.get_text())
+            this._entry.set_text(n || this._s.name);
         if (n && n !== this._s.name) {
             this._s.name = n;
             this._on.name(n);
         }
     }
 
+    // settings can change by voice too: show the current state
+    sync() {
+        this._syncTint();
+        for (const [key, sw] of Object.entries(this._switches))
+            sw.setToggleState(!!this._s[key]);
+    }
+
     open() {
         this._entry.set_text(this._s.name);
+        this.sync();
         this.menu.toggle();
     }
 

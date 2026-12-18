@@ -1,0 +1,1132 @@
+// Mini Jarvis: a click on the ghost (or the menu) -> a small input above it -> Gemini
+// (desk_pet_ask.py) -> the answer in the bubble, plus a few safe actions.
+import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import Shell from 'gi://Shell';
+import St from 'gi://St';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
+import {showBubble, hideBubble, setBubbleText} from './bubble.js';
+import {summon, release, peekOrLocal} from './peek.js';
+import {dbg} from './pet.js';
+import {wantsClipboard, wantsScreen, bubbleMs, normalizeAction, actionReply, errorReply, looksLikeKey, keyProblem,
+    splitReminders, pushHistory, fmtMinutes} from './asklogic.js';
+import {AgentSession} from './agent.js';
+import {listWindows, windowAction, typeText, openPath, showInFiles, clickAt, findAppWindow} from './tools.js';
+
+export const KEY_PATH = GLib.build_filenamev([GLib.get_user_config_dir(), 'desk-pet', 'gemini.key']);
+const ASK_TIMEOUT_S = 45;
+const RUN_DIR = GLib.build_filenamev([GLib.get_user_runtime_dir(), 'desk-pet']); // tmpfs, private
+const SCREEN_PATH = `${RUN_DIR}/screen.png`;
+const VOICE_PATH = `${RUN_DIR}/voice.wav`;
+const VOICE_MAX_S = 30;
+const WAKE_PY = GLib.getenv('DESK_PET_WAKE_PY') ?? GLib.build_filenamev([GLib.get_user_data_dir(), 'desk-pet', 'venv', 'bin', 'python']);
+const WAKE_PATH = `${RUN_DIR}/wake.wav`;
+const POWER_CMD = {
+    shutdown: ['gnome-session-quit', '--power-off'], // the system dialog asks for confirmation
+    reboot: ['gnome-session-quit', '--reboot'],
+    suspend: ['systemctl', 'suspend'],
+};
+const WEEKDAYS = ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'];
+
+// host: {pet(), settings, save(), ctx(), context() -> {label: value}}
+export class Jarvis {
+    constructor(dir, host) {
+        this._dir = dir;
+        this._host = host;
+        this._hist = {turns: [], lastAt: 0};
+        this._busy = false;
+        this._remId = 0;
+        this._scheduleReminders();
+    }
+
+    get isOpen() {
+        return !!this._box;
+    }
+
+    open() {
+        const pet = this._host.pet();
+        if (!pet || this._box)
+            return;
+        if (this._busy) {
+            this._say(errorReply('busy'), 'blink', 2500);
+            return;
+        }
+        hideBubble(false);
+        this._pending = true;
+        summon(this._host.ctx(), () => {
+            if (this._pending)
+                this._showBox();
+        });
+    }
+
+    _showBox() {
+        this._pending = false;
+        const pet = this._host.pet();
+        if (!pet)
+            return;
+        const sf = St.ThemeContext.get_for_stage(global.stage).scale_factor;
+        const card = new St.BoxLayout({style_class: 'desk-pet-ask', vertical: true, reactive: true, opacity: 0});
+        const entry = new St.Entry({
+            style_class: 'desk-pet-ask-entry', can_focus: true, x_expand: true,
+        });
+        card.add_child(entry);
+        // transparent backdrop over everything: a click outside the box closes it
+        const back = new St.Widget({reactive: true, x: 0, y: 0, width: global.stage.width, height: global.stage.height});
+        back.add_child(card);
+        Main.uiGroup.add_child(back);
+        card.width = 320 * sf;
+        const [ax, ay] = pet.anchorPoint();
+        const mon = Main.layoutManager.monitors[pet.monitorIndex()] ?? Main.layoutManager.primaryMonitor;
+        const [, h] = card.get_preferred_height(card.width);
+        card.set_position(
+            Math.round(Math.min(Math.max(ax - card.width / 2, mon.x + 8), mon.x + mon.width - card.width - 8)),
+            Math.round(Math.max(ay - h - 10, mon.y + Main.panel.height + 8)));
+        card.translation_y = 8;
+        card.ease({opacity: 255, translation_y: 0, duration: 160, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+        this._box = back;
+        this._entry = entry;
+        this._grab = Main.pushModal(back, {actionMode: Shell.ActionMode.POPUP});
+        entry.grab_key_focus();
+        pet.setFrame('look_r', 1500);
+        entry.clutter_text.connect('activate', () => {
+            const text = entry.get_text().trim();
+            this._closeBox(!text);
+            if (text) {
+                this._lastAsked = text;
+                this._ask(text);
+            }
+        });
+        entry.clutter_text.connect('key-press-event', (a, e) => {
+            const key = e.get_key_symbol();
+            if (key === Clutter.KEY_Escape) {
+                this._closeBox(true);
+                return Clutter.EVENT_STOP;
+            }
+            if (key === Clutter.KEY_Up && this._lastAsked && !entry.get_text()) {
+                entry.set_text(this._lastAsked);
+                entry.clutter_text.set_cursor_position(-1);
+                return Clutter.EVENT_STOP;
+            }
+            return Clutter.EVENT_PROPAGATE;
+        });
+        back.connect('button-press-event', () => {
+            this._closeBox(true);
+            return Clutter.EVENT_STOP;
+        });
+        card.connect('button-press-event', () => Clutter.EVENT_STOP);
+    }
+
+    _closeBox(goHome) {
+        this._pending = false;
+        if (this._grab)
+            Main.popModal(this._grab);
+        this._grab = null;
+        this._box?.destroy();
+        this._box = this._entry = null;
+        if (goHome)
+            release(800);
+    }
+
+    // ---------- talking to Gemini ----------
+    _ask(text) {
+        const s = this._host.settings;
+        this._busy = true;
+        const req = {text, name: s.name, history: this._hist.turns, context: this._context()};
+        if (wantsScreen(text)) {
+            this._withScreen(req, () => this._send(req, text));
+        } else if (wantsClipboard(text)) {
+            St.Clipboard.get_default().get_text(St.ClipboardType.CLIPBOARD, (c, clip) => {
+                req.clipboard = clip?.trim() ? clip : null;
+                if (!req.clipboard) {
+                    this._busy = false;
+                    this._answer('В буфере обмена нет текста', 'blink');
+                    return;
+                }
+                this._send(req, text);
+            });
+        } else {
+            this._send(req, text);
+        }
+    }
+
+    _send(req, text) {
+        this._heard = null;
+        this._deferred = {lock: false, hide: false};
+        this._thinking(req.image_path ? 'Смотрю на экран' : null);
+        this._session = new AgentSession(this._dir, req, {
+            status: t => this._thinking(t),
+            heard: t => {
+                this._heard = t;
+                this._thinking(null);
+            },
+            call: (name, args, reply) => this._toolCall(name, args, reply),
+            confirm: (command, why, reply) => this._confirm(command, why, reply),
+            done: out => {
+                this._session = null;
+                this._done(out, text, req);
+            },
+        });
+    }
+
+    // the agent wants something only the shell can do -> reply(result text)
+    _toolCall(name, args, reply) {
+        try {
+            switch (name) {
+            case 'list_windows':
+                reply(listWindows());
+                return;
+            case 'window_action':
+                reply(windowAction(args.target, args.action));
+                return;
+            case 'open_path':
+                reply(openPath(args.path, !!args.reveal));
+                return;
+            case 'type_text':
+                hideBubble(false);
+                typeText(String(args.text ?? '').slice(0, 4000), reply);
+                return;
+            case 'look_at_screen':
+                hideBubble(false);
+                GLib.timeout_add(GLib.PRIORITY_DEFAULT, 150, () => {
+                    this._captureScreen().then(path => reply(path ?? 'нет снимка'));
+                    return GLib.SOURCE_REMOVE;
+                });
+                return;
+            }
+            const a = normalizeAction({name, args});
+            if (!a) {
+                reply(`Не понял параметры для ${name}`);
+                return;
+            }
+            if (a.name === 'find_file') {
+                this._findFile(a.args, reply);
+                return;
+            }
+            if (a.name === 'lock_screen' || a.name === 'hide_pet') {
+                this._deferred[a.name === 'lock_screen' ? 'lock' : 'hide'] = true;
+                reply('сделаю сразу после ответа');
+                return;
+            }
+            const problem = this._run(a);
+            if (problem)
+                console.warn(`desk-pet: command ${a.name} ${JSON.stringify(a.args)} failed: ${problem}`);
+            reply(problem ?? actionReply(a) ?? 'готово');
+        } catch (e) {
+            console.warn(`desk-pet: tool ${name} failed: ${e.message}`);
+            reply(`Ошибка: ${e.message}`);
+        }
+    }
+
+    // ---------- confirmation: the command and two buttons above the ghost ----------
+    _confirm(command, why, reply) {
+        const pet = this._host.pet();
+        if (!pet) {
+            reply(false);
+            return;
+        }
+        this._stopThinking();
+        hideBubble(false);
+        this._closeConfirm();
+        const sf = St.ThemeContext.get_for_stage(global.stage).scale_factor;
+        const card = new St.BoxLayout({style_class: 'desk-pet-confirm', vertical: true, reactive: true, opacity: 0});
+        card.add_child(new St.Label({style_class: 'desk-pet-confirm-title', text: why || 'Можно выполнить?'}));
+        const code = new St.Label({style_class: 'desk-pet-confirm-code', text: command});
+        code.clutter_text.line_wrap = true;
+        code.clutter_text.line_wrap_mode = 2; // word-char
+        card.add_child(code);
+        const row = new St.BoxLayout({style_class: 'desk-pet-confirm-row', x_align: Clutter.ActorAlign.END});
+        const no = new St.Button({style_class: 'desk-pet-btn', label: 'Отмена', can_focus: true});
+        const yes = new St.Button({style_class: 'desk-pet-btn desk-pet-btn-primary', label: 'Выполнить', can_focus: true});
+        row.add_child(no);
+        row.add_child(yes);
+        card.add_child(row);
+        Main.layoutManager.addTopChrome(card);
+        card.width = 400 * sf;
+        const [ax, ay] = pet.anchorPoint();
+        const mon = Main.layoutManager.monitors[pet.monitorIndex()] ?? Main.layoutManager.primaryMonitor;
+        const [, h] = card.get_preferred_height(card.width);
+        card.set_position(
+            Math.round(Math.min(Math.max(ax - card.width / 2, mon.x + 8), mon.x + mon.width - card.width - 8)),
+            Math.round(Math.max(ay - h - 10, mon.y + Main.panel.height + 8)));
+        card.translation_y = 8;
+        card.ease({opacity: 255, translation_y: 0, duration: 180, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+        pet.setFrame('blink', 1500);
+        const finish = ok => {
+            if (this._confirmCard !== card)
+                return;
+            this._closeConfirm();
+            console.log(`desk-pet: command ${ok ? 'allowed' : 'refused'}: ${command.slice(0, 200)}`);
+            this._thinking(ok ? 'Выполняю' : null);
+            reply(ok);
+        };
+        yes.connect('clicked', () => finish(true));
+        no.connect('clicked', () => finish(false));
+        this._confirmCard = card;
+        this._confirmTimer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 90, () => {
+            this._confirmTimer = 0;
+            finish(false);
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _closeConfirm() {
+        if (this._confirmTimer)
+            GLib.source_remove(this._confirmTimer);
+        this._confirmTimer = 0;
+        this._confirmCard?.destroy();
+        this._confirmCard = null;
+    }
+
+    // screenshot of the monitor the user is looking at -> req.image_path, then go()
+    _withScreen(req, go) {
+        hideBubble(false);
+        GLib.timeout_add(GLib.PRIORITY_DEFAULT, 150, () => { // let the input box disappear first
+            this._captureScreen().then(path => {
+                req.image_path = path;
+                if (!path)
+                    dbg('screenshot failed, asking without it');
+                go();
+            });
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    async _captureScreen() {
+        try {
+            GLib.mkdir_with_parents(RUN_DIR, 0o700);
+            const r = global.display.get_monitor_geometry(global.display.get_current_monitor());
+            const file = Gio.File.new_for_path(SCREEN_PATH);
+            const stream = file.replace(null, false, Gio.FileCreateFlags.PRIVATE, null);
+            await new Shell.Screenshot().screenshot_area(r.x, r.y, r.width, r.height, stream);
+            stream.close(null);
+            return SCREEN_PATH;
+        } catch (e) {
+            console.warn(`desk-pet: screenshot failed: ${e.message}`);
+            return null;
+        }
+    }
+
+    // ---------- wake word: "эй, Бу" -> he flies over and listens (desk_pet_wake.py, offline) ----------
+    setWake(on) {
+        this._stopWake();
+        this._wakeOn = on;
+        this._wakeFails = 0;
+        if (on)
+            this._startWake();
+    }
+
+    _startWake() {
+        if (!this._wakeOn || this._wake)
+            return;
+        if (!GLib.file_test(WAKE_PY, GLib.FileTest.IS_EXECUTABLE)) {
+            console.warn('desk-pet: wake word needs ~/.local/share/desk-pet/venv with vosk');
+            return;
+        }
+        GLib.mkdir_with_parents(RUN_DIR, 0o700);
+        let proc;
+        try {
+            proc = Gio.Subprocess.new([WAKE_PY, '-I', `${this._dir}/desk_pet_wake.py`, this._host.settings.name, WAKE_PATH],
+                Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
+        } catch (e) {
+            console.warn(`desk-pet: wake word failed to start: ${e.message}`);
+            return;
+        }
+        const w = {proc, cancel: new Gio.Cancellable(), stdin: proc.get_stdin_pipe(),
+            out: new Gio.DataInputStream({base_stream: proc.get_stdout_pipe()})};
+        this._wake = w;
+        const next = () => w.out.read_line_async(GLib.PRIORITY_DEFAULT, w.cancel, (s, res) => {
+            let line = null;
+            try {
+                [line] = s.read_line_finish_utf8(res);
+            } catch (e) {}
+            if (this._wake !== w)
+                return;
+            if (line === null) { // it died: try again a few times, slower each time
+                this._wake = null;
+                if (this._wakeOn && ++this._wakeFails <= 5) {
+                    this._wakeRetry = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 10 * this._wakeFails, () => {
+                        this._wakeRetry = 0;
+                        this._startWake();
+                        return GLib.SOURCE_REMOVE;
+                    });
+                }
+                return;
+            }
+            try {
+                this._onWake(JSON.parse(line));
+            } catch (e) {
+                console.warn(`desk-pet: wake: ${e.message}`);
+            }
+            next();
+        });
+        next();
+    }
+
+    _stopWake() {
+        if (this._wakeRetry)
+            GLib.source_remove(this._wakeRetry);
+        this._wakeRetry = 0;
+        const w = this._wake;
+        this._wake = null;
+        if (!w)
+            return;
+        w.cancel.cancel();
+        w.proc.force_exit();
+    }
+
+    _wakeSend(cmd) {
+        try {
+            this._wake?.stdin.write_all(new TextEncoder().encode(`${cmd}\n`), null);
+        } catch (e) {}
+    }
+
+    // the listener pauses itself after each request; this lets it listen again
+    _wakeResume() {
+        if (this._wake)
+            this._wakeSend('resume');
+    }
+
+    _onWake(msg) {
+        const pet = this._host.pet();
+        switch (msg.type) {
+        case 'ready':
+            this._wakeFails = 0;
+            this._micTarget = msg.source ?? null; // hold-to-talk records from the same microphone
+            console.log(`desk-pet: wake word listening (microphone: ${msg.source ?? 'system default'})`);
+            return;
+        case 'error':
+            console.warn(`desk-pet: wake word: ${msg.text}`);
+            return;
+        case 'wake':
+            if (!pet || this._busy || this._box || this._rec)
+                return; // busy with something else: the request is dropped below
+            this._wakeActive = true;
+            console.log('desk-pet: wake word heard');
+            summon(this._host.ctx(), () => {});
+            pet.setFrame('look_r', 15000);
+            pet.hop();
+            showBubble(pet.actor.get_parent(), pet.actor, pet.anchorPoint(), '● Слушаю…', 16000);
+            return;
+        case 'silence':
+            if (this._wakeActive) {
+                this._wakeActive = false;
+                this._say('Не расслышал. Позови ещё раз', 'blink', 3000);
+                release(3500);
+            }
+            this._wakeResume();
+            return;
+        case 'utterance': {
+            if (!this._wakeActive || !pet || this._busy) {
+                if (msg.path)
+                    GLib.unlink(msg.path);
+                if (!this._busy)
+                    this._wakeResume();
+                return;
+            }
+            this._wakeActive = false;
+            this._busy = true;
+            const s = this._host.settings;
+            this._send({text: '', audio_path: msg.path, name: s.name, history: this._hist.turns, context: this._context()}, null);
+        }
+        }
+    }
+
+    // ---------- voice: hold the ghost and talk ----------
+    get listening() {
+        return !!this._rec;
+    }
+
+    startListening() {
+        const pet = this._host.pet();
+        if (!pet || this._busy || this._box || this._rec)
+            return;
+        try {
+            GLib.mkdir_with_parents(RUN_DIR, 0o700);
+            GLib.unlink(VOICE_PATH);
+            const target = this._micTarget ? ['--target', this._micTarget] : [];
+            const proc = Gio.Subprocess.new(['pw-record', ...target, '--rate', '16000', '--channels', '1', '--format', 's16', VOICE_PATH],
+                Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE);
+            this._rec = {proc, start: Date.now(), timer: 0};
+        } catch (e) {
+            console.warn(`desk-pet: cannot record: ${e.message}`);
+            this._say('Не могу включить микрофон', 'sleepy', 3000);
+            return;
+        }
+        hideBubble(false);
+        pet.setFrame('look_r', VOICE_MAX_S * 1000);
+        showBubble(pet.actor.get_parent(), pet.actor, pet.anchorPoint(), '● Слушаю… отпусти, когда договоришь', VOICE_MAX_S * 1000);
+        this._rec.timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, VOICE_MAX_S, () => {
+            this._rec.timer = 0;
+            this.stopListening();
+            return GLib.SOURCE_REMOVE;
+        });
+        dbg('voice: recording');
+    }
+
+    stopListening() {
+        const rec = this._rec;
+        if (!rec)
+            return;
+        this._rec = null;
+        if (rec.timer)
+            GLib.source_remove(rec.timer);
+        const ms = Date.now() - rec.start;
+        rec.proc.send_signal(2); // SIGINT: pw-record finishes the WAV header
+        rec.proc.wait_async(null, () => {
+            dbg(`voice: ${ms} ms recorded`);
+            if (ms < 700) {
+                GLib.unlink(VOICE_PATH);
+                this._say('Держи меня и говори, потом отпусти', 'blink', 3500);
+                return;
+            }
+            this._busy = true;
+            const s = this._host.settings;
+            const req = {text: '', audio_path: VOICE_PATH, name: s.name, history: this._hist.turns, context: this._context()};
+            this._send(req, null);
+        });
+    }
+
+    _thinking(label = null) {
+        const pet = this._host.pet();
+        if (!pet)
+            return;
+        this._stopThinking();
+        pet.setFrame('look_l', 30000);
+        const text = n => (label ? `${label} ` : '') + '·'.repeat(n);
+        showBubble(pet.actor.get_parent(), pet.actor, pet.anchorPoint(), text(3), 90000, this._heard ? `«${this._heard}»` : null);
+        let n = 1;
+        setBubbleText(text(1));
+        this._dotsId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 350, () => {
+            n = n % 3 + 1;
+            setBubbleText(text(n));
+            return GLib.SOURCE_CONTINUE;
+        });
+    }
+
+    _stopThinking() {
+        if (this._dotsId)
+            GLib.source_remove(this._dotsId);
+        this._dotsId = 0;
+    }
+
+    _done(out, text, req = {}) {
+        this._stopThinking();
+        this._closeConfirm();
+        this._busy = false;
+        this._wakeResume();
+        for (const p of [req.image_path, req.audio_path])
+            if (p)
+                GLib.unlink(p);
+        if (!this._host.pet())
+            return;
+        const heard = out?.heard ?? this._heard;
+        if (!out?.ok) {
+            dbg(`ask error=${out?.error} ${out?.detail ?? ''}`);
+            this._answer(errorReply(out?.error), 'sleepy', heard ? `«${heard}»` : null);
+            return;
+        }
+        // always logged (journalctl --user -b | grep desk-pet): which tools the agent used
+        const used = (out.actions ?? []).map(a => `${a.name}${Object.keys(a.args ?? {}).length ? JSON.stringify(a.args).slice(0, 160) : ''}`);
+        console.log(`desk-pet: answer via ${out.model}${heard ? ' (voice)' : ''} to «${String(text ?? heard ?? '').slice(0, 80)}», tools: ${used.join(', ') || 'none'}`);
+        const notes = out.say ? [] : (out.actions ?? []).map(a => String(a.result ?? '')).filter(r => r && r.length < 120);
+        const say = [out.say, ...notes].filter(Boolean).join('\n') || 'Готово';
+        const asked = text ?? heard ?? '(голосовое сообщение)';
+        const now = Date.now();
+        this._hist = pushHistory(this._hist, 'user', asked, now);
+        this._hist = pushHistory(this._hist, 'model', say, now);
+        this._answer(say, 'happy', text === null && heard ? `«${heard}»` : null);
+        if (this._deferred?.hide) {
+            GLib.timeout_add(GLib.PRIORITY_DEFAULT, 2500, () => {
+                this._host.hide?.();
+                return GLib.SOURCE_REMOVE;
+            });
+        }
+        if (this._deferred?.lock) {
+            GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1800, () => {
+                Main.screenShield?.lock(true);
+                return GLib.SOURCE_REMOVE;
+            });
+        }
+    }
+
+    _answer(text, frame, quote = null) {
+        const pet = this._host.pet();
+        if (!pet)
+            return;
+        const ms = bubbleMs(text);
+        pet.setFrame(frame, 1500);
+        pet.hop();
+        showBubble(pet.actor.get_parent(), pet.actor, pet.anchorPoint(), text, ms, quote);
+        release(ms + 600);
+    }
+
+    _say(text, frame, ms) {
+        const pet = this._host.pet();
+        if (!pet)
+            return;
+        pet.setFrame(frame, 1500);
+        showBubble(pet.actor.get_parent(), pet.actor, pet.anchorPoint(), text, ms);
+    }
+
+    // ---------- actions: returns an error text or null ----------
+    _run(a) {
+        const g = a.args;
+        try {
+            switch (a.name) {
+            case 'open_app':
+                return openApp(g.name) ? null : `Не нашёл приложение «${g.name}»`;
+            case 'open_url':
+                openUri(g.url);
+                return null;
+            case 'web_search':
+                openUri(`https://www.google.com/search?q=${encodeURIComponent(g.query)}`);
+                return null;
+            case 'set_reminder':
+                this.addReminder(g.minutes, g.text);
+                return null;
+            case 'cancel_reminders':
+                this._host.settings.reminders = [];
+                this._host.save();
+                this._scheduleReminders();
+                return null;
+            case 'media':
+                spawn(['playerctl', {play_pause: 'play-pause', next: 'next', previous: 'previous'}[g.action]]);
+                return null;
+            case 'volume': {
+                const sink = '@DEFAULT_AUDIO_SINK@';
+                if (g.action === 'mute' || g.action === 'unmute')
+                    spawn(['wpctl', 'set-mute', sink, g.action === 'mute' ? '1' : '0']);
+                else
+                    spawn(['wpctl', 'set-volume', '-l', '1.0', sink,
+                        g.action === 'set' ? `${g.percent}%` : g.action === 'up' ? '10%+' : '10%-']);
+                return null;
+            }
+            case 'do_not_disturb':
+                new Gio.Settings({schema_id: 'org.gnome.desktop.notifications'}).set_boolean('show-banners', !g.on);
+                return null;
+            case 'brightness': {
+                const sc = Main.brightnessManager?.globalScale;
+                if (!sc)
+                    return 'Яркость этого экрана я менять не умею';
+                // the shell's own step is 5%: hardly visible, so "brighter"/"darker" move by 20%
+                const v = g.action === 'set' ? g.percent / 100 : sc.value + (g.action === 'up' ? 0.2 : -0.2);
+                sc.value = Math.min(1, Math.max(0.05, v));
+                console.log(`desk-pet: brightness ${Math.round(v * 100)}%`);
+                return null;
+            }
+            case 'wifi':
+                spawn(['nmcli', 'radio', 'wifi', g.on ? 'on' : 'off']);
+                return null;
+            case 'bluetooth':
+                if (g.on)
+                    spawnChain([['rfkill', 'unblock', 'bluetooth'], ['bluetoothctl', 'power', 'on']]);
+                else
+                    spawn(['bluetoothctl', 'power', 'off']);
+                return null;
+            case 'power':
+                return this._power(g);
+            case 'open_folder':
+                openUri(folderUri(g.folder));
+                return null;
+            case 'find_file':
+                this._findFile(g);
+                return null;
+            case 'play_music':
+                this._playMusic(g);
+                return null;
+            case 'look_at_screen':
+                return null;
+            case 'lock_screen':
+            case 'hide_pet':
+                return null; // done after the answer is shown
+            default:
+                return this._host.petAction?.(a) ?? null;
+            }
+        } catch (e) {
+            console.warn(`desk-pet: action ${a.name} failed: ${e.message}`);
+            return 'Не получилось, извини';
+        }
+        return null;
+    }
+
+    // ---------- power: now (with the system dialog) or after a delay ----------
+    _power(g) {
+        if (this._powerId)
+            GLib.source_remove(this._powerId);
+        this._powerId = 0;
+        if (g.action === 'cancel')
+            return null;
+        const go = () => {
+            const s = this._host.settings;
+            if (g.action === 'suspend') {
+                Main.notify(s.name, 'Усыпляю компьютер');
+                GLib.timeout_add(GLib.PRIORITY_DEFAULT, 2000, () => {
+                    spawn(POWER_CMD.suspend);
+                    return GLib.SOURCE_REMOVE;
+                });
+            } else {
+                spawn(POWER_CMD[g.action]);
+            }
+        };
+        if (!g.minutes) {
+            GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1500, () => {
+                go();
+                return GLib.SOURCE_REMOVE;
+            });
+            return null;
+        }
+        this._powerId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, g.minutes * 60, () => {
+            this._powerId = 0;
+            go();
+            return GLib.SOURCE_REMOVE;
+        });
+        return null;
+    }
+
+    // ---------- music: find the item, then Spotify plays it (MPRIS OpenUri) ----------
+    _playMusic(g) {
+        this._runHelper(['--music', g.kind, g.query], '', out => {
+            console.log(`desk-pet: music «${g.query}» -> ${JSON.stringify(out)}`);
+            if (out?.ok) {
+                withSpotify(() => mprisOpen(out.uri));
+                this._say(`Включаю: ${out.title ?? g.query}`, 'happy', 5000);
+                return;
+            }
+            // no exact link: Spotify's own search, then the first song there gets a double click
+            Gio.AppInfo.launch_default_for_uri(`spotify:search:${encodeURIComponent(g.query)}`, global.create_app_launch_context(0, -1));
+            withSpotify(() => GLib.timeout_add(GLib.PRIORITY_DEFAULT, 2500, () => {
+                this._playFirstSong(g);
+                return GLib.SOURCE_REMOVE;
+            }));
+        });
+    }
+
+    async _playFirstSong(g) {
+        const fail = why => {
+            console.log(`desk-pet: music autoplay skipped: ${why}`);
+            this._say('Открыл поиск в Spotify.\nНажми ▶ на нужном', 'blink', 6000);
+        };
+        const w = findAppWindow(/spotify/i);
+        if (!w)
+            return fail('no Spotify window');
+        Main.activateWindow(w);
+        hideBubble(false);
+        await new Promise(r => GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500, () => r() ?? GLib.SOURCE_REMOVE));
+        const rect = w.get_frame_rect();
+        const path = await this._captureArea(rect, `${RUN_DIR}/spotify.png`);
+        if (!path)
+            return fail('no screenshot');
+        const what = `the Spotify search results for "${g.query}": the title text of the first song in the "Songs" list ` +
+            '(if there is no Songs list, the title of the top result card)';
+        this._runHelper(['--locate'], JSON.stringify({image_path: path, what}), pt => {
+            GLib.unlink(path);
+            if (!pt?.ok)
+                return fail(`not located (${pt?.error ?? '?'} ${pt?.detail ?? ''})`);
+            if (global.display.focus_window !== w)
+                return fail('Spotify lost focus');
+            clickAt(rect.x + pt.x / 1000 * rect.width, rect.y + pt.y / 1000 * rect.height);
+            GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1800, () => {
+                runLines(['playerctl', '-p', 'spotify', 'metadata', '--format', '{{status}}\t{{artist}} — {{title}}'], 5, lines => {
+                    const [status, song] = (lines[0] ?? '').split('\t');
+                    console.log(`desk-pet: music autoplay -> ${status} ${song ?? ''}`);
+                    if (status === 'Playing')
+                        this._say(`Играет: ${song}`, 'happy', 5000);
+                    else
+                        fail('not playing after the click');
+                });
+                return GLib.SOURCE_REMOVE;
+            });
+        });
+    }
+
+    async _captureArea(r, file) {
+        try {
+            GLib.mkdir_with_parents(RUN_DIR, 0o700);
+            const stream = Gio.File.new_for_path(file).replace(null, false, Gio.FileCreateFlags.PRIVATE, null);
+            await new Shell.Screenshot().screenshot_area(r.x, r.y, r.width, r.height, stream);
+            stream.close(null);
+            return file;
+        } catch (e) {
+            console.warn(`desk-pet: screenshot failed: ${e.message}`);
+            return null;
+        }
+    }
+
+    // ---------- find a file or folder: localsearch (GNOME's index), then a plain name search ----------
+    _findFile(g, reply = null) {
+        const flag = {folder: '--folders', document: '--documents', image: '--images', video: '--videos', audio: '--audio'}[g.kind] ?? '--files';
+        const home = GLib.get_home_dir();
+        const byName = () => {
+            const type = g.kind === 'folder' ? ['-type', 'd'] : [];
+            runLines(['find', home, '-maxdepth', '7', '-not', '-path', '*/.*', '-not', '-path', '*/__pycache__/*',
+                '-not', '-path', '*/node_modules/*', ...type, '-iname', `*${g.query}*`], 10, more => {
+                this._showFound(sortFound(more.filter(usefulPath), g.query).slice(0, 8), g, reply);
+            });
+        };
+        const index = g.kind === 'folder' ? ['--folders'] : g.kind === 'any' ? [] : [flag];
+        runLines(['localsearch', 'search', ...index, '-l', '10', g.query], 8, lines => {
+            const found = lines.filter(l => l.startsWith('file://')).map(l => Gio.File.new_for_uri(l).get_path()).filter(usefulPath);
+            if (found.length)
+                this._showFound(sortFound(found, g.query), g, reply);
+            else
+                byName();
+        });
+    }
+
+    // open the best match: a folder itself, a file selected in its folder
+    _showFound(paths, g, reply) {
+        const tilde = p => p.replace(GLib.get_home_dir(), '~');
+        if (!paths.length) {
+            if (reply)
+                reply(`Ничего не нашлось по «${g.query}». Можно поискать по-другому через run_command (find).`);
+            else
+                this._say(`Не нашёл «${g.query}»`, 'sleepy', 4000);
+            return;
+        }
+        const best = paths[0];
+        const isDir = GLib.file_test(best, GLib.FileTest.IS_DIR);
+        if (isDir)
+            openUri(Gio.File.new_for_path(best).get_uri());
+        else
+            showInFiles(best);
+        const list = paths.slice(0, 8).map(tilde).join('\n');
+        if (reply) {
+            reply(`${isDir ? 'Открыл папку' : 'Открыл папку с файлом'} ${tilde(best)}. Все совпадения:\n${list}`);
+            return;
+        }
+        const names = paths.slice(0, 3).map(p => GLib.path_get_basename(p));
+        const more = paths.length > 3 ? `\n…и ещё ${paths.length - 3}` : '';
+        this._say(`Нашёл:\n${names.join('\n')}${more}`, 'happy', 7000);
+    }
+
+    // ---------- reminders (kept in settings, survive a re-login) ----------
+    addReminder(minutes, text) {
+        const s = this._host.settings;
+        s.reminders = [...(Array.isArray(s.reminders) ? s.reminders : []), {at: Date.now() + minutes * 60000, text}];
+        this._host.save();
+        this._scheduleReminders();
+    }
+
+    _scheduleReminders() {
+        if (this._remId)
+            GLib.source_remove(this._remId);
+        this._remId = 0;
+        const list = this._host.settings.reminders;
+        if (!Array.isArray(list) || !list.length)
+            return;
+        const next = Math.min(...list.map(r => r.at).filter(Number.isFinite));
+        if (!Number.isFinite(next))
+            return;
+        const ms = Math.max(1000, Math.min(next - Date.now(), 3600000));
+        this._remId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+            this._remId = 0;
+            this._fireReminders();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _fireReminders() {
+        const s = this._host.settings;
+        const {due, rest} = splitReminders(s.reminders, Date.now());
+        if (due.length) {
+            s.reminders = rest;
+            this._host.save();
+            const text = due.map(r => r.text).join('\n');
+            Main.notify(s.name, text);
+            const pet = this._host.pet();
+            if (pet) {
+                pet.hop();
+                peekOrLocal(this._host.ctx(), text, 'boo');
+            }
+        }
+        this._scheduleReminders();
+    }
+
+    pendingText() {
+        const list = this._host.settings.reminders;
+        if (!Array.isArray(list) || !list.length)
+            return '';
+        const now = Date.now();
+        return list.map(r => `«${r.text}» через ${fmtMinutes(Math.max(1, Math.round((r.at - now) / 60000)))}`).join('; ');
+    }
+
+    // ---------- context the model may use (no names, no message text) ----------
+    _context() {
+        const d = new Date();
+        const ctx = {
+            'Сейчас': `${WEEKDAYS[d.getDay()]}, ${d.toLocaleDateString('ru-RU')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`,
+            ...this._host.context(),
+        };
+        const rem = this.pendingText();
+        if (rem)
+            ctx['Напоминания'] = rem;
+        return ctx;
+    }
+
+    // ---------- key: save from the clipboard, then ask Google whether it works ----------
+    // onDone(text, ok) gets what the pet should say
+    pasteKey(onDone) {
+        St.Clipboard.get_default().get_text(St.ClipboardType.CLIPBOARD, (c, text) => {
+            const key = (text ?? '').trim();
+            if (!looksLikeKey(key)) {
+                dbg(`key rejected: length ${key.length}`);
+                onDone(keyProblem(key), false);
+                return;
+            }
+            try {
+                GLib.mkdir_with_parents(GLib.path_get_dirname(KEY_PATH), 0o700);
+                GLib.file_set_contents_full(KEY_PATH, `${key}\n`, GLib.FileSetContentsFlags.CONSISTENT, 0o600);
+            } catch (e) {
+                console.warn(`desk-pet: cannot save key: ${e.message}`);
+                onDone('Не смог сохранить ключ', false);
+                return;
+            }
+            onDone('Проверяю ключ…', null);
+            this._runHelper(['--check'], '', out => {
+                dbg(`key check: ${JSON.stringify(out)}`);
+                if (out?.ok) {
+                    St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, '');
+                    onDone('Ключ работает! Щёлкни по мне и спрашивай', true);
+                } else if (out?.error === 'badkey') {
+                    GLib.unlink(KEY_PATH);
+                    onDone('Google не принял этот ключ.\nСкопируй его в AI Studio ещё раз целиком', false);
+                } else {
+                    onDone(`Ключ сохранил, но: ${errorReply(out?.error).toLowerCase()}`, false);
+                }
+            });
+        });
+    }
+
+    // run desk_pet_ask.py with args, feed input, cb(parsed JSON or {ok:false, error:'net'})
+    _runHelper(args, input, cb) {
+        const cancel = new Gio.Cancellable();
+        const killId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, ASK_TIMEOUT_S, () => {
+            cancel.cancel();
+            return GLib.SOURCE_REMOVE;
+        });
+        let proc;
+        try {
+            proc = Gio.Subprocess.new(['python3', '-I', `${this._dir}/desk_pet_ask.py`, ...args],
+                Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
+        } catch (e) {
+            GLib.source_remove(killId);
+            cb({ok: false, error: 'http'});
+            return;
+        }
+        this._proc = proc;
+        proc.communicate_utf8_async(input, cancel, (p, res) => {
+            GLib.source_remove(killId);
+            let out = {ok: false, error: 'net'};
+            try {
+                const [, stdout] = p.communicate_utf8_finish(res);
+                out = JSON.parse(stdout);
+            } catch (e) {
+                if (cancel.is_cancelled())
+                    p.force_exit();
+                dbg(`helper failed: ${e.message}`);
+            }
+            if (this._proc === p)
+                this._proc = null;
+            cb(out);
+        });
+    }
+
+    destroy() {
+        if (this._rec) {
+            if (this._rec.timer)
+                GLib.source_remove(this._rec.timer);
+            this._rec.proc.force_exit();
+            this._rec = null;
+        }
+        if (this._powerId)
+            GLib.source_remove(this._powerId);
+        this._powerId = 0;
+        this._wakeOn = false;
+        this._stopWake();
+        this._closeBox(false);
+        this._closeConfirm();
+        this._session?.cancel();
+        this._session = null;
+        this._stopThinking();
+        this._proc?.force_exit();
+        this._proc = null;
+        if (this._remId)
+            GLib.source_remove(this._remId);
+        this._remId = 0;
+    }
+}
+
+function spawn(argv) {
+    Gio.Subprocess.new(argv, Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE);
+}
+
+function spawnChain(cmds) {
+    if (!cmds.length)
+        return;
+    const p = Gio.Subprocess.new(cmds[0], Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE);
+    p.wait_async(null, () => spawnChain(cmds.slice(1)));
+}
+
+// run argv, cb(stdout lines) — gives up after timeoutS
+function runLines(argv, timeoutS, cb) {
+    const cancel = new Gio.Cancellable();
+    const id = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, timeoutS, () => {
+        cancel.cancel();
+        return GLib.SOURCE_REMOVE;
+    });
+    let proc;
+    try {
+        proc = Gio.Subprocess.new(argv, Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
+    } catch (e) {
+        GLib.source_remove(id);
+        cb([]);
+        return;
+    }
+    proc.communicate_utf8_async(null, cancel, (p, res) => {
+        let out = '';
+        try {
+            [, out] = p.communicate_utf8_finish(res);
+            GLib.source_remove(id);
+        } catch (e) {
+            p.force_exit();
+        }
+        cb((out ?? '').split('\n').map(l => l.trim()).filter(Boolean));
+    });
+}
+
+// skip caches and build junk in search results
+function usefulPath(p) {
+    return !!p && !/\/(\.[^/]+|__pycache__|node_modules|\.cache)\//.test(p) && !p.endsWith('.pyc');
+}
+
+// best match first: exact name, then name starts with the query, then shorter paths
+function sortFound(paths, query) {
+    const q = query.toLowerCase();
+    const rank = p => {
+        const base = GLib.path_get_basename(p).toLowerCase();
+        const stem = base.replace(/\.[^.]+$/, '');
+        return (stem === q || base === q ? 0 : base.startsWith(q) ? 1 : 2) * 1000 + p.split('/').length;
+    };
+    return [...new Set(paths)].sort((a, b) => rank(a) - rank(b));
+}
+
+const SPOTIFY_BUS = 'org.mpris.MediaPlayer2.spotify';
+
+// run cb once Spotify's MPRIS service is there; start Spotify if it is not running
+function withSpotify(cb) {
+    let started = false, done = false, id = 0;
+    const giveUp = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 25, () => {
+        done = true;
+        Gio.bus_unwatch_name(id);
+        return GLib.SOURCE_REMOVE;
+    });
+    id = Gio.bus_watch_name(Gio.BusType.SESSION, SPOTIFY_BUS, Gio.BusNameWatcherFlags.NONE, () => {
+        if (done)
+            return;
+        done = true;
+        GLib.source_remove(giveUp);
+        GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+            Gio.bus_unwatch_name(id);
+            return GLib.SOURCE_REMOVE;
+        });
+        // a freshly started Spotify needs a moment before it accepts what to play
+        GLib.timeout_add(GLib.PRIORITY_DEFAULT, started ? 3000 : 0, () => {
+            cb();
+            return GLib.SOURCE_REMOVE;
+        });
+    }, () => {
+        if (!started && !done) {
+            started = true;
+            if (!openApp('Spotify'))
+                console.warn('desk-pet: Spotify is not installed');
+        }
+    });
+}
+
+function mprisOpen(uri) {
+    Gio.DBus.session.call(SPOTIFY_BUS, '/org/mpris/MediaPlayer2', 'org.mpris.MediaPlayer2.Player', 'OpenUri',
+        new GLib.Variant('(s)', [uri]), null, Gio.DBusCallFlags.NONE, 5000, null, (c, res) => {
+            try {
+                c.call_finish(res);
+            } catch (e) {
+                console.warn(`desk-pet: Spotify OpenUri failed (${e.message}), opening the link instead`);
+                Gio.AppInfo.launch_default_for_uri(uri, null);
+            }
+        });
+}
+
+function folderUri(folder) {
+    if (folder === 'trash')
+        return 'trash:///';
+    const dirs = {
+        downloads: GLib.UserDirectory.DIRECTORY_DOWNLOAD, documents: GLib.UserDirectory.DIRECTORY_DOCUMENTS,
+        desktop: GLib.UserDirectory.DIRECTORY_DESKTOP, pictures: GLib.UserDirectory.DIRECTORY_PICTURES,
+        music: GLib.UserDirectory.DIRECTORY_MUSIC, videos: GLib.UserDirectory.DIRECTORY_VIDEOS,
+    };
+    const path = folder in dirs ? GLib.get_user_special_dir(dirs[folder]) : null;
+    return Gio.File.new_for_path(path ?? GLib.get_home_dir()).get_uri();
+}
+
+// open the file manager with the file selected (org.freedesktop.FileManager1)
+function openApp(name) {
+    const sys = Shell.AppSystem.get_default();
+    const want = name.toLowerCase();
+    let app = null;
+    for (const group of Shell.AppSystem.search(name) ?? []) {
+        for (const id of group) {
+            app = sys.lookup_app(id);
+            if (app)
+                break;
+        }
+        if (app)
+            break;
+    }
+    if (!app) {
+        const info = sys.get_installed().find(i => i.should_show() &&
+            [i.get_name(), i.get_display_name?.(), i.get_id()].some(n => (n ?? '').toLowerCase().includes(want)));
+        app = info ? sys.lookup_app(info.get_id()) : null;
+    }
+    if (!app)
+        return false;
+    bringUp(app);
+    return true;
+}
+
+// show the app in front: its window if it has one; started again if it is running without
+// a window (Telegram in the tray) - a single-instance app then shows its window
+function bringUp(app) {
+    const wins = app.get_windows();
+    if (wins.length) {
+        Main.activateWindow(wins[0]);
+        return;
+    }
+    if (app.state === Shell.AppState.RUNNING)
+        app.open_new_window(-1);
+    else
+        app.activate();
+}
+
+// a link opens in the browser's existing window, often behind others: bring it up when it changes
+function openUri(uri) {
+    Gio.AppInfo.launch_default_for_uri(uri, global.create_app_launch_context(global.get_current_time(), -1));
+    let info = null;
+    try {
+        info = uri.startsWith('file:') ? Gio.File.new_for_uri(uri).query_default_handler(null)
+            : Gio.AppInfo.get_default_for_uri_scheme(uri.split(':')[0]);
+    } catch (e) {}
+    const app = info ? Shell.AppSystem.get_default().lookup_app(info.get_id()) : null;
+    if (!app)
+        return;
+    let tries = 0;
+    GLib.timeout_add(GLib.PRIORITY_DEFAULT, 700, () => {
+        // the newest window of the app is the one that just opened (or got the new tab)
+        const w = app.get_windows().sort((a, b) => b.get_user_time() - a.get_user_time())[0];
+        if (w) {
+            Main.activateWindow(w);
+            return GLib.SOURCE_REMOVE;
+        }
+        return ++tries < 10 ? GLib.SOURCE_CONTINUE : GLib.SOURCE_REMOVE;
+    });
+}

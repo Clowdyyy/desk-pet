@@ -1,6 +1,8 @@
 // Desk Pet: a glowing pixel ghost on the desktop (2026-12-16, for clowdy).
 // Design: ~/Projects/desk-pet/docs/design.md
+import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
@@ -10,8 +12,10 @@ import {PetActor, clearTextures, dbg} from './pet.js';
 import {Sources, PATHS, readJson} from './sources.js';
 import {Orbs} from './orbs.js';
 import {showBubble, hideBubble, bubbleActor} from './bubble.js';
-import {peekOrLocal, destroyPeek, isCovered, visiting} from './peek.js';
+import {peekOrLocal, destroyPeek, isCovered, visiting, setHomeLayer} from './peek.js';
 import {PetMenu} from './menu.js';
+import {Jarvis} from './jarvis.js';
+import {placeXY} from './asklogic.js';
 
 const NAMES = {claude: 'Claude', codex: 'Codex'};
 
@@ -31,9 +35,19 @@ export default class DeskPet extends Extension {
             this._onTick();
             return GLib.SOURCE_CONTINUE;
         });
+        this._jarvis = new Jarvis(this.path, {
+            pet: () => this._pet,
+            settings: this._settings,
+            save: () => save(this._settings),
+            ctx: () => this._ctx(),
+            context: () => this._askContext(),
+            petAction: a => this._petAction(a),
+            hide: () => this._hideUntilTomorrow(),
+        });
         if (this._isHidden())
             return;
         this._create();
+        this._jarvis?.setWake(!!this._settings.wake);
     }
 
     _isHidden() {
@@ -43,11 +57,29 @@ export default class DeskPet extends Extension {
     _create() {
         const s = this._settings;
         this._pet = new PetActor(this.path, s, {
+            // one click: talk to him (waits a moment in case it becomes a double click)
             click: n => {
-                if (n < 5)
+                this._cancelClickAsk();
+                if (n === 1) {
+                    this._clickAskId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 420, () => {
+                        this._clickAskId = 0;
+                        this._jarvis?.open();
+                        return GLib.SOURCE_REMOVE;
+                    });
+                } else if (n < 5) {
                     this._say('бу!', 1200);
+                }
             },
-            doubleClick: () => this._info(),
+            doubleClick: () => {
+                this._cancelClickAsk();
+                this._info();
+            },
+            petted: () => this._onPetted(),
+            holdStart: () => {
+                this._cancelClickAsk();
+                this._jarvis?.startListening();
+            },
+            holdEnd: () => this._jarvis?.stopListening(),
             contextMenu: () => this._menu.open(),
             save: () => save(s),
             restacked: () => {
@@ -73,27 +105,22 @@ export default class DeskPet extends Extension {
                 save(s);
                 this._recompute();
             },
-            name: () => save(s),
-            toggle: (key, v) => {
+            name: () => {
                 save(s);
-                if (key === 'orbs')
-                    this._orbs.visible = v;
-                if (key === 'wander' && !v) {
-                    const [hx, hy] = this._pet.homeXY();
-                    this._pet.flyTo(hx, hy);
-                }
-                if (key === 'onTop') {
-                    this._pet.setOnTop(v);
-                    this._orbs.restartBob();
-                    this._checkCovered();
-                }
+                this._jarvis?.setWake(!!s.wake); // the wake word is the name
             },
-            hide: () => {
-                const d = new Date();
-                s.hiddenUntil = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
-                save(s);
-                this._destroyPet();
-            },
+            toggle: (key, v) => this._applyToggle(key, v),
+            ask: () => GLib.timeout_add(GLib.PRIORITY_DEFAULT, 200, () => {
+                this._jarvis?.open();
+                return GLib.SOURCE_REMOVE;
+            }),
+            pasteKey: () => this._jarvis?.pasteKey((text, ok) => {
+                if (!this._pet)
+                    return;
+                this._pet.setFrame(ok ? 'happy' : ok === null ? 'look_l' : 'sleepy', 1500);
+                this._say(text, ok === null ? 20000 : 7000);
+            }),
+            hide: () => this._hideUntilTomorrow(),
         });
         this._sources = new Sources({
             idle: v => {
@@ -160,6 +187,130 @@ export default class DeskPet extends Extension {
         this._recompute();
     }
 
+    _cancelClickAsk() {
+        if (this._clickAskId)
+            GLib.source_remove(this._clickAskId);
+        this._clickAskId = 0;
+    }
+
+    _onPetted() {
+        const now = Date.now();
+        if (this._lastPetSay && now - this._lastPetSay < 8000)
+            return;
+        this._lastPetSay = now;
+        const lines = ['Мрр… приятно', 'Ещё! Ещё!', 'Хи-хи, щекотно', 'Ты лучший', '♥'];
+        this._say(lines[Math.floor(Math.random() * lines.length)], 2500);
+    }
+
+    _hideUntilTomorrow() {
+        const s = this._settings, d = new Date();
+        s.hiddenUntil = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
+        save(s);
+        this._destroyPet();
+    }
+
+    _applyToggle(key, v) {
+        const s = this._settings;
+        s[key] = v;
+        save(s);
+        this._menu?.sync();
+        if (!this._pet)
+            return;
+        if (key === 'wake')
+            this._jarvis?.setWake(v);
+        if (key === 'orbs')
+            this._orbs.visible = v;
+        if (key === 'wander' && !v && !visiting()) {
+            const [hx, hy] = this._pet.homeXY();
+            this._pet.flyTo(hx, hy);
+        }
+        if (key === 'onTop') {
+            if (visiting()) {
+                setHomeLayer(v); // he is above the windows for the visit; this is where he goes after
+            } else {
+                this._pet.setOnTop(v);
+                this._orbs.restartBob();
+                this._checkCovered();
+            }
+        }
+    }
+
+    // commands from the assistant that are about the pet himself; returns an error text or null
+    _petAction(a) {
+        const p = this._pet, s = this._settings, g = a.args;
+        if (!p)
+            return null;
+        switch (a.name) {
+        case 'move_pet': {
+            const mons = Main.layoutManager.monitors;
+            let mi = a.args.place === 'here' ? global.display.get_current_monitor() : p.monitorIndex();
+            if (g.place === 'other_monitor') {
+                if (mons.length < 2)
+                    return 'У тебя только один экран';
+                mi = (p.monitorIndex() + 1) % mons.length;
+                const mon = mons[mi], pos = s.pos ?? {};
+                const right = Number.isFinite(pos.right) ? pos.right : 140;
+                const top = Number.isFinite(pos.top) ? pos.top : mon.height - 170 - p.size;
+                p.moveHome(mon.x + mon.width - p.size - right, mon.y + top);
+                return null;
+            }
+            const wa = Main.layoutManager.getWorkAreaForMonitor(mi);
+            const [px, py] = global.get_pointer();
+            const sf = St.ThemeContext.get_for_stage(global.stage).scale_factor;
+            const [x, y] = placeXY(g.place, wa, p.size, 40 * sf, [px, py]);
+            p.moveHome(x, y);
+            return null;
+        }
+        case 'fly_around':
+            if (!visiting())
+                p.wander();
+            return null;
+        case 'pet_setting':
+            this._applyToggle(g.key, g.on);
+            return null;
+        case 'set_color':
+            s.tint = g.color;
+            save(s);
+            this._menu?.sync();
+            this._recompute();
+            return null;
+        }
+        return null;
+    }
+
+    // what the assistant may know: numbers and states only, no names or message text
+    _askContext() {
+        const st = this._state, out = {};
+        if (st.battery)
+            out['Батарея'] = `${st.battery.level}%${st.battery.charging ? ', заряжается' : ''}`;
+        const v = st.limitView;
+        for (const k of ['claude', 'codex']) {
+            if (v?.[k] && v[k].state !== 'unknown')
+                out[`Лимит ${NAMES[k]}`] = v[k].label.replace(/\n/g, '; ');
+        }
+        if (st.mail?.ok)
+            out['Непрочитанных писем за сутки'] = st.mail.unread_today;
+        const w = readJson(PATHS.weather);
+        if (Number.isFinite(w?.t))
+            out['Температура на улице (виджет погоды)'] = `${w.t}°`;
+        const tasks = readJson(PATHS.tasks);
+        if (Array.isArray(tasks))
+            out['Задач в списке не сделано'] = tasks.filter(t => !t.done).length;
+        if (st.music)
+            out['Играет музыка'] = 'да';
+        try {
+            const fs = Gio.File.new_for_path(GLib.get_home_dir()).query_filesystem_info('filesystem::free,filesystem::size', null);
+            const gb = k => Math.round(fs.get_attribute_uint64(k) / 1e9);
+            out['Диск'] = `свободно ${gb('filesystem::free')} ГБ из ${gb('filesystem::size')} ГБ`;
+        } catch (e) {}
+        const sc = Main.brightnessManager?.globalScale;
+        if (sc)
+            out['Яркость экрана'] = `${Math.round(sc.value * 100)}%`;
+        if (this._sources?.activeSince)
+            out['За компьютером без перерыва'] = fmtDuration(Math.round((Date.now() - this._sources.activeSince) / 1000));
+        return out;
+    }
+
     _watchSource(src) {
         src.connectObject('notification-added', (s, n) => this._onNotification(s, n), this);
     }
@@ -217,7 +368,7 @@ export default class DeskPet extends Extension {
             this._wanderId = 0;
             const st = this._state, p = this._pet;
             if (p && this._settings.wander && !st.idle && !st.locked && !st.timer && !this._covered &&
-                !p.flying && !visiting() && !p._dragging && !this._menu?.menu.isOpen)
+                !p.flying && !visiting() && !p._dragging && !this._menu?.menu.isOpen && !this._jarvis?.isOpen)
                 p.wander();
             if (this._pet)
                 this._scheduleWander();
@@ -325,6 +476,7 @@ export default class DeskPet extends Extension {
                 s.hiddenUntil = null;
                 save(s);
                 this._create();
+                this._jarvis?.setWake(!!this._settings.wake);
             }
             return;
         }
@@ -384,6 +536,8 @@ export default class DeskPet extends Extension {
     }
 
     _destroyPet() {
+        this._jarvis?.setWake(false);
+        this._cancelClickAsk();
         if (this._traySourceId)
             Main.messageTray.disconnect(this._traySourceId);
         this._traySourceId = 0;
@@ -411,6 +565,8 @@ export default class DeskPet extends Extension {
     }
 
     disable() {
+        this._jarvis?.destroy();
+        this._jarvis = null;
         if (this._tick)
             GLib.source_remove(this._tick);
         this._tick = 0;

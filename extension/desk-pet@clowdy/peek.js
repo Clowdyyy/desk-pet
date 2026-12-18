@@ -51,7 +51,8 @@ let _visit = null;
 
 function visit(ctx, mi, text, frame) {
     const {pet} = ctx;
-    if (_visit) { // already visiting: just say the new thing
+    if (_visit) {
+        _visit.frame = frame; // already visiting: just say the new thing
         _visit.text = text;
         if (_visit.arrived)
             arrive();
@@ -61,7 +62,7 @@ function visit(ctx, mi, text, frame) {
     const banner = Math.max(560, (Main.messageTray._bannerBin?.width ?? 0) + 40);
     const x = Math.max(wa.x + 20, wa.x + wa.width - banner - pet.size);
     const y = wa.y + wa.height - pet.size - 16;
-    _visit = {text, frame, wasOnTop: !!pet.onTop, arrived: false, timer: 0, pet};
+    _visit = {text, frame, wasOnTop: !!pet.onTop, arrived: false, timer: 0, pet, hold: false, onReady: null};
     pet.stopIdle();
     pet.cancelWander();
     if (!pet.onTop)
@@ -78,11 +79,21 @@ function visit(ctx, mi, text, frame) {
 function arrive() {
     const v = _visit;
     dbg('visit arrived');
-    v.pet.setFrame(v.frame, 4500);
     v.pet.hop();
-    showBubble(v.pet.actor.get_parent(), v.pet.actor, v.pet.anchorPoint(), v.text, 4500);
+    if (v.onReady) { // summoned: the caller talks
+        const f = v.onReady;
+        v.onReady = null;
+        f();
+    }
+    if (v.text) {
+        v.pet.setFrame(v.frame, 4500);
+        showBubble(v.pet.actor.get_parent(), v.pet.actor, v.pet.anchorPoint(), v.text, 4500);
+    }
     if (v.timer)
         GLib.source_remove(v.timer);
+    v.timer = 0;
+    if (v.hold)
+        return;
     v.timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 5200, () => {
         v.timer = 0;
         goHome(true);
@@ -115,6 +126,57 @@ function goHome(animate) {
         pet.actor.set_position(hx, hy);
         done();
     }
+}
+
+// Called by the assistant: bring the pet to the monitor with the pointer and keep
+// it there until release(). onReady runs once it is in place.
+export function summon(ctx, onReady) {
+    const {pet} = ctx;
+    if (_visit) {
+        _visit.hold = true;
+        _visit.text = null;
+        if (_visit.timer)
+            GLib.source_remove(_visit.timer);
+        _visit.timer = 0;
+        if (_visit.arrived)
+            onReady();
+        else
+            _visit.onReady = onReady;
+        return;
+    }
+    const cur = global.display.get_current_monitor();
+    if (pet.actor.visible && !pet.flying && !isCovered(pet) && cur === pet.monitorIndex()) {
+        pet.cancelWander();
+        onReady();
+        return;
+    }
+    visit(ctx, cur, null, 'boo');
+    _visit.hold = true;
+    _visit.onReady = onReady;
+}
+
+// conversation over: fly home after ms (no-op when the pet stayed at home)
+export function release(ms) {
+    const v = _visit;
+    if (!v)
+        return;
+    v.hold = false;
+    if (v.timer)
+        GLib.source_remove(v.timer);
+    v.timer = 0;
+    if (!v.arrived)
+        return; // arrive() schedules the flight home
+    v.timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+        v.timer = 0;
+        goHome(true);
+        return GLib.SOURCE_REMOVE;
+    });
+}
+
+// the layer the pet returns to after a visit (when on_top is changed mid-visit)
+export function setHomeLayer(onTop) {
+    if (_visit)
+        _visit.wasOnTop = onTop;
 }
 
 export function visiting() {

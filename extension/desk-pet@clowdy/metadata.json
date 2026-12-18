@@ -1,7 +1,9 @@
 {
   "uuid": "desk-pet@clowdy",
   "name": "Desk Pet",
-  "description": "A small glowing pixel ghost that lives on the desktop, reacts to you and shows Claude/Codex limits.",
-  "shell-version": ["50"],
-  "version": 1
+  "description": "A small glowing pixel ghost that lives on the desktop, reacts to you, shows Claude/Codex limits and answers questions via Gemini (click him).",
+  "shell-version": [
+    "50"
+  ],
+  "version": 2
 }

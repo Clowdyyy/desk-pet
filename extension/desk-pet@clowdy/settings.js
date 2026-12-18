@@ -3,7 +3,7 @@ import GLib from 'gi://GLib';
 
 export const SETTINGS_PATH = GLib.build_filenamev([GLib.get_user_config_dir(), 'desk-pet.json']);
 export const TINTS = ['blue', 'mint', 'lavender', 'pink', 'gold'];
-const DEFAULTS = {pos: null, tint: 'blue', name: 'Бу', orbs: true, breakReminder: true, nightReminder: true, onTop: false, wander: true, mailNotify: true, appNotify: true, lastMailUid: null, mealReminder: true, waterReminder: true, eyesReminder: true, hiddenUntil: null};
+const DEFAULTS = {pos: null, tint: 'blue', name: 'Бу', orbs: true, breakReminder: true, nightReminder: true, onTop: false, wander: true, mailNotify: true, appNotify: true, lastMailUid: null, mealReminder: true, waterReminder: true, eyesReminder: true, hiddenUntil: null, reminders: [], wake: true};
 
 export function load() {
     let s = {};
@@ -15,7 +15,9 @@ export function load() {
     const out = {...DEFAULTS, ...(typeof s === 'object' ? s : {})};
     if (!TINTS.includes(out.tint))
         out.tint = 'blue';
-    if (typeof out.name !== 'string' || !out.name.trim())
+    // a stray bracket or dot around the name ("Асми)") would break the wake word
+    out.name = typeof out.name === 'string' ? out.name.replace(/^[^\p{L}\d]+|[^\p{L}\d]+$/gu, '') : '';
+    if (!out.name)
         out.name = 'Бу';
     return out;
 }
