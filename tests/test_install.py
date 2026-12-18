@@ -38,6 +38,9 @@ class Install(unittest.TestCase):
     def test_copy_then_update_then_remove(self):
         (self.home / 'gs-disabled-extensions').write_text(f"['{UUID}', 'other@x']\n")
         (self.home / 'gs-enabled-extensions').write_text("['mine@x']\n")
+        cache = self.home / '.local/share/icons/hicolor/icon-theme.cache'  # left by some other program
+        cache.parent.mkdir(parents=True)
+        cache.write_text('')
         self.run_sh('install.sh')
         self.assertFalse(self.ext.is_symlink())
         for f in ('extension.js', 'prefs.js', 'metadata.json', 'stylesheet.css', 'desk_pet_limits.py'):
@@ -46,6 +49,7 @@ class Install(unittest.TestCase):
         icon = self.home / '.local/share/icons/hicolor/scalable/apps/io.github.clowdyyy.DeskPet.svg'
         self.assertIn(f'Exec=gjs -m "{self.ext}/app.js"', app.read_text())
         self.assertTrue(icon.is_file())
+        self.assertGreater((self.home / '.local/share/icons/hicolor').stat().st_mtime, cache.stat().st_mtime)
         unit = (self.units / 'desk-pet-limits.service').read_text()
         self.assertIn(f'python3 -I "{self.ext}/desk_pet_limits.py"', unit)
         self.assertFalse((self.units / 'desk-pet-mail.timer').exists())

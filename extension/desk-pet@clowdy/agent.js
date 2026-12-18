@@ -4,7 +4,7 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
-const IDLE_TIMEOUT_S = 60; // no message from the agent for this long -> give up
+const IDLE_TIMEOUT_S = 130; // longer than the slowest local model may take (desk_pet_services.py); // no message from the agent for this long -> give up
 
 // on: {status(text), heard(text, reply({handled, say})), call(name, args, reply), confirm(command, why, reply), done(out)}
 export class AgentSession {

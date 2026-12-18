@@ -70,6 +70,8 @@ fi
 APP=io.github.clowdyyy.DeskPet
 mkdir -p "$DATA/applications" "$DATA/icons/hicolor/scalable/apps"
 cp "$REPO/data/icon.svg" "$DATA/icons/hicolor/scalable/apps/$APP.svg"
+# an icon cache older than its folder is ignored; otherwise the new icon would stay unseen behind it
+touch "$DATA/icons/hicolor"
 cat > "$DATA/applications/$APP.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application

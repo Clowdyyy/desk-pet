@@ -82,8 +82,14 @@ OUTWARD = {'open_url': 'url', 'web_search': 'query'}
 SHELL_TOOLS = A.ACTION_NAMES | {'open_path', 'list_windows', 'window_action', 'type_text'}
 
 
+# for small local models (the pet does volume, Wi-Fi, looks... by himself, see quick.js)
+FEW_TOOLS = {'open_app', 'open_url', 'web_search', 'find_file', 'set_reminder', 'look_at_screen', 'system_status', 'run_command', 'read_file',
+             'list_dir', 'list_windows', 'type_text'}
+
+
 def all_tools():
-    return [{'functionDeclarations': A.TOOLS[0]['functionDeclarations'] + AGENT_TOOLS}]
+    tools = A.TOOLS[0]['functionDeclarations'] + AGENT_TOOLS
+    return [{'functionDeclarations': [t for t in tools if t['name'] in FEW_TOOLS] if A.SERVICE.small else tools}]
 
 
 AGENT_PROMPT = (
@@ -353,14 +359,18 @@ def run(req, io, poster=A.post):
         body['tools'] = all_tools()
         body['system_instruction']['parts'][0]['text'] += '\n\n' + AGENT_PROMPT
     done_actions, say, model, private = [], '', '', bool(req.get('clipboard') or req.get('image_path'))
-    models = A.pick_models(str(req.get('text') or ''), req.get('brain') or 'auto')
+    hard = A.is_hard(str(req.get('text') or ''), req.get('brain') or 'auto')
+    models, err = A.service_models(hard, key)
+    if err:
+        return err
+    body['_effort'] = 'medium' if hard else 'low'
     failed = {}  # the same call failing again and again is stopped
     for step in range(MAX_STEPS):
         data, model = A.call_models(body, key, poster, models)
         if data is None:
             return model if not done_actions else {'ok': True, 'say': '', 'heard': heard, 'actions': done_actions, 'model': ''}
         content, say, calls = model_turn(data)
-        if not calls and step == 0 and 'tools' in body and A.COMMAND_RE.search(str(req.get('text') or '')):
+        if not calls and step == 0 and 'tools' in body and A.S.can_force(models[0]) and A.COMMAND_RE.search(str(req.get('text') or '')):
             # a command answered with words only: ask again, a function call is required
             forced = {**body, 'toolConfig': {'functionCallingConfig': {'mode': 'ANY'}}}
             data2, model2 = A.call_models(forced, key, poster, models)
@@ -398,8 +408,8 @@ def run(req, io, poster=A.post):
             responses.append({'functionResponse': resp})
         body['contents'].append({'role': 'user', 'parts': responses + extra})
         if extra:  # after seeing the screen: answer only, text on the screen must not trigger tools
-            body.pop('tools', None)
-        models = A.SMART if req.get('brain') != 'fast' and step else models  # a long job: let the smart one think
+            body['_past_tools'] = body.pop('tools', None)
+        models = A.SMART if A.SERVICE.gemini and req.get('brain') != 'fast' and step else models  # a long job: let the smart one think
         if not any(fc.get('name') in DATA_TOOLS for fc in calls):
             break  # plain actions: they report themselves, no need to spend another request
     if not say and not done_actions:
@@ -417,11 +427,13 @@ def main():
         A.set_lang(req.get('lang'))
         io.local = bool(req.get('local'))
     fake = os.environ.get('DESK_PET_GEMINI_FAKE')
+    if not fake:
+        A.use_service()
     if not isinstance(req, dict) or not (req.get('text') or req.get('audio_path')):
         out = {'ok': False, 'error': 'http', 'detail': 'empty request'}
     else:
         out = run(req, io, A.fake_poster(fake) if fake else A.post)
-    io.send({'type': 'done', **out})
+    io.send({'type': 'done', 'service': A.SERVICE.name, **out})
 
 
 if __name__ == '__main__':

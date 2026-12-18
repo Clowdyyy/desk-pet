@@ -19,4 +19,5 @@ for l in en ru; do
     ffmpeg -v error -y -framerate 25 -i "$o/f%04d.png" -vf "fps=12.5,split[a][b];[a]palettegen=max_colors=96[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" "$REPO/docs/demo.$l.gif"
     for n in ask answer confirm flames menu; do cp "$o/$n.png" "$REPO/docs/$n.$l.png"; done
     cp "$T/prefs-$l/out/p-look.png" "$REPO/docs/settings.$l.png"
+    cp "$T/prefs-$l/out/p-claude.png" "$REPO/docs/assistant.$l.png"
 done

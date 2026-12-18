@@ -44,7 +44,11 @@ function waitForWindow() {
         log(`${JSON.stringify(ext()._settings) !== before ? 'PASS' : 'FAIL'} the pet took the new look at once`);
         shot('p-surprise.png');
     });
-    return later(5000, () => global.context.terminate());
+    later(4600, () => click(592, 22)); // "Assistant"
+    later(5600, () => shot('p-assistant.png'));
+    later(6000, () => ext()._change({ai: 'claude'}));
+    later(7200, () => shot('p-claude.png'));
+    return later(8000, () => global.context.terminate());
 }
 
 export default class T extends Extension {

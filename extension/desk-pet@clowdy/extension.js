@@ -43,6 +43,7 @@ export default class DeskPet extends Extension {
             pet: () => this._pet,
             settings: this._settings,
             save: () => save(this._settings),
+            change: c => this._change(c),
             ctx: () => this._ctx(),
             context: () => this._askContext(),
             battery: () => this._state.battery,

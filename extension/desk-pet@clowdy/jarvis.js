@@ -1,5 +1,5 @@
 // Mini Jarvis: a click on the ghost (or the menu) -> a small input above it -> simple requests are done
-// at once (quick.js), the rest goes to Gemini (desk_pet_agent.py) -> the answer in the bubble.
+// at once (quick.js), the rest goes to the chosen AI (desk_pet_agent.py) -> the answer in the bubble.
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -10,6 +10,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {showBubble, hideBubble, setBubbleText, cardStyle, textStyle} from './bubble.js';
 import {summon, release, peekOrLocal} from './peek.js';
 import {dbg} from './pet.js';
+import {serviceName, serviceOfKey} from './options.js';
 import {wantsClipboard, wantsScreen, bubbleMs, normalizeAction, actionReply, errorReply, looksLikeKey, keyProblem,
     splitReminders, pushHistory, fmtMinutes} from './asklogic.js';
 import {AgentSession} from './agent.js';
@@ -17,7 +18,7 @@ import {quickCommand, quickSay} from './quick.js';
 import {tr, lang} from './i18n.js';
 import {listWindows, windowAction, typeText, openPath, showInFiles, clickAt, findAppWindow} from './tools.js';
 
-export const KEY_PATH = GLib.build_filenamev([GLib.get_user_config_dir(), 'desk-pet', 'gemini.key']);
+const keyPath = ai => GLib.build_filenamev([GLib.get_user_config_dir(), 'desk-pet', `${ai}.key`]);
 const ASK_TIMEOUT_S = 45;
 const RUN_DIR = GLib.build_filenamev([GLib.get_user_runtime_dir(), 'desk-pet']); // tmpfs, private
 const SCREEN_PATH = `${RUN_DIR}/screen.png`;
@@ -562,7 +563,7 @@ export class Jarvis {
             }
             this._busy = true;
             this._heard = msg.text ?? null;
-            this._send(this._request({text: '', audio_path: msg.path}), null);
+            this._send(this._request({text: '', audio_path: msg.path, local_text: msg.text ?? null}), null);
         }
         }
     }
@@ -628,7 +629,7 @@ export class Jarvis {
         this._stopThinking();
         pet.setFrame('look_l', 30000);
         const text = n => (label ? `${label} ` : '') + '·'.repeat(n);
-        showBubble(pet.actor.get_parent(), pet.actor, pet.anchorPoint(), text(3), 90000, this._heard ? `«${this._heard}»` : null);
+        showBubble(pet.actor.get_parent(), pet.actor, pet.anchorPoint(), text(3), 140000, this._heard ? `«${this._heard}»` : null);
         let n = 1;
         setBubbleText(text(1));
         this._dotsId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 350, () => {
@@ -657,7 +658,7 @@ export class Jarvis {
         const heard = out?.heard ?? this._heard;
         if (!out?.ok) {
             dbg(`ask error=${out?.error} ${out?.detail ?? ''}`);
-            this._answer(errorReply(out?.error), 'sleepy', heard ? `«${heard}»` : null);
+            this._answer(errorReply(out?.error, this._host.settings.ai), 'sleepy', heard ? `«${heard}»` : null);
             return;
         }
         // always logged (journalctl --user -b | grep desk-pet): which tools the agent used
@@ -1001,7 +1002,7 @@ export class Jarvis {
         return ctx;
     }
 
-    // ---------- key: save from the clipboard, then ask Google whether it works ----------
+    // ---------- key: save from the clipboard, then ask the service whether it works ----------
     // onDone(text, ok) gets what the pet should say
     pasteKey(onDone) {
         St.Clipboard.get_default().get_text(St.ClipboardType.CLIPBOARD, (c, text) => {
@@ -1011,25 +1012,30 @@ export class Jarvis {
                 onDone(keyProblem(key), false);
                 return;
             }
+            // a key without a known beginning belongs to the chosen service
+            const found = serviceOfKey(key), now = this._host.settings.ai;
+            const ai = found === 'gemini' && !key.startsWith('AIza') && now !== 'ollama' || now === 'custom' ? now : found;
+            const path = keyPath(ai);
             try {
-                GLib.mkdir_with_parents(GLib.path_get_dirname(KEY_PATH), 0o700);
-                GLib.file_set_contents_full(KEY_PATH, `${key}\n`, GLib.FileSetContentsFlags.CONSISTENT, 0o600);
+                GLib.mkdir_with_parents(GLib.path_get_dirname(path), 0o700);
+                GLib.file_set_contents_full(path, `${key}\n`, GLib.FileSetContentsFlags.CONSISTENT, 0o600);
             } catch (e) {
                 console.warn(`desk-pet: cannot save key: ${e.message}`);
                 onDone(tr('Не смог сохранить ключ', 'Could not save the key'), false);
                 return;
             }
             onDone(tr('Проверяю ключ…', 'Checking the key…'), null);
-            this._runHelper(['--check'], '', out => {
+            this._host.change({ai});
+            this._runHelper(['--check', ai], '', out => {
                 dbg(`key check: ${JSON.stringify(out)}`);
                 if (out?.ok) {
                     St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, '');
-                    onDone(tr('Ключ работает! Щёлкни по мне и спрашивай', 'The key works! Click me and ask'), true);
+                    onDone(tr(`Ключ ${serviceName(ai)} работает! Щёлкни по мне и спрашивай`, `The ${serviceName(ai)} key works! Click me and ask`), true);
                 } else if (out?.error === 'badkey') {
-                    GLib.unlink(KEY_PATH);
-                    onDone(tr('Google не принял этот ключ.\nСкопируй его в AI Studio ещё раз целиком', 'Google did not accept this key.\nCopy the whole key in AI Studio again'), false);
+                    GLib.unlink(path);
+                    onDone(tr(`${serviceName(ai)} не принял этот ключ.\nСкопируй его ещё раз целиком`, `${serviceName(ai)} did not accept this key.\nCopy the whole key again`), false);
                 } else {
-                    onDone(tr('Ключ сохранил, но: ', 'The key is saved, but: ') + errorReply(out?.error), false);
+                    onDone(tr('Ключ сохранил, но: ', 'The key is saved, but: ') + errorReply(out?.error, ai), false);
                 }
             });
         });

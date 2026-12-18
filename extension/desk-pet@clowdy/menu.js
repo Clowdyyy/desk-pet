@@ -62,7 +62,7 @@ export class PetMenu {
         }
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         this._train = this._item(tr('Научить меня моему имени', 'Teach me my name'), () => on.train());
-        this._key = this._item(tr('Вставить ключ Gemini из буфера', 'Paste the Gemini key'), () => on.pasteKey());
+        this._key = this._item(tr('Вставить ключ ИИ из буфера', 'Paste the AI key'), () => on.pasteKey());
         this._item(tr('Настройки…', 'Settings…'), () => on.settings());
         this._item(tr('Спрятать до завтра', 'Hide until tomorrow'), () => on.hide());
         this.sync();

@@ -1,4 +1,5 @@
 // How much work the pet gives the shell: processor time and drawn frames, 7 seconds for each way of hovering.
+// Run it alone. NO_PET=1 shows the memory of the same shell without him.
 import GLib from 'gi://GLib';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
@@ -8,6 +9,7 @@ const cpu = () => {
     const f = new TextDecoder().decode(GLib.file_get_contents('/proc/self/stat')[1]).split(') ')[1].split(' ');
     return (Number(f[11]) + Number(f[12])) * 10; // ms
 };
+const memory = () => Math.round(Number(/RssAnon:\s+(\d+)/.exec(new TextDecoder().decode(GLib.file_get_contents('/proc/self/status')[1]))[1]) / 1024);
 let frames = 0;
 const later = (ms, f) => GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
     f();
@@ -36,6 +38,9 @@ export default class T extends Extension {
         const bob = v => () => ext()._change({bob: v, wander: false, liveliness: 'calm'});
         later(4000, () => {
             Main.overview.hide();
+            console.log(`wtest: LOAD memory of the shell: ${memory()} MB`);
+            if (!ext())
+                return void global.context.terminate();
             later(1000, () => measure([['off', bob('off')], ['smooth', bob('smooth')], ['eco', bob('eco')],
                 ['without the pet', () => Main.extensionManager.disableExtension('desk-pet@clowdy')]]));
         });

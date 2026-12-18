@@ -193,6 +193,12 @@ export const tests = {
         ok(looksLikeKey('  AQ.FAKEFAKE_P9F5Jn-FO5lWwgbwQ1234567890  '));
         ok(!looksLikeKey('hello'));
         ok(!looksLikeKey('/bin/bash -c something with spaces in it ok'));
+eq([O.serviceOfKey('sk-ant-x'), O.serviceOfKey('sk-or-v1-x'), O.serviceOfKey('sk-proj-x'), O.serviceOfKey(' gsk_x'), O.serviceOfKey('AIza')].join(), 'claude,openrouter,openai,groq,gemini');
+        for (const [ai] of O.SERVICES) {
+            for (const kind of ['nokey', 'badkey', 'quota', 'nocredit', 'nomodel', 'noears', 'net', '???'])
+                ok(ai === 'gemini' || !errorReply(kind, ai).includes('Gemini'), `${ai} ${kind}`);
+        }
+        eq(O.normalize({ai: 'nope', aiModels: [], aiUrl: 5}).ai, 'gemini');
         ok(keyProblem('').includes('пуст'));
         ok(keyProblem('abc').includes('3 знаков'));
     },

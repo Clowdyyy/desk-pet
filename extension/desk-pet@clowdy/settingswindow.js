@@ -7,13 +7,15 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
 
-import {LOOK, LOOK_KEY, BEHAVIOUR, FLAMES, OPACITY, GLOW_OPACITY, normalize, cleanName, randomLook, seasonalHat, label} from './options.js';
+import {LOOK, LOOK_KEY, BEHAVIOUR, FLAMES, SERVICES, KEY_URL, serviceName, serviceOfKey, OPACITY, GLOW_OPACITY, normalize, cleanName, randomLook, seasonalHat, label} from './options.js';
 import {petSprite, glowSprite, glowColor, FRAMES} from './sprites.js';
 import {pickLang, setLang, tr, lang} from './i18n.js';
 import {watchFile} from './filewatch.js';
+import {errorReply, looksLikeKey} from './asklogic.js';
 
 const PATH = GLib.build_filenamev([GLib.get_user_config_dir(), 'desk-pet.json']);
-const KEY_PATH = GLib.build_filenamev([GLib.get_user_config_dir(), 'desk-pet', 'gemini.key']);
+const HERE = GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]);
+const keyPath = ai => GLib.build_filenamev([GLib.get_user_config_dir(), 'desk-pet', `${ai}.key`]);
 const VENV = GLib.build_filenamev([GLib.get_user_data_dir(), 'desk-pet', 'venv', 'bin', 'python']);
 
 function readRaw() {
@@ -278,33 +280,84 @@ export class SettingsPages {
     }
 
     // ---------- assistant ----------
+    // asks the chosen AI whether the key, the address and the model are right
+    _checkService(window) {
+        const ai = this._s.ai, say = title => window.add_toast(new Adw.Toast({title, timeout: 6}));
+        const proc = Gio.Subprocess.new(['python3', '-I', `${HERE}/desk_pet_ask.py`, '--check', ai], Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
+        proc.communicate_utf8_async(null, null, (p, res) => {
+            let out = null;
+            try {
+                out = JSON.parse(p.communicate_utf8_finish(res)[1]);
+            } catch (e) {
+                console.warn(`desk-pet: check: ${e.message}`);
+            }
+            say(out?.ok ? tr(`${serviceName(ai)} на связи`, `${serviceName(ai)} is ready`) : errorReply(out?.error, ai).replace(/\n/g, ' '));
+        });
+    }
+
     _assistantPage(window) {
         const page = new Adw.PreferencesPage({title: tr('Помощник', 'Assistant'), icon_name: 'user-available-symbolic', name: 'assistant'});
-        const g = this._group(page, 'Gemini', tr('Простые команды он делает сам и без интернета. Для остального нужен бесплатный ключ Google.',
-            'He does simple commands by himself, offline. For everything else he needs a free Google key.'));
-        const key = new Adw.PasswordEntryRow({title: tr('Ключ Gemini', 'Gemini key'), show_apply_button: true});
-        const state = () => {
-            const has = GLib.file_test(KEY_PATH, GLib.FileTest.EXISTS);
-            key.title = has ? tr('Ключ Gemini сохранён. Вставь новый, чтобы заменить', 'The Gemini key is saved. Paste a new one to replace it') : tr('Вставь сюда ключ Gemini', 'Paste the Gemini key here');
-        };
+        const g = this._group(page, tr('Кто отвечает', 'Who answers'), tr('Простые команды он делает сам и без интернета. Остальное спрашивает у этого ИИ.',
+            'He does simple commands by himself, offline. Everything else he asks this AI.'));
+        this._combo(g, 'ai', SERVICES, tr('ИИ', 'AI'));
+        const about = new Adw.ActionRow({css_classes: ['dim-label']});
+        g.add(about);
+        const address = new Adw.EntryRow({title: tr('Адрес, например https://…/v1', 'Address, for example https://…/v1'), show_apply_button: true});
+        address.connect('apply', () => {
+            this._set({aiUrl: address.text.trim()});
+            this._checkService(window);
+        });
+        g.add(address);
+        const key = new Adw.PasswordEntryRow({show_apply_button: true});
         key.connect('apply', () => {
-            const t = key.text.trim();
-            if (!/^[0-9A-Za-z_.-]{30,200}$/.test(t)) {
-                window.add_toast(new Adw.Toast({title: tr('Это не похоже на ключ', 'This does not look like a key')}));
+            const t = key.text.trim(), ai = this._s.ai, owner = serviceOfKey(t);
+            const wrong = !looksLikeKey(t) ? tr('Это не похоже на ключ', 'This does not look like a key')
+                : owner !== 'gemini' && owner !== ai && ai !== 'custom' ? tr(`Это ключ ${serviceName(owner)}, а выбран ${serviceName(ai)}`, `This key is for ${serviceName(owner)}, but ${serviceName(ai)} is chosen`) : null;
+            if (wrong) {
+                window.add_toast(new Adw.Toast({title: wrong}));
                 return;
             }
-            GLib.mkdir_with_parents(GLib.path_get_dirname(KEY_PATH), 0o700);
-            GLib.file_set_contents_full(KEY_PATH, `${t}\n`, GLib.FileSetContentsFlags.CONSISTENT, 0o600);
+            const path = keyPath(ai);
+            GLib.mkdir_with_parents(GLib.path_get_dirname(path), 0o700);
+            GLib.file_set_contents_full(path, `${t}\n`, GLib.FileSetContentsFlags.CONSISTENT, 0o600);
             key.text = '';
-            state();
-            window.add_toast(new Adw.Toast({title: tr('Ключ сохранён', 'The key is saved')}));
+            this._sync();
+            this._checkService(window);
         });
-        state();
         g.add(key);
-        const get = new Adw.ActionRow({title: tr('Получить ключ', 'Get a key'), subtitle: 'aistudio.google.com/apikey', activatable: true});
+        const get = new Adw.ActionRow({activatable: true});
         get.add_suffix(new Gtk.Image({icon_name: 'adw-external-link-symbolic'}));
-        get.connect('activated', () => Gio.AppInfo.launch_default_for_uri('https://aistudio.google.com/apikey', null));
+        get.connect('activated', () => Gio.AppInfo.launch_default_for_uri(KEY_URL[this._s.ai], null));
         g.add(get);
+        const model = new Adw.EntryRow({title: tr('Модель (пусто: выберу сам)', 'Model (empty: I choose)'), show_apply_button: true});
+        model.connect('apply', () => {
+            this._set({aiModels: {...this._s.aiModels, [this._s.ai]: model.text.trim()}});
+            this._checkService(window);
+        });
+        g.add(model);
+        const test = new Adw.ActionRow({title: tr('Проверить связь', 'Test the connection'), activatable: true});
+        test.add_suffix(new Gtk.Image({icon_name: 'go-next-symbolic'}));
+        test.connect('activated', () => this._checkService(window));
+        g.add(test);
+        let shown = null;
+        this._refresh.push(() => {
+            const ai = this._s.ai, n = serviceName(ai), has = GLib.file_test(keyPath(ai), GLib.FileTest.EXISTS);
+            about.title = ABOUT()[ai];
+            address.visible = ai === 'custom';
+            key.visible = ai !== 'ollama';
+            key.title = has ? tr('Ключ сохранён. Вставь новый, чтобы заменить', 'The key is saved. Paste a new one to replace it')
+                : ai === 'custom' ? tr('Ключ, если нужен', 'Key, if it needs one') : tr(`Вставь сюда ключ ${n}`, `Paste the ${n} key here`);
+            get.visible = !!KEY_URL[ai];
+            get.title = ai === 'ollama' ? tr('Какие модели бывают', 'Which models there are') : tr('Получить ключ', 'Get a key');
+            get.subtitle = (KEY_URL[ai] ?? '').replace('https://', '');
+            model.visible = ai !== 'gemini';
+            if (shown !== ai) { // not while somebody is typing
+                shown = ai;
+                key.text = '';
+                model.text = String(this._s.aiModels[ai] ?? '');
+                address.text = this._s.aiUrl;
+            }
+        });
         this._combo(g, 'brain', BEHAVIOUR.brain, tr('Что важнее', 'What matters more'), tr('Быстрая модель отвечает около секунды, умная думает дольше', 'The fast model answers in about a second, the smart one thinks longer'));
 
         const v = this._group(page, tr('Голос', 'Voice'));
@@ -326,6 +379,17 @@ export class SettingsPages {
         return page;
     }
 }
+
+// what to expect from each AI
+const ABOUT = () => ({
+    gemini: tr('Бесплатно. Слышит голос, видит экран, ищет музыку.', 'Free. Hears your voice, sees the screen, finds music.'),
+    claude: tr('Платный ключ, подписка на чат его не заменяет. Видит экран. Речь распознаёт сам компьютер.', 'A paid key; a chat subscription does not include it. Sees the screen. Speech is recognised on this computer.'),
+    openai: tr('Платный ключ, подписка на чат его не заменяет. Слышит голос и видит экран.', 'A paid key; a chat subscription does not include it. Hears your voice and sees the screen.'),
+    openrouter: tr('Много моделей с одним ключом, есть бесплатные. Речь распознаёт сам компьютер.', 'Many models with one key, some are free. Speech is recognised on this computer.'),
+    groq: tr('Быстрый, есть бесплатные запросы. Слышит голос и видит экран.', 'Fast, with free requests. Hears your voice and sees the screen.'),
+    ollama: tr('Всё остаётся на этом компьютере, ключ не нужен. Без видеокарты отвечает долго, экран видят не все модели.', 'Everything stays on this computer, no key. Slow without a graphics card; not every model sees the screen.'),
+    custom: tr('Любой сервер с таким же API, как у OpenAI. Речь распознаёт сам компьютер.', 'Any server with the same API as OpenAI. Speech is recognised on this computer.'),
+});
 
 function setup() {
     const raw = readRaw(), l = pickLang(raw.lang, GLib.get_language_names(), raw.name);

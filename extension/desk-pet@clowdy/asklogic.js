@@ -1,4 +1,5 @@
 // Pure helpers for the "mini Jarvis" (no GNOME imports, tested with gjs -m tests/run.js).
+import {serviceName} from './options.js';
 import {tr, lang} from './i18n.js';
 import {LOOK, label} from './options.js';
 
@@ -191,31 +192,43 @@ export function fmtMinutes(m) {
     return r ? `${h} ${H} ${r} ${M}` : `${h} ${H}`;
 }
 
-export function errorReply(kind) {
+// ai: the name of the service from options.js
+export function errorReply(kind, ai = 'gemini') {
+    const n = serviceName(ai), free = ai === 'gemini';
+    if (ai === 'ollama' && kind === 'net')
+        return tr('Ollama не отвечает. Запусти её: ollama serve', 'Ollama does not answer. Start it: ollama serve');
+    if (ai === 'ollama' && kind === 'nomodel')
+        return tr('В Ollama нет такой модели. Скачай её: ollama pull <модель>', 'Ollama does not have this model. Get it: ollama pull <model>');
     return {
-        nokey: tr('Мне нужен ключ Gemini (он бесплатный).\nСкопируй его в aistudio.google.com и выбери в моём меню «Вставить ключ Gemini из буфера»',
-            'I need a Gemini key (it is free).\nCopy one at aistudio.google.com and choose “Paste the Gemini key” in my menu'),
-        badkey: tr('Ключ Gemini не подходит. Скопируй новый и вставь через моё меню', 'The Gemini key does not work. Copy a new one and paste it from my menu'),
-        region: tr('Gemini не работает из этой страны без VPN', 'Gemini is not available in this country without a VPN'),
-        quota: tr('Бесплатные запросы Gemini на сегодня кончились, попробуй позже', 'The free Gemini requests are used up for today, try later'),
-        net: tr('Не могу достучаться до Gemini — есть интернет?', 'I cannot reach Gemini. Is there internet?'),
-        slow: tr('Gemini сейчас перегружен и молчит. Попробуй ещё раз чуть позже', 'Gemini is overloaded and silent right now. Try again in a bit'),
+        nokey: free ? tr('Мне нужен ключ Gemini (он бесплатный).\nСкопируй его в aistudio.google.com и выбери в моём меню «Вставить ключ ИИ из буфера»',
+            'I need a Gemini key (it is free).\nCopy one at aistudio.google.com and choose “Paste the AI key” in my menu')
+            : tr(`Мне нужен ключ ${n}.\nСкопируй его и выбери в моём меню «Вставить ключ ИИ из буфера»`, `I need a key for ${n}.\nCopy it and choose “Paste the AI key” in my menu`),
+        badkey: tr(`Ключ ${n} не подходит. Скопируй новый и вставь через моё меню`, `The ${n} key does not work. Copy a new one and paste it from my menu`),
+        region: tr(`${n} не работает из этой страны без VPN`, `${n} is not available in this country without a VPN`),
+        quota: free ? tr('Бесплатные запросы Gemini на сегодня кончились, попробуй позже', 'The free Gemini requests are used up for today, try later')
+            : tr(`${n} просит подождать: слишком много запросов`, `${n} asks to wait: too many requests`),
+        nocredit: tr(`На счёте ${n} кончились деньги. Пополни его или выбери другой ИИ в настройках`, `The ${n} account is out of credit. Top it up or choose another AI in the settings`),
+        nomodel: tr(`У ${n} нет такой модели. Проверь её имя в настройках`, `${n} does not have this model. Check its name in the settings`),
+        badurl: tr('Адрес ИИ в настройках не подходит. Нужен https://… или адрес в домашней сети', 'The AI address in the settings does not work. It must be https://… or inside your home network'),
+        noears: tr(`${n} не умеет слушать. Установи голос: ./install.sh --voice, или напиши мне`, `${n} cannot listen. Install the voice: ./install.sh --voice, or type to me`),
+        net: tr(`Не могу достучаться до ${n}. Есть интернет?`, `I cannot reach ${n}. Is there internet?`),
+        slow: tr(`${n} сейчас перегружен и молчит. Попробуй ещё раз чуть позже`, `${n} is overloaded and silent right now. Try again in a bit`),
         busy: tr('Секунду, ещё думаю над прошлым', 'One second, still thinking about the last one'),
-    }[kind] ?? tr('Gemini ответил ошибкой, попробуй ещё раз', 'Gemini answered with an error, try again');
+    }[kind] ?? tr(`${n} ответил ошибкой, попробуй ещё раз`, `${n} answered with an error, try again`);
 }
 
 // Google keys used to start with "AIza"; newer AI Studio keys look different,
-// so accept any single token of key characters and let Google decide (--check).
+// so accept any single token of key characters and let the service decide (--check).
 export function looksLikeKey(s) {
-    return /^[0-9A-Za-z_.-]{30,200}$/.test((s ?? '').trim());
+    return /^[0-9A-Za-z_.-]{20,300}$/.test((s ?? '').trim());
 }
 
 export function keyProblem(s) {
     const t = (s ?? '').trim();
     if (!t)
-        return tr('Буфер обмена пуст.\nСкопируй ключ в AI Studio ещё раз', 'The clipboard is empty.\nCopy the key in AI Studio again');
-    return tr(`В буфере не ключ, а текст из ${t.length} знаков.\nСкопируй ключ в AI Studio ещё раз`,
-        `The clipboard holds ${t.length} characters that are not a key.\nCopy the key in AI Studio again`);
+        return tr('Буфер обмена пуст.\nСкопируй ключ ещё раз', 'The clipboard is empty.\nCopy the key again');
+    return tr(`В буфере не ключ, а текст из ${t.length} знаков.\nСкопируй ключ ещё раз`,
+        `The clipboard holds ${t.length} characters that are not a key.\nCopy the key again`);
 }
 
 // split reminders into due and pending

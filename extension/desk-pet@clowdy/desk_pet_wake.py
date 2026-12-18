@@ -422,7 +422,23 @@ class Mic:
         self.proc = None
 
 
+def read_file(path, lang, name):
+    """--file: the words of a finished recording, for AI services that cannot listen."""
+    rec = Recogniser(os.environ.get('DESK_PET_SPEECH_MODEL') or DATA / f'speech-{lang}', name, lang)
+    with wave.open(path, 'rb') as w:
+        data = w.readframes(w.getnframes())
+    words = []
+    for i in range(0, len(data), RATE // 5):
+        if rec.feed(data[i:i + RATE // 5]):
+            words += rec.words()
+            rec.reset()
+    say(text=' '.join(words + rec.finish()))
+
+
 def main():
+    if sys.argv[1:2] == ['--file']:
+        read_file(sys.argv[2], 'en' if sys.argv[3] == 'en' else 'ru', sys.argv[4])
+        return
     name = sys.argv[1] if len(sys.argv) > 1 else 'бу'
     out_path = Path(sys.argv[2] if len(sys.argv) > 2 else '/tmp/desk-pet-voice.wav')
     try:

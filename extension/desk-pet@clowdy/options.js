@@ -34,6 +34,26 @@ export const BEHAVIOUR = {
     brain: [['auto', 'Сам решает', 'Decides by itself'], ['fast', 'Быстрее', 'Faster'], ['smart', 'Умнее', 'Smarter']],
 };
 
+// who answers the questions: [name, Russian, English]; the addresses and models are in desk_pet_services.py
+export const SERVICES = [['gemini', 'Google Gemini', 'Google Gemini'], ['claude', 'Claude', 'Claude'], ['openai', 'OpenAI', 'OpenAI'],
+    ['openrouter', 'OpenRouter', 'OpenRouter'], ['groq', 'Groq', 'Groq'], ['ollama', 'Ollama (на этом компьютере)', 'Ollama (on this computer)'],
+    ['custom', 'Другой, как у OpenAI', 'Another, OpenAI-compatible']];
+
+// where to get a key
+export const KEY_URL = {gemini: 'https://aistudio.google.com/apikey', claude: 'https://platform.claude.com/settings/keys',
+    openai: 'https://platform.openai.com/api-keys', openrouter: 'https://openrouter.ai/settings/keys', groq: 'https://console.groq.com/keys',
+    ollama: 'https://ollama.com/library'};
+
+export function serviceName(ai) {
+    return {gemini: 'Gemini', claude: 'Claude', openai: 'OpenAI', openrouter: 'OpenRouter', groq: 'Groq', ollama: 'Ollama'}[ai] ?? 'AI';
+}
+
+// a pasted key usually tells whose it is
+export function serviceOfKey(key) {
+    const t = key.trim();
+    return [['claude', /^sk-ant-/], ['openrouter', /^sk-or-/], ['openai', /^sk-/], ['groq', /^gsk_/]].find(([, re]) => re.test(t))?.[0] ?? 'gemini';
+}
+
 export const FLAMES = [['auto', 'Авто', 'Auto'], ['claude', 'Лимит Claude', 'Claude limit'], ['codex', 'Лимит Codex', 'Codex limit'], ['battery', 'Батарея', 'Battery'],
     ['cpu', 'Процессор', 'CPU'], ['memory', 'Память', 'Memory'], ['disk', 'Диск', 'Disk'], ['off', 'Нет', 'Off']];
 
@@ -46,7 +66,7 @@ export const DEFAULTS = {
     dayGlow: false, trail: false, bob: 'auto', liveliness: 'normal', talk: 'normal', gaze: true,
     onTop: false, wander: true, orbs: true, flameLeft: 'auto', flameRight: 'auto',
     mailNotify: true, appNotify: true, breakReminder: true, mealReminder: true, waterReminder: true, eyesReminder: true, nightReminder: true,
-    wake: false, wakeVariants: [], brain: 'auto',
+    wake: false, wakeVariants: [], brain: 'auto', ai: 'gemini', aiModels: {}, aiUrl: '',
     lastMailUid: null, hiddenUntil: null, reminders: [],
 };
 
@@ -63,6 +83,10 @@ export function normalize(raw, language = 'ru') {
         if (!has(BEHAVIOUR[key], s[key]))
             s[key] = DEFAULTS[key];
     }
+    if (!has(SERVICES, s.ai))
+        s.ai = DEFAULTS.ai;
+    s.aiModels = s.aiModels && typeof s.aiModels === 'object' && !Array.isArray(s.aiModels) ? s.aiModels : {};
+    s.aiUrl = typeof s.aiUrl === 'string' ? s.aiUrl : '';
     for (const key of ['flameLeft', 'flameRight']) {
         if (!has(FLAMES, s[key]))
             s[key] = 'auto';
