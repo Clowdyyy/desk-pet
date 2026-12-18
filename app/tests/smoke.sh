@@ -19,6 +19,13 @@ check "a click opens the question" "$(wait_for '^ask open' 5)"; sleep 0.6
 cliclick t:'what time is it'; sleep 0.3; shot 2-ask; cliclick w:300 kp:return
 [ -n "$(wait_for '^ask what' 2)" ] || { echo 'NOTE the first Enter got lost'; cliclick w:300 kp:return; }
 check "answers by himself" "$(wait_for '^say It is' 5)"; sleep 0.4; shot 3-answer
+# do single keys get lost on the way? The same key ten times: the program that sends it leaves at once, or stays a moment
+for how in 'leaves' 'stays'; do
+  cliclick m:"$x,$y" w:300 c:"$x,$y" w:900; n=$(wc -l < "$GHOSTLING_LOG")
+  for _ in $(seq 10); do if [ $how = stays ]; then cliclick kp:return w:250; else cliclick kp:return; sleep 0.25; fi; done
+  sleep 0.5; echo "NOTE Enter came $(tail -n +$((n + 1)) "$GHOSTLING_LOG" | grep -c '^key Enter') of 10 when the sender $how"
+  cliclick kp:esc w:400 m:300,300 w:500
+done
 cliclick -e 200 m:"$x,$y" dd:"$x,$y" dm:$((x - 60)),$((y - 40)) dm:$((x - 200)),$((y - 100)) w:300 du:$((x - 200)),$((y - 100))
 drop=$(wait_for '^dropped' 5); to=${drop#dropped }; dx=$((${to%,*} - x + 200)) dy=$((${to#*,} - y + 100))
 check "carried by the mouse" "$([ -n "$drop" ] && [ ${dx#-} -lt 14 ] && [ ${dy#-} -lt 14 ] && echo "$drop from $x,$y")"

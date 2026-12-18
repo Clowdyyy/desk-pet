@@ -526,6 +526,7 @@ function openMenu() {
     takeKeys();
     log('menu open');
 }
+addEventListener('keydown', e => ['Enter', 'Escape'].includes(e.key) && log(`key ${e.key}${e.isComposing ? ' composing' : ''}`), true); // for the robots
 addEventListener('keydown', e => {
     if (cardKind() !== 'menu')
         return;
