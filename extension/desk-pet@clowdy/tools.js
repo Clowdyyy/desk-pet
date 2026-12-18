@@ -6,6 +6,7 @@ import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {tr} from './i18n.js';
 
 const appOf = w => Shell.WindowTracker.get_default().get_window_app(w);
 
@@ -21,7 +22,7 @@ export function listWindows() {
         focused: w.has_focus(),
         minimized: w.minimized,
     }));
-    return list.length ? JSON.stringify(list) : 'Открытых окон нет.';
+    return list.length ? JSON.stringify(list) : tr('Открытых окон нет.', 'No open windows.');
 }
 
 // windows whose app name/id or title contains target (case-insensitive)
@@ -39,27 +40,27 @@ function matching(target) {
 export function windowAction(target, action) {
     const ws = matching(target);
     if (!ws.length)
-        return `Не нашёл окно «${target}». Открытые: ${listWindows()}`;
+        return tr(`Не нашёл окно «${target}». Открытые: ${listWindows()}`, `No window “${target}”. Open ones: ${listWindows()}`);
     const name = appOf(ws[0])?.get_name() ?? target;
     const now = global.get_current_time();
     switch (action) {
     case 'focus':
         Main.activateWindow(ws[0]);
-        return `Переключил на ${name}`;
+        return tr(`Переключил на ${name}`, `Switched to ${name}`);
     case 'quit': {
         const app = appOf(ws[0]);
         if (app)
             app.request_quit();
         else
             ws.forEach(w => w.delete(now));
-        return `Закрываю ${name}`;
+        return tr(`Закрываю ${name}`, `Closing ${name}`);
     }
     case 'close':
         ws.forEach(w => w.delete(now));
-        return `Закрыл окон: ${ws.length} (${name})`;
+        return tr(`Закрыл окон: ${ws.length} (${name})`, `Closed windows: ${ws.length} (${name})`);
     case 'minimize':
         ws.forEach(w => w.minimize());
-        return `Свернул ${name}`;
+        return tr(`Свернул ${name}`, `Minimised ${name}`);
     case 'maximize':
     case 'unmaximize':
         for (const w of ws) {
@@ -69,19 +70,19 @@ export function windowAction(target, action) {
                 action === 'maximize' ? w.maximize() : w.unmaximize();
             }
         }
-        return action === 'maximize' ? `Развернул ${name}` : `Вернул обычный размер ${name}`;
+        return action === 'maximize' ? tr(`Развернул ${name}`, `Maximised ${name}`) : tr(`Вернул обычный размер ${name}`, `Restored ${name}`);
     case 'fullscreen':
         ws[0].is_fullscreen() ? ws[0].unmake_fullscreen() : ws[0].make_fullscreen();
-        return `Полный экран: ${name}`;
+        return tr(`Полный экран: ${name}`, `Full screen: ${name}`);
     case 'other_monitor': {
         const n = global.display.get_n_monitors();
         if (n < 2)
-            return 'Монитор только один';
+            return tr('Монитор только один', 'There is only one monitor');
         ws.forEach(w => w.move_to_monitor((w.get_monitor() + 1) % n));
-        return `Перенёс ${name} на другой экран`;
+        return tr(`Перенёс ${name} на другой экран`, `Moved ${name} to the other screen`);
     }
     }
-    return `Не умею «${action}»`;
+    return tr(`Не умею «${action}»`, `I cannot do “${action}”`);
 }
 
 // ---------- typing: put the text on the clipboard and paste it into the focused window ----------
@@ -93,14 +94,15 @@ export function typeText(text, done) {
     GLib.timeout_add(GLib.PRIORITY_DEFAULT, 350, () => {
         const w = global.display.focus_window;
         if (!w) {
-            done('Не вижу, куда печатать: поставь курсор в поле и попроси ещё раз');
+            done(tr('Не вижу, куда печатать: поставь курсор в поле и попроси ещё раз', 'I do not see where to type: click into a field and ask again'));
             return GLib.SOURCE_REMOVE;
         }
         const cb = St.Clipboard.get_default();
         cb.get_text(St.ClipboardType.CLIPBOARD, (c, old) => {
-            cb.set_text(St.ClipboardType.CLIPBOARD, text);
-            _kbd ??= Clutter.get_default_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
             const terminal = TERMINALS.test(`${w.get_wm_class() ?? ''} ${appOf(w)?.get_id() ?? ''}`);
+            // in a terminal a line break would run the text as a command: pressing Enter is up to the user
+            cb.set_text(St.ClipboardType.CLIPBOARD, terminal ? text.replace(/[\x00-\x1f\x7f]+/g, ' ').trim() : text);
+            _kbd ??= Clutter.get_default_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
             const keys = terminal ? [Clutter.KEY_Control_L, Clutter.KEY_Shift_L, Clutter.KEY_v] : [Clutter.KEY_Control_L, Clutter.KEY_v];
             const t = GLib.get_monotonic_time();
             keys.forEach(k => _kbd.notify_keyval(t, k, Clutter.KeyState.PRESSED));
@@ -111,7 +113,7 @@ export function typeText(text, done) {
                     cb.set_text(St.ClipboardType.CLIPBOARD, old);
                 return GLib.SOURCE_REMOVE;
             });
-            done(`Напечатал в ${appOf(w)?.get_name() ?? 'окно'}`);
+            done(tr(`Напечатал в ${appOf(w)?.get_name() ?? 'окно'}`, `Typed into ${appOf(w)?.get_name() ?? 'the window'}`));
         });
         return GLib.SOURCE_REMOVE;
     });
@@ -148,13 +150,13 @@ export function openPath(path, reveal) {
         p = GLib.build_filenamev([GLib.get_home_dir(), p]);
     const f = Gio.File.new_for_path(p);
     if (!f.query_exists(null))
-        return `Нет такого: ${p}`;
+        return tr(`Нет такого: ${p}`, `Not found: ${p}`);
     if (reveal) {
         showInFiles(p);
-        return `Показал ${f.get_basename()} в папке`;
+        return tr(`Показал ${f.get_basename()} в папке`, `Showed ${f.get_basename()} in its folder`);
     }
     Gio.AppInfo.launch_default_for_uri(f.get_uri(), global.create_app_launch_context(0, -1));
-    return `Открыл ${f.get_basename()}`;
+    return tr(`Открыл ${f.get_basename()}`, `Opened ${f.get_basename()}`);
 }
 
 // open the file manager with the file selected (org.freedesktop.FileManager1)

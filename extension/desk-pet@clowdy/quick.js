@@ -112,8 +112,8 @@ function remind(n, unit, text) {
     const half = /полчаса|half/.test(unit);
     const count = half ? 30 : n ? wordsToNumber(n) : 1;
     const minutes = count === null ? null : half ? 30 : /час|hour/.test(unit) ? count * 60 : count;
-    if (!minutes || !text || minutes > 1440)
-        return null; // no text: let the model ask what about
+    if (!minutes || !text || minutes > 1440 || /\s(и|а|потом|затем|and|then)\s/.test(text))
+        return null; // no text, or maybe a second request in it: let the model sort it out
     return act('set_reminder', {minutes, text: text[0].toUpperCase() + text.slice(1)});
 }
 

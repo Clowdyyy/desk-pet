@@ -1,5 +1,5 @@
-// Mini Jarvis: a click on the ghost (or the menu) -> a small input above it -> Gemini
-// (desk_pet_ask.py) -> the answer in the bubble, plus a few safe actions.
+// Mini Jarvis: a click on the ghost (or the menu) -> a small input above it -> simple requests are done
+// at once (quick.js), the rest goes to Gemini (desk_pet_agent.py) -> the answer in the bubble.
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -7,12 +7,14 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {showBubble, hideBubble, setBubbleText} from './bubble.js';
+import {showBubble, hideBubble, setBubbleText, cardStyle, textStyle} from './bubble.js';
 import {summon, release, peekOrLocal} from './peek.js';
 import {dbg} from './pet.js';
 import {wantsClipboard, wantsScreen, bubbleMs, normalizeAction, actionReply, errorReply, looksLikeKey, keyProblem,
     splitReminders, pushHistory, fmtMinutes} from './asklogic.js';
 import {AgentSession} from './agent.js';
+import {quickCommand, quickSay} from './quick.js';
+import {tr, lang} from './i18n.js';
 import {listWindows, windowAction, typeText, openPath, showInFiles, clickAt, findAppWindow} from './tools.js';
 
 export const KEY_PATH = GLib.build_filenamev([GLib.get_user_config_dir(), 'desk-pet', 'gemini.key']);
@@ -21,7 +23,9 @@ const RUN_DIR = GLib.build_filenamev([GLib.get_user_runtime_dir(), 'desk-pet']);
 const SCREEN_PATH = `${RUN_DIR}/screen.png`;
 const VOICE_PATH = `${RUN_DIR}/voice.wav`;
 const VOICE_MAX_S = 30;
-const WAKE_PY = GLib.getenv('DESK_PET_WAKE_PY') ?? GLib.build_filenamev([GLib.get_user_data_dir(), 'desk-pet', 'venv', 'bin', 'python']);
+const VOICE_DIR = GLib.build_filenamev([GLib.get_user_data_dir(), 'desk-pet']);
+const WAKE_PY = GLib.getenv('DESK_PET_WAKE_PY') ?? `${VOICE_DIR}/venv/bin/python`;
+const TRAIN_TIMES = 4;
 const WAKE_PATH = `${RUN_DIR}/wake.wav`;
 const POWER_CMD = {
     shutdown: ['gnome-session-quit', '--power-off'], // the system dialog asks for confirmation
@@ -30,7 +34,7 @@ const POWER_CMD = {
 };
 const WEEKDAYS = ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'];
 
-// host: {pet(), settings, save(), ctx(), context() -> {label: value}}
+// host: {pet(), settings, save(), ctx(), context() -> {label: value}, battery(), petAction(a), hide()}
 export class Jarvis {
     constructor(dir, host) {
         this._dir = dir;
@@ -67,9 +71,9 @@ export class Jarvis {
         if (!pet)
             return;
         const sf = St.ThemeContext.get_for_stage(global.stage).scale_factor;
-        const card = new St.BoxLayout({style_class: 'desk-pet-ask', vertical: true, reactive: true, opacity: 0});
+        const card = new St.BoxLayout({style_class: 'desk-pet-ask', vertical: true, reactive: true, opacity: 0, style: cardStyle()});
         const entry = new St.Entry({
-            style_class: 'desk-pet-ask-entry', can_focus: true, x_expand: true,
+            style_class: 'desk-pet-ask-entry', can_focus: true, x_expand: true, style: textStyle(),
         });
         card.add_child(entry);
         // transparent backdrop over everything: a click outside the box closes it
@@ -130,10 +134,20 @@ export class Jarvis {
     }
 
     // ---------- talking to Gemini ----------
-    _ask(text) {
+    _request(extra) {
         const s = this._host.settings;
+        return {name: s.name, lang: lang(), brain: s.brain, local: true, history: this._hist.turns, context: this._context(), ...extra};
+    }
+
+    _ask(text) {
+        const quick = this._quick(text);
+        if (quick) {
+            this._remember(text, quick.say);
+            this._answer(quick.say, 'happy');
+            return;
+        }
         this._busy = true;
-        const req = {text, name: s.name, history: this._hist.turns, context: this._context()};
+        const req = this._request({text});
         if (wantsScreen(text)) {
             this._withScreen(req, () => this._send(req, text));
         } else if (wantsClipboard(text)) {
@@ -141,7 +155,7 @@ export class Jarvis {
                 req.clipboard = clip?.trim() ? clip : null;
                 if (!req.clipboard) {
                     this._busy = false;
-                    this._answer('В буфере обмена нет текста', 'blink');
+                    this._answer(tr('В буфере обмена нет текста', 'There is no text on the clipboard'), 'blink');
                     return;
                 }
                 this._send(req, text);
@@ -151,15 +165,75 @@ export class Jarvis {
         }
     }
 
+    // things he knows how to do himself -> {say} or null (then Gemini is asked)
+    _quick(text) {
+        const s = this._host.settings;
+        const q = quickCommand(text, s.name);
+        if (!q)
+            return null;
+        if (q.ask)
+            return {say: quickSay(q.ask, {battery: this._host.battery?.() ?? null})};
+        let actions = q.actions;
+        if (q.app) { // "open X": only when X is certain
+            if (q.app === '@browser')
+                actions = [{name: 'open_browser', args: {name: tr('браузер', 'the browser')}}];
+            else if (findApp(q.app, true))
+                actions = [{name: 'open_app', args: {name: q.app}}];
+            else if (q.url)
+                actions = [{name: 'open_url', args: {url: q.url}}];
+            else
+                return null;
+        }
+        const said = [];
+        for (const raw of actions) {
+            if (raw.name === 'open_browser') {
+                openBrowser();
+                said.push(tr('Открываю браузер', 'Opening the browser'));
+                continue;
+            }
+            const a = normalizeAction(raw);
+            if (!a)
+                return null;
+            if (a.name === 'lock_screen') {
+                GLib.timeout_add(GLib.PRIORITY_DEFAULT, 900, () => {
+                    Main.screenShield?.lock(true);
+                    return GLib.SOURCE_REMOVE;
+                });
+            }
+            said.push(this._run(a) ?? actionReply(a));
+        }
+        console.log(`desk-pet: done without Gemini: ${actions.map(a => a.name).join(', ')}`);
+        this._recent(actions);
+        return {say: [...new Set(said)].join('\n')};
+    }
+
+    // "close it", "open it again" need to know what was done a moment ago
+    _recent(actions) {
+        const now = Date.now();
+        this._done10 = [...(this._done10 ?? []), ...actions.map(a => ({at: now, text: `${a.name} ${JSON.stringify(a.args ?? {}).slice(0, 80)}`}))]
+            .filter(x => now - x.at < 600000).slice(-6);
+    }
+
+    _remember(asked, say) {
+        const now = Date.now();
+        this._hist = pushHistory(this._hist, 'user', asked, now);
+        this._hist = pushHistory(this._hist, 'model', say, now);
+    }
+
     _send(req, text) {
-        this._heard = null;
+        if (text !== null)
+            this._heard = null;
         this._deferred = {lock: false, hide: false};
-        this._thinking(req.image_path ? 'Смотрю на экран' : null);
+        this._sentAt = Date.now();
+        this._thinking(req.image_path ? tr('Смотрю на экран', 'Looking at the screen') : null);
         this._session = new AgentSession(this._dir, req, {
             status: t => this._thinking(t),
-            heard: t => {
+            heard: (t, reply) => {
                 this._heard = t;
-                this._thinking(null);
+                const quick = this._quick(t);
+                reply(quick ? {handled: true, say: quick.say} : {handled: false});
+                if (!quick)
+                    this._thinking(null);
             },
             call: (name, args, reply) => this._toolCall(name, args, reply),
             confirm: (command, why, reply) => this._confirm(command, why, reply),
@@ -190,14 +264,14 @@ export class Jarvis {
             case 'look_at_screen':
                 hideBubble(false);
                 GLib.timeout_add(GLib.PRIORITY_DEFAULT, 150, () => {
-                    this._captureScreen().then(path => reply(path ?? 'нет снимка'));
+                    this._captureScreen().then(path => reply(path ?? tr('нет снимка', 'no screenshot')));
                     return GLib.SOURCE_REMOVE;
                 });
                 return;
             }
             const a = normalizeAction({name, args});
             if (!a) {
-                reply(`Не понял параметры для ${name}`);
+                reply(tr(`Не понял параметры для ${name}`, `Bad parameters for ${name}`));
                 return;
             }
             if (a.name === 'find_file') {
@@ -206,16 +280,16 @@ export class Jarvis {
             }
             if (a.name === 'lock_screen' || a.name === 'hide_pet') {
                 this._deferred[a.name === 'lock_screen' ? 'lock' : 'hide'] = true;
-                reply('сделаю сразу после ответа');
+                reply(tr('сделаю сразу после ответа', 'will do right after the answer'));
                 return;
             }
             const problem = this._run(a);
             if (problem)
                 console.warn(`desk-pet: command ${a.name} ${JSON.stringify(a.args)} failed: ${problem}`);
-            reply(problem ?? actionReply(a) ?? 'готово');
+            reply(problem ?? actionReply(a));
         } catch (e) {
             console.warn(`desk-pet: tool ${name} failed: ${e.message}`);
-            reply(`Ошибка: ${e.message}`);
+            reply(tr(`Ошибка: ${e.message}`, `Error: ${e.message}`));
         }
     }
 
@@ -230,15 +304,15 @@ export class Jarvis {
         hideBubble(false);
         this._closeConfirm();
         const sf = St.ThemeContext.get_for_stage(global.stage).scale_factor;
-        const card = new St.BoxLayout({style_class: 'desk-pet-confirm', vertical: true, reactive: true, opacity: 0});
-        card.add_child(new St.Label({style_class: 'desk-pet-confirm-title', text: why || 'Можно выполнить?'}));
+        const card = new St.BoxLayout({style_class: 'desk-pet-confirm', vertical: true, reactive: true, opacity: 0, style: cardStyle()});
+        card.add_child(new St.Label({style_class: 'desk-pet-confirm-title', text: why || tr('Можно выполнить?', 'May I run this?'), style: textStyle()}));
         const code = new St.Label({style_class: 'desk-pet-confirm-code', text: command});
         code.clutter_text.line_wrap = true;
         code.clutter_text.line_wrap_mode = 2; // word-char
         card.add_child(code);
         const row = new St.BoxLayout({style_class: 'desk-pet-confirm-row', x_align: Clutter.ActorAlign.END});
-        const no = new St.Button({style_class: 'desk-pet-btn', label: 'Отмена', can_focus: true});
-        const yes = new St.Button({style_class: 'desk-pet-btn desk-pet-btn-primary', label: 'Выполнить', can_focus: true});
+        const no = new St.Button({style_class: 'desk-pet-btn', label: tr('Отмена', 'Cancel'), can_focus: true, style: textStyle()});
+        const yes = new St.Button({style_class: 'desk-pet-btn desk-pet-btn-primary', label: tr('Выполнить', 'Run'), can_focus: true});
         row.add_child(no);
         row.add_child(yes);
         card.add_child(row);
@@ -258,7 +332,7 @@ export class Jarvis {
                 return;
             this._closeConfirm();
             console.log(`desk-pet: command ${ok ? 'allowed' : 'refused'}: ${command.slice(0, 200)}`);
-            this._thinking(ok ? 'Выполняю' : null);
+            this._thinking(ok ? tr('Выполняю', 'Working') : null);
             reply(ok);
         };
         yes.connect('clicked', () => finish(true));
@@ -308,7 +382,7 @@ export class Jarvis {
         }
     }
 
-    // ---------- wake word: "эй, Бу" -> he flies over and listens (desk_pet_wake.py, offline) ----------
+    // ---------- wake word: "эй, Бу" / "hey, Boo" -> he flies over and listens (desk_pet_wake.py, offline) ----------
     setWake(on) {
         this._stopWake();
         this._wakeOn = on;
@@ -321,13 +395,14 @@ export class Jarvis {
         if (!this._wakeOn || this._wake)
             return;
         if (!GLib.file_test(WAKE_PY, GLib.FileTest.IS_EXECUTABLE)) {
-            console.warn('desk-pet: wake word needs ~/.local/share/desk-pet/venv with vosk');
+            console.warn('desk-pet: the wake word is not installed: run ./install.sh --voice');
             return;
         }
         GLib.mkdir_with_parents(RUN_DIR, 0o700);
         let proc;
         try {
-            proc = Gio.Subprocess.new([WAKE_PY, '-I', `${this._dir}/desk_pet_wake.py`, this._host.settings.name, WAKE_PATH],
+            proc = Gio.Subprocess.new([WAKE_PY, '-I', `${this._dir}/desk_pet_wake.py`, this._host.settings.name, WAKE_PATH,
+                JSON.stringify({lang: lang(), variants: this._host.settings.wakeVariants})],
                 Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
         } catch (e) {
             console.warn(`desk-pet: wake word failed to start: ${e.message}`);
@@ -384,8 +459,54 @@ export class Jarvis {
 
     // the listener pauses itself after each request; this lets it listen again
     _wakeResume() {
-        if (this._wake)
+        if (this._wake && !this._locked)
             this._wakeSend('resume');
+    }
+
+    // nobody is called while the screen is locked
+    setLocked(v) {
+        this._locked = v;
+        if (v)
+            this._wakeSend('pause');
+        else if (!this._busy)
+            this._wakeSend('resume');
+    }
+
+    // ---------- his name in this voice: said a few times, remembered ----------
+    train() {
+        const pet = this._host.pet();
+        if (!pet || this._busy)
+            return;
+        if (!this._wake) {
+            this._say(tr('Голос не установлен.\nЗапусти ./install.sh --voice', 'Voice is not installed.\nRun ./install.sh --voice'), 'sleepy', 6000);
+            return;
+        }
+        this._training = {left: TRAIN_TIMES, misses: 0};
+        this._wakeSend(`train ${TRAIN_TIMES}`);
+        const name = this._host.settings.name;
+        summon(this._host.ctx(), () => this._say(tr(`Скажи «Привет, ${name}» ${TRAIN_TIMES} раза, с паузами`, `Say “Hey, ${name}” ${TRAIN_TIMES} times, with pauses`), 'look_r', 30000));
+    }
+
+    _onLearned(msg) {
+        const t = this._training, s = this._host.settings;
+        if (!t)
+            return;
+        if (msg.variant && !s.wakeVariants.includes(msg.variant)) {
+            s.wakeVariants = [...s.wakeVariants, msg.variant].slice(-12);
+            this._host.save();
+        }
+        if (msg.left <= 0) {
+            this._training = null;
+            this._answer(tr('Запомнил! Теперь зови меня', 'Got it! Now you can call me'), 'happy');
+            this._wakeSend(`names ${JSON.stringify(s.wakeVariants)}`);
+            this._wakeResume();
+        } else if (!msg.variant && ++t.misses >= 6) {
+            this._training = null;
+            this._answer(tr('Не разбираю. Попробуй поближе к микрофону', 'I cannot make it out. Try closer to the microphone'), 'sleepy');
+            this._wakeResume();
+        } else {
+            this._say(msg.variant ? tr(`Слышу! Ещё ${msg.left}`, `I hear you! ${msg.left} more`) : tr('Не разобрал, ещё раз', 'Did not catch it, once more'), msg.variant ? 'happy' : 'blink', 20000);
+        }
     }
 
     _onWake(msg) {
@@ -399,6 +520,9 @@ export class Jarvis {
         case 'error':
             console.warn(`desk-pet: wake word: ${msg.text}`);
             return;
+        case 'learned':
+            this._onLearned(msg);
+            return;
         case 'wake':
             if (!pet || this._busy || this._box || this._rec)
                 return; // busy with something else: the request is dropped below
@@ -406,13 +530,14 @@ export class Jarvis {
             console.log('desk-pet: wake word heard');
             summon(this._host.ctx(), () => {});
             pet.setFrame('look_r', 15000);
-            pet.hop();
-            showBubble(pet.actor.get_parent(), pet.actor, pet.anchorPoint(), '● Слушаю…', 16000);
+            if (!pet.flying)
+                pet.hop();
+            showBubble(pet.actor.get_parent(), pet.actor, pet.anchorPoint(), tr('● Слушаю…', '● Listening…'), 16000);
             return;
         case 'silence':
             if (this._wakeActive) {
                 this._wakeActive = false;
-                this._say('Не расслышал. Позови ещё раз', 'blink', 3000);
+                this._say(tr('Не расслышал. Позови ещё раз', 'I did not catch that. Call me again'), 'blink', 3000);
                 release(3500);
             }
             this._wakeResume();
@@ -426,9 +551,18 @@ export class Jarvis {
                 return;
             }
             this._wakeActive = false;
+            // the offline model already understood a simple request: done before Gemini would even answer
+            const quick = msg.text ? this._quick(msg.text) : null;
+            if (quick) {
+                GLib.unlink(msg.path);
+                this._remember(msg.text, quick.say);
+                this._answer(quick.say, 'happy', `«${msg.text}»`);
+                this._wakeResume();
+                return;
+            }
             this._busy = true;
-            const s = this._host.settings;
-            this._send({text: '', audio_path: msg.path, name: s.name, history: this._hist.turns, context: this._context()}, null);
+            this._heard = msg.text ?? null;
+            this._send(this._request({text: '', audio_path: msg.path}), null);
         }
         }
     }
@@ -451,12 +585,12 @@ export class Jarvis {
             this._rec = {proc, start: Date.now(), timer: 0};
         } catch (e) {
             console.warn(`desk-pet: cannot record: ${e.message}`);
-            this._say('Не могу включить микрофон', 'sleepy', 3000);
+            this._say(tr('Не могу включить микрофон', 'I cannot turn on the microphone'), 'sleepy', 3000);
             return;
         }
         hideBubble(false);
         pet.setFrame('look_r', VOICE_MAX_S * 1000);
-        showBubble(pet.actor.get_parent(), pet.actor, pet.anchorPoint(), '● Слушаю… отпусти, когда договоришь', VOICE_MAX_S * 1000);
+        showBubble(pet.actor.get_parent(), pet.actor, pet.anchorPoint(), tr('● Слушаю… отпусти, когда договоришь', '● Listening… let go when you are done'), VOICE_MAX_S * 1000);
         this._rec.timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, VOICE_MAX_S, () => {
             this._rec.timer = 0;
             this.stopListening();
@@ -478,13 +612,12 @@ export class Jarvis {
             dbg(`voice: ${ms} ms recorded`);
             if (ms < 700) {
                 GLib.unlink(VOICE_PATH);
-                this._say('Держи меня и говори, потом отпусти', 'blink', 3500);
+                this._say(tr('Держи меня и говори, потом отпусти', 'Hold me while you speak, then let go'), 'blink', 3500);
                 return;
             }
             this._busy = true;
-            const s = this._host.settings;
-            const req = {text: '', audio_path: VOICE_PATH, name: s.name, history: this._hist.turns, context: this._context()};
-            this._send(req, null);
+            this._heard = null;
+            this._send(this._request({text: '', audio_path: VOICE_PATH}), null);
         });
     }
 
@@ -529,13 +662,12 @@ export class Jarvis {
         }
         // always logged (journalctl --user -b | grep desk-pet): which tools the agent used
         const used = (out.actions ?? []).map(a => `${a.name}${Object.keys(a.args ?? {}).length ? JSON.stringify(a.args).slice(0, 160) : ''}`);
-        console.log(`desk-pet: answer via ${out.model}${heard ? ' (voice)' : ''} to «${String(text ?? heard ?? '').slice(0, 80)}», tools: ${used.join(', ') || 'none'}`);
+        console.log(`desk-pet: answer via ${out.model}${heard ? ' (voice)' : ''}, ${Date.now() - this._sentAt} ms, tools: ${used.join(', ') || 'none'}`);
+        dbg(`question: ${text ?? heard ?? ''}`);
+        this._recent(out.actions ?? []);
         const notes = out.say ? [] : (out.actions ?? []).map(a => String(a.result ?? '')).filter(r => r && r.length < 120);
-        const say = [out.say, ...notes].filter(Boolean).join('\n') || 'Готово';
-        const asked = text ?? heard ?? '(голосовое сообщение)';
-        const now = Date.now();
-        this._hist = pushHistory(this._hist, 'user', asked, now);
-        this._hist = pushHistory(this._hist, 'model', say, now);
+        const say = [out.say, ...notes].filter(Boolean).join('\n') || tr('Готово', 'Done');
+        this._remember(text ?? heard ?? tr('(голосовое сообщение)', '(voice message)'), say);
         this._answer(say, 'happy', text === null && heard ? `«${heard}»` : null);
         if (this._deferred?.hide) {
             GLib.timeout_add(GLib.PRIORITY_DEFAULT, 2500, () => {
@@ -576,7 +708,7 @@ export class Jarvis {
         try {
             switch (a.name) {
             case 'open_app':
-                return openApp(g.name) ? null : `Не нашёл приложение «${g.name}»`;
+                return openApp(g.name) ? null : tr(`Не нашёл приложение «${g.name}»`, `No app called “${g.name}”`);
             case 'open_url':
                 openUri(g.url);
                 return null;
@@ -609,7 +741,7 @@ export class Jarvis {
             case 'brightness': {
                 const sc = Main.brightnessManager?.globalScale;
                 if (!sc)
-                    return 'Яркость этого экрана я менять не умею';
+                    return tr('Яркость этого экрана я менять не умею', 'I cannot change the brightness of this screen');
                 // the shell's own step is 5%: hardly visible, so "brighter"/"darker" move by 20%
                 const v = g.action === 'set' ? g.percent / 100 : sc.value + (g.action === 'up' ? 0.2 : -0.2);
                 sc.value = Math.min(1, Math.max(0.05, v));
@@ -646,7 +778,7 @@ export class Jarvis {
             }
         } catch (e) {
             console.warn(`desk-pet: action ${a.name} failed: ${e.message}`);
-            return 'Не получилось, извини';
+            return tr('Не получилось, извини', 'That did not work, sorry');
         }
         return null;
     }
@@ -661,7 +793,7 @@ export class Jarvis {
         const go = () => {
             const s = this._host.settings;
             if (g.action === 'suspend') {
-                Main.notify(s.name, 'Усыпляю компьютер');
+                Main.notify(s.name, tr('Усыпляю компьютер', 'Putting the computer to sleep'));
                 GLib.timeout_add(GLib.PRIORITY_DEFAULT, 2000, () => {
                     spawn(POWER_CMD.suspend);
                     return GLib.SOURCE_REMOVE;
@@ -691,7 +823,7 @@ export class Jarvis {
             console.log(`desk-pet: music «${g.query}» -> ${JSON.stringify(out)}`);
             if (out?.ok) {
                 withSpotify(() => mprisOpen(out.uri));
-                this._say(`Включаю: ${out.title ?? g.query}`, 'happy', 5000);
+                this._say(tr(`Включаю: ${out.title ?? g.query}`, `Playing: ${out.title ?? g.query}`), 'happy', 5000);
                 return;
             }
             // no exact link: Spotify's own search, then the first song there gets a double click
@@ -706,7 +838,7 @@ export class Jarvis {
     async _playFirstSong(g) {
         const fail = why => {
             console.log(`desk-pet: music autoplay skipped: ${why}`);
-            this._say('Открыл поиск в Spotify.\nНажми ▶ на нужном', 'blink', 6000);
+            this._say(tr('Открыл поиск в Spotify.\nНажми ▶ на нужном', 'Opened the Spotify search.\nPress ▶ on the right one'), 'blink', 6000);
         };
         const w = findAppWindow(/spotify/i);
         if (!w)
@@ -732,7 +864,7 @@ export class Jarvis {
                     const [status, song] = (lines[0] ?? '').split('\t');
                     console.log(`desk-pet: music autoplay -> ${status} ${song ?? ''}`);
                     if (status === 'Playing')
-                        this._say(`Играет: ${song}`, 'happy', 5000);
+                        this._say(tr(`Играет: ${song}`, `Now playing: ${song}`), 'happy', 5000);
                     else
                         fail('not playing after the click');
                 });
@@ -780,9 +912,9 @@ export class Jarvis {
         const tilde = p => p.replace(GLib.get_home_dir(), '~');
         if (!paths.length) {
             if (reply)
-                reply(`Ничего не нашлось по «${g.query}». Можно поискать по-другому через run_command (find).`);
+                reply(tr(`Ничего не нашлось по «${g.query}». Можно поискать по-другому через run_command (find).`, `Nothing found for “${g.query}”. Try another way with run_command (find).`));
             else
-                this._say(`Не нашёл «${g.query}»`, 'sleepy', 4000);
+                this._say(tr(`Не нашёл «${g.query}»`, `No “${g.query}” found`), 'sleepy', 4000);
             return;
         }
         const best = paths[0];
@@ -793,12 +925,13 @@ export class Jarvis {
             showInFiles(best);
         const list = paths.slice(0, 8).map(tilde).join('\n');
         if (reply) {
-            reply(`${isDir ? 'Открыл папку' : 'Открыл папку с файлом'} ${tilde(best)}. Все совпадения:\n${list}`);
+            reply(tr(`${isDir ? 'Открыл папку' : 'Открыл папку с файлом'} ${tilde(best)}. Все совпадения:\n${list}`,
+                `${isDir ? 'Opened the folder' : 'Opened the folder of'} ${tilde(best)}. All matches:\n${list}`));
             return;
         }
         const names = paths.slice(0, 3).map(p => GLib.path_get_basename(p));
-        const more = paths.length > 3 ? `\n…и ещё ${paths.length - 3}` : '';
-        this._say(`Нашёл:\n${names.join('\n')}${more}`, 'happy', 7000);
+        const more = paths.length > 3 ? tr(`\n…и ещё ${paths.length - 3}`, `\n…and ${paths.length - 3} more`) : '';
+        this._say(tr('Нашёл:', 'Found:') + `\n${names.join('\n')}${more}`, 'happy', 7000);
     }
 
     // ---------- reminders (kept in settings, survive a re-login) ----------
@@ -862,6 +995,9 @@ export class Jarvis {
         const rem = this.pendingText();
         if (rem)
             ctx['Напоминания'] = rem;
+        const done = (this._done10 ?? []).filter(x => Date.now() - x.at < 600000).map(x => x.text);
+        if (done.length)
+            ctx['Что ты недавно сделал (для «закрой его», «ещё раз»)'] = done.join('; ');
         return ctx;
     }
 
@@ -880,20 +1016,20 @@ export class Jarvis {
                 GLib.file_set_contents_full(KEY_PATH, `${key}\n`, GLib.FileSetContentsFlags.CONSISTENT, 0o600);
             } catch (e) {
                 console.warn(`desk-pet: cannot save key: ${e.message}`);
-                onDone('Не смог сохранить ключ', false);
+                onDone(tr('Не смог сохранить ключ', 'Could not save the key'), false);
                 return;
             }
-            onDone('Проверяю ключ…', null);
+            onDone(tr('Проверяю ключ…', 'Checking the key…'), null);
             this._runHelper(['--check'], '', out => {
                 dbg(`key check: ${JSON.stringify(out)}`);
                 if (out?.ok) {
                     St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, '');
-                    onDone('Ключ работает! Щёлкни по мне и спрашивай', true);
+                    onDone(tr('Ключ работает! Щёлкни по мне и спрашивай', 'The key works! Click me and ask'), true);
                 } else if (out?.error === 'badkey') {
                     GLib.unlink(KEY_PATH);
-                    onDone('Google не принял этот ключ.\nСкопируй его в AI Studio ещё раз целиком', false);
+                    onDone(tr('Google не принял этот ключ.\nСкопируй его в AI Studio ещё раз целиком', 'Google did not accept this key.\nCopy the whole key in AI Studio again'), false);
                 } else {
-                    onDone(`Ключ сохранил, но: ${errorReply(out?.error).toLowerCase()}`, false);
+                    onDone(tr('Ключ сохранил, но: ', 'The key is saved, but: ') + errorReply(out?.error), false);
                 }
             });
         });
@@ -1069,29 +1205,39 @@ function folderUri(folder) {
     return Gio.File.new_for_path(path ?? GLib.get_home_dir()).get_uri();
 }
 
-// open the file manager with the file selected (org.freedesktop.FileManager1)
-function openApp(name) {
+// certain: only an app that is really called so ("open X" without asking Gemini)
+function findApp(name, certain = false) {
     const sys = Shell.AppSystem.get_default();
     const want = name.toLowerCase();
-    let app = null;
+    const names = i => [i.get_name(), i.get_display_name?.(), i.get_string?.('Name')].map(n => (n ?? '').toLowerCase());
+    const shown = sys.get_installed().filter(i => i.should_show());
+    const exact = shown.find(i => names(i).includes(want)) ??
+        shown.find(i => names(i).some(n => n.split(/[\s-]+/).includes(want)) || i.get_id().toLowerCase().split(/[.\-_]/).includes(want));
+    if (exact || certain)
+        return exact ? sys.lookup_app(exact.get_id()) : null;
     for (const group of Shell.AppSystem.search(name) ?? []) {
         for (const id of group) {
-            app = sys.lookup_app(id);
+            const app = sys.lookup_app(id);
             if (app)
-                break;
+                return app;
         }
-        if (app)
-            break;
     }
-    if (!app) {
-        const info = sys.get_installed().find(i => i.should_show() &&
-            [i.get_name(), i.get_display_name?.(), i.get_id()].some(n => (n ?? '').toLowerCase().includes(want)));
-        app = info ? sys.lookup_app(info.get_id()) : null;
-    }
-    if (!app)
-        return false;
-    bringUp(app);
-    return true;
+    const info = shown.find(i => [...names(i), i.get_id().toLowerCase()].some(n => n.includes(want)));
+    return info ? sys.lookup_app(info.get_id()) : null;
+}
+
+function openApp(name) {
+    const app = findApp(name);
+    if (app)
+        bringUp(app);
+    return !!app;
+}
+
+function openBrowser() {
+    const info = Gio.AppInfo.get_default_for_uri_scheme('https');
+    const app = info ? Shell.AppSystem.get_default().lookup_app(info.get_id()) : null;
+    if (app)
+        bringUp(app);
 }
 
 // show the app in front: its window if it has one; started again if it is running without

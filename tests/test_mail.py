@@ -27,11 +27,11 @@ class FakeImap:
         if cmd == 'SEARCH':
             return 'OK', [self.uids]
         return 'OK', [
-            (b'1 (UID 103 BODY[HEADER.FIELDS (FROM)] {30}', b'From: "Alex K." <alex@example.com>\r\n\r\n'),
+            (b'1 (UID 103 BODY[HEADER.FIELDS (FROM)] {30}', b'From: "Sam K." <sam@example.com>\r\n\r\n'),
             b')',
             (b'2 (UID 105 BODY[HEADER.FIELDS (FROM)] {40}', b'From: =?UTF-8?B?0JDQvdC90LA=?= <anna@example.com>\r\n\r\n'),
             b')',
-            (b'3 (UID 101 BODY[HEADER.FIELDS (FROM)] {20}', b'From: noreply@shop.uz\r\n\r\n'),
+            (b'3 (UID 101 BODY[HEADER.FIELDS (FROM)] {20}', b'From: noreply@shop.example\r\n\r\n'),
             b')',
         ]
 
@@ -41,9 +41,9 @@ class FakeImap:
 
 class MailTests(unittest.TestCase):
     def test_sender_name(self):
-        self.assertEqual(M.sender_name('"Alex K." <alex@example.com>'), 'Alex K.')
+        self.assertEqual(M.sender_name('"Sam K." <sam@example.com>'), 'Sam K.')
         self.assertEqual(M.sender_name('=?UTF-8?B?0JDQvdC90LA=?= <anna@example.com>'), 'Анна')
-        self.assertEqual(M.sender_name('noreply@shop.uz'), 'noreply')
+        self.assertEqual(M.sender_name('noreply@shop.example'), 'noreply')
 
     def test_read_mail_is_read_only_and_sorted(self):
         im = FakeImap()

@@ -121,7 +121,7 @@ at(37000, 'music+limits', () => {
 });
 at(37800, 'headphones shot', () => shot('headphones.png'));
 at(37300, 'mail baseline', () => write('mail.json', {ok: true, unread_today: 1, latest_uid: 100, latest: [{uid: 100, from: 'Old'}]}));
-at(37500, 'mail new', () => write('mail.json', {ok: true, unread_today: 2, latest_uid: 101, latest: [{uid: 100, from: 'Old'}, {uid: 101, from: 'Саша'}]}));
+at(37500, 'mail new', () => write('mail.json', {ok: true, unread_today: 2, latest_uid: 101, latest: [{uid: 100, from: 'Old'}, {uid: 101, from: 'Sam'}]}));
 at(37700, 'app notification', () => { Main.notify('Telegram', 'hi'); });
 at(38000, 'battery', () => ext()._sources._h.battery({level: 15, charging: false}));
 at(39000, 'menu', () => {
@@ -129,7 +129,7 @@ at(39000, 'menu', () => {
 });
 at(40000, 'menu shot + mint', () => {
     shot('menu.png');
-    ext()._menu._tintItems.mint.activate(Clutter.get_current_event());
+    ext()._menu._choices.glow.it.activate(Clutter.get_current_event());
 });
 at(41500, 'menu closed', () => {
     ext()._menu.menu.close();
@@ -186,6 +186,9 @@ at(61500, 'done', () => global.context.terminate());
 
 export default class T extends Extension {
     enable() {
+        if (global._wtestStarted) // the shell reloads later extensions when one is switched off
+            return;
+        global._wtestStarted = true;
         ptr = Clutter.get_default_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
         for (const [ms, name, f] of steps) {
             GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {

@@ -25,7 +25,7 @@ QUERY = 'category:primary is:unread newer_than:1d'
 
 
 def sender_name(raw_from):
-    """'"Alex K." <a@b.c>' -> 'Alex K.'; bare address -> local part."""
+    """'"Sam K." <a@b.c>' -> 'Sam K.'; bare address -> local part."""
     parts = []
     for text, enc in email.header.decode_header(raw_from or ''):
         parts.append(text.decode(enc or 'utf-8', errors='replace') if isinstance(text, bytes) else text)

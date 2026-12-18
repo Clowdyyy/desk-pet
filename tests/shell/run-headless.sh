@@ -14,19 +14,14 @@ cp -a "$REPO/extension/desk-pet@clowdy" "$EXT/"
 mkdir -p "$EXT/wtest@clowdy"
 cp "$SCEN" "$EXT/wtest@clowdy/extension.js"
 echo '{"uuid":"wtest@clowdy","name":"wtest","description":"test driver","shell-version":["50"]}' > "$EXT/wtest@clowdy/metadata.json"
-for e in user-theme@gnome-shell-extensions.gcampax.github.com; do
-  [ -d "$EXT/$e" ] || cp -a "$HOME/.local/share/gnome-shell/extensions/$e" "$EXT/" 2>/dev/null || true
-done
-mkdir -p "$T/data/themes"; [ -e "$T/data/themes/WhiteSur-Dark" ] || ln -s "$HOME/.themes/WhiteSur-Dark" "$T/data/themes/WhiteSur-Dark"
 cat > "$T/inner.sh" <<EOF
 #!/bin/bash
 [ "\$GSETTINGS_BACKEND" = keyfile ] || { echo "refusing: not isolated"; exit 1; }
 gsettings set org.gnome.shell disable-user-extensions false
 gsettings set org.gnome.shell disabled-extensions "[]"
-gsettings set org.gnome.shell enabled-extensions "['user-theme@gnome-shell-extensions.gcampax.github.com','desk-pet@clowdy','wtest@clowdy']"
-gsettings set org.gnome.shell.extensions.user-theme name 'WhiteSur-Dark' 2>/dev/null
+gsettings set org.gnome.shell enabled-extensions "['desk-pet@clowdy','wtest@clowdy']"
 gsettings set org.gnome.shell welcome-dialog-last-shown-version '99'
-timeout ${SHELL_SECS:-80} gnome-shell --headless --virtual-monitor 1920x1080 --wayland --no-x11 --wayland-display=deskpet-0 > "$T/shell.log" 2>&1
+timeout ${SHELL_SECS:-80} gnome-shell --headless --virtual-monitor ${MONITOR:-1920x1080} --wayland --no-x11 --wayland-display=deskpet-0 > "$T/shell.log" 2>&1
 EOF
 chmod +x "$T/inner.sh"
 cd "$T" && env -u WAYLAND_DISPLAY -u DISPLAY -u XDG_SESSION_ID HOME="$HOME" \

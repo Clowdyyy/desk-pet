@@ -1,0 +1,325 @@
+// Settings window: looks with a live preview, behaviour, flames, reminders, assistant.
+// It writes ~/.config/desk-pet.json; the pet watches that file and changes at once.
+import Adw from 'gi://Adw';
+import GdkPixbuf from 'gi://GdkPixbuf';
+import Gdk from 'gi://Gdk';
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import Gtk from 'gi://Gtk';
+import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
+
+import {LOOK, LOOK_KEY, BEHAVIOUR, FLAMES, OPACITY, normalize, cleanName, randomLook, seasonalHat, label} from './options.js';
+import {petSprite, glowSprite, glowColor, FRAMES} from './sprites.js';
+import {pickLang, setLang, tr, lang} from './i18n.js';
+
+const PATH = GLib.build_filenamev([GLib.get_user_config_dir(), 'desk-pet.json']);
+const KEY_PATH = GLib.build_filenamev([GLib.get_user_config_dir(), 'desk-pet', 'gemini.key']);
+const VENV = GLib.build_filenamev([GLib.get_user_data_dir(), 'desk-pet', 'venv', 'bin', 'python']);
+
+function readRaw() {
+    try {
+        const raw = JSON.parse(new TextDecoder().decode(GLib.file_get_contents(PATH)[1]));
+        return raw && typeof raw === 'object' ? raw : {};
+    } catch (e) {
+        return {};
+    }
+}
+
+// only the changed keys are written over what is in the file now: the pet saves there too
+function write(change) {
+    GLib.file_set_contents(PATH, JSON.stringify({...readRaw(), ...change}, null, 1));
+}
+
+function textureOf(look, frame, withGlow = true) {
+    const full = {...look, hat: look.hat === 'auto' ? seasonalHat(new Date()) : look.hat};
+    const p = petSprite(full, frame), out = withGlow ? new Uint8Array(glowSprite(full.shape, full.tint).data) : new Uint8Array(p.data.length);
+    const k = OPACITY[full.opacity] ?? 1;
+    for (let i = 0; i < out.length; i += 4) {
+        const a = p.data[i + 3] / 255 * k, b = out[i + 3] / 255, t = a + b * (1 - a);
+        for (let c = 0; c < 3; c++)
+            out[i + c] = t ? Math.round((p.data[i + c] * a + out[i + c] * b * (1 - a)) / t) : 0;
+        out[i + 3] = Math.round(t * 255);
+    }
+    const pb = GdkPixbuf.Pixbuf.new_from_bytes(new GLib.Bytes(out), GdkPixbuf.Colorspace.RGB, true, 8, p.w, p.h, p.w * 4);
+    return pb;
+}
+
+// pixel art must stay sharp: scale by whole numbers before GTK sees it
+function picture(pb, scale) {
+    const big = pb.scale_simple(pb.width * scale, pb.height * scale, GdkPixbuf.InterpType.NEAREST);
+    return Gdk.Texture.new_for_pixbuf(big);
+}
+
+export default class DeskPetPrefs extends ExtensionPreferences {
+    fillPreferencesWindow(window) {
+        this._s = normalize(readRaw(), setup());
+        this._refresh = [];
+        window.set_default_size(680, 820);
+        window.set_search_enabled(true);
+        const css = new Gtk.CssProvider();
+        css.load_from_string(`
+            .pet-stage { background: linear-gradient(160deg, #23263a, #14161f); border-radius: 14px; }
+            .pet-tile { padding: 2px; border-radius: 10px; }
+            .pet-tile.chosen { box-shadow: 0 0 0 2px @accent_color; background: alpha(@accent_color, 0.15); }
+            .pet-swatch { border-radius: 999px; min-width: 22px; min-height: 22px; }`);
+        Gtk.StyleContext.add_provider_for_display(window.get_display(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
+
+        window.add(this._lookPage());
+        window.add(this._behaviourPage());
+        window.add(this._flamesPage());
+        window.add(this._assistantPage(window));
+
+        // he may change by voice or from his menu while this window is open
+        const mon = Gio.File.new_for_path(PATH).get_parent().monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, null);
+        mon.connect('changed', (m, f, o) => {
+            if (![f, o].some(x => x?.get_basename() === 'desk-pet.json'))
+                return;
+            const fresh = normalize(readRaw(), lang());
+            if (JSON.stringify(fresh) !== JSON.stringify(this._s)) {
+                this._s = fresh;
+                this._sync();
+            }
+        });
+        this._blink = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1400, () => {
+            const names = Object.keys(FRAMES).filter(n => !['stretch', 'squash'].includes(n));
+            this._frame = Math.random() < 0.55 ? 'idle' : names[Math.floor(Math.random() * names.length)];
+            this._drawPreview();
+            return GLib.SOURCE_CONTINUE;
+        });
+        window.connect('close-request', () => {
+            GLib.source_remove(this._blink);
+            mon.cancel();
+            return false;
+        });
+        this._sync();
+    }
+
+    _set(change) {
+        Object.assign(this._s, change);
+        write(change);
+        this._sync();
+    }
+
+    _sync() {
+        this._syncing = true;
+        this._refresh.forEach(f => f());
+        this._syncing = false;
+        this._drawPreview();
+    }
+
+    _drawPreview() {
+        this._preview?.set_paintable(picture(textureOf(this._s, this._frame ?? 'idle'), 8));
+    }
+
+    // ---------- rows ----------
+    _switch(group, key, title, subtitle = '') {
+        const row = new Adw.SwitchRow({title, subtitle});
+        row.connect('notify::active', () => {
+            if (!this._syncing)
+                this._set({[key]: row.active});
+        });
+        this._refresh.push(() => {
+            row.active = !!this._s[key];
+        });
+        group.add(row);
+        return row;
+    }
+
+    _combo(group, key, list, title, subtitle = '') {
+        const row = new Adw.ComboRow({title, subtitle, model: Gtk.StringList.new(list.map(([v]) => label(list, v, lang())))});
+        row.connect('notify::selected', () => {
+            if (!this._syncing && list[row.selected])
+                this._set({[key]: list[row.selected][0]});
+        });
+        this._refresh.push(() => {
+            row.selected = Math.max(0, list.findIndex(([v]) => v === this._s[key]));
+        });
+        group.add(row);
+        return row;
+    }
+
+    _group(page, title, description = '') {
+        const g = new Adw.PreferencesGroup({title, description});
+        page.add(g);
+        return g;
+    }
+
+    // ---------- look ----------
+    _lookPage() {
+        const page = new Adw.PreferencesPage({title: tr('Внешность', 'Look'), icon_name: 'applications-graphics-symbolic', name: 'look'});
+        const top = this._group(page, '');
+        const stage = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, spacing: 8, css_classes: ['pet-stage'], halign: Gtk.Align.FILL});
+        this._preview = new Gtk.Picture({can_shrink: false, halign: Gtk.Align.CENTER, margin_top: 14, width_request: 192, height_request: 192});
+        stage.append(this._preview);
+        const buttons = new Gtk.Box({spacing: 8, halign: Gtk.Align.CENTER, margin_bottom: 16});
+        const surprise = new Gtk.Button({label: tr('Удиви меня', 'Surprise me'), css_classes: ['pill', 'suggested-action']});
+        surprise.connect('clicked', () => this._set(randomLook()));
+        const reset = new Gtk.Button({label: tr('Как был сначала', 'Back to the original'), css_classes: ['pill']});
+        reset.connect('clicked', () => {
+            const d = normalize({}, lang());
+            this._set(Object.fromEntries([...Object.values(LOOK_KEY), 'dayGlow'].map(k => [k, d[k]])));
+        });
+        buttons.append(surprise);
+        buttons.append(reset);
+        stage.append(buttons);
+        top.add(stage);
+
+        const tiles = [['shape', tr('Облик', 'Shape')], ['skin', tr('Цвет тела', 'Body colour')], ['glow', tr('Свечение', 'Glow')], ['eyes', tr('Глаза', 'Eyes')],
+            ['hat', tr('Шляпа', 'Hat')], ['face', tr('На лицо', 'Face')], ['neck', tr('На шею', 'Neck')]];
+        for (const [part, title] of tiles)
+            this._tiles(this._group(page, title), part);
+
+        const more = this._group(page, tr('Ещё', 'More'));
+        this._combo(more, 'size', LOOK.size, tr('Размер', 'Size'));
+        this._combo(more, 'opacity', LOOK.opacity, tr('Прозрачность', 'Opacity'));
+        this._switch(more, 'dayGlow', tr('Свечение по времени суток', 'Glow follows the time of day'), tr('Утром коралловое, днём бирюзовое, вечером золотое, ночью фиолетовое', 'Coral in the morning, cyan by day, gold in the evening, violet at night'));
+        return page;
+    }
+
+    // every option is a small picture of him wearing it
+    _tiles(group, part) {
+        const key = LOOK_KEY[part];
+        const flow = new Gtk.FlowBox({selection_mode: Gtk.SelectionMode.NONE, max_children_per_line: 10, min_children_per_line: 5, column_spacing: 4, row_spacing: 4, homogeneous: true});
+        const made = LOOK[part].map(([v]) => {
+            const name = label(LOOK[part], v, lang());
+            const b = new Gtk.Button({css_classes: ['flat', 'pet-tile'], tooltip_text: name});
+            b.update_property([Gtk.AccessibleProperty.LABEL], [name]);
+            const pic = new Gtk.Picture({can_shrink: false});
+            const box = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL});
+            if (part === 'glow') {
+                const dot = new Gtk.Box({css_classes: ['pet-swatch'], halign: Gtk.Align.CENTER, margin_top: 6, margin_bottom: 4});
+                const css = new Gtk.CssProvider();
+                css.load_from_string(`.pet-swatch { background: #${glowColor(v).toString(16).padStart(6, '0')}; }`);
+                dot.get_style_context().add_provider(css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
+                box.append(dot);
+            } else {
+                box.append(pic);
+            }
+            box.append(new Gtk.Label({label: name, css_classes: ['caption'], ellipsize: 3, max_width_chars: 9}));
+            b.set_child(box);
+            b.connect('clicked', () => this._set({[key]: v}));
+            flow.append(b);
+            return {b, pic, v, shown: ''};
+        });
+        this._refresh.push(() => {
+            for (const t of made) {
+                if (this._s[key] === t.v)
+                    t.b.add_css_class('chosen');
+                else
+                    t.b.remove_css_class('chosen');
+                if (part === 'glow')
+                    continue;
+                const look = {...this._s, [key]: t.v, opacity: 'solid'}, id = JSON.stringify(Object.values(LOOK_KEY).map(k => look[k]));
+                if (id !== t.shown) {
+                    t.shown = id;
+                    t.pic.set_paintable(picture(textureOf(look, 'idle', false), 2));
+                }
+            }
+        });
+        group.add(flow);
+    }
+
+    // ---------- behaviour ----------
+    _behaviourPage() {
+        const page = new Adw.PreferencesPage({title: tr('Поведение', 'Behaviour'), icon_name: 'preferences-system-symbolic', name: 'behaviour'});
+        const me = this._group(page, tr('Знакомство', 'About him'));
+        const name = new Adw.EntryRow({title: tr('Имя (им же его зовут голосом)', 'Name (also how you call him by voice)'), show_apply_button: true});
+        name.connect('apply', () => {
+            const n = cleanName(name.text);
+            if (n)
+                this._set({name: n, wakeVariants: n === this._s.name ? this._s.wakeVariants : []});
+        });
+        this._refresh.push(() => {
+            if (name.text !== this._s.name)
+                name.text = this._s.name;
+        });
+        me.add(name);
+        this._combo(me, 'lang', BEHAVIOUR.lang, tr('Язык', 'Language'), tr('Окно настроек сменит язык после повторного открытия', 'This window changes after you open it again'));
+
+        const move = this._group(page, tr('Движение', 'Movement'));
+        this._switch(move, 'onTop', tr('Поверх окон', 'Above windows'), tr('Иначе он живёт на рабочем столе, под окнами', 'Otherwise he lives on the desktop, under the windows'));
+        this._switch(move, 'wander', tr('Летать по экрану', 'Fly around'), tr('Время от времени облетает экран и возвращается домой', 'From time to time he tours the screen and comes back home'));
+        this._switch(move, 'trail', tr('Искры в полёте', 'Sparkles in flight'));
+        this._switch(move, 'gaze', tr('Следить глазами за мышкой', 'Eyes follow the pointer'));
+        this._combo(move, 'liveliness', BEHAVIOUR.liveliness, tr('Характер', 'Temper'), tr('Как часто он потягивается, зевает и летает', 'How often he stretches, yawns and flies'));
+        this._combo(move, 'bob', BEHAVIOUR.bob, tr('Парение', 'Hovering'), tr('Экономный режим почти не тратит батарею', 'Economical hardly uses the battery'));
+
+        const remind = this._group(page, tr('Забота', 'Care'), tr('Не больше нескольких напоминаний в час', 'A few reminders an hour at most'));
+        this._combo(remind, 'talk', BEHAVIOUR.talk, tr('Разговорчивость', 'Talkativeness'));
+        for (const [key, ru, en] of [['breakReminder', 'Перерыв после полутора часов', 'A break after an hour and a half'], ['mealReminder', 'Обед и ужин', 'Lunch and dinner'],
+            ['waterReminder', 'Попить воды', 'Drink water'], ['eyesReminder', 'Отдых для глаз', 'Rest your eyes'], ['nightReminder', 'Пора спать', 'Time to sleep']])
+            this._switch(remind, key, tr(ru, en));
+
+        const news = this._group(page, tr('Новости', 'News'));
+        this._switch(news, 'appNotify', tr('Уведомления приложений', 'App notifications'), tr('Говорит только название приложения', 'He says only the name of the app'));
+        this._switch(news, 'mailNotify', tr('Новые письма Gmail', 'New Gmail messages'), tr('Нужен аккаунт Google в настройках GNOME и ./install.sh --mail', 'Needs a Google account in GNOME settings and ./install.sh --mail'));
+        return page;
+    }
+
+    // ---------- flames ----------
+    _flamesPage() {
+        const page = new Adw.PreferencesPage({title: tr('Огоньки', 'Flames'), icon_name: 'weather-clear-night-symbolic', name: 'flames'});
+        const g = this._group(page, tr('Два огонька рядом с ним', 'Two flames beside him'),
+            tr('Чем больше огонёк, тем больше осталось. «Авто»: лимиты Claude и Codex, если они есть на этом компьютере, иначе батарея и память.',
+                'The bigger the flame, the more is left. “Auto”: Claude and Codex limits if they are on this computer, otherwise battery and memory.'));
+        this._switch(g, 'orbs', tr('Показывать огоньки', 'Show the flames'));
+        this._combo(g, 'flameLeft', FLAMES, tr('Слева', 'Left'));
+        this._combo(g, 'flameRight', FLAMES, tr('Справа', 'Right'));
+        return page;
+    }
+
+    // ---------- assistant ----------
+    _assistantPage(window) {
+        const page = new Adw.PreferencesPage({title: tr('Помощник', 'Assistant'), icon_name: 'user-available-symbolic', name: 'assistant'});
+        const g = this._group(page, 'Gemini', tr('Простые команды он делает сам и без интернета. Для остального нужен бесплатный ключ Google.',
+            'He does simple commands by himself, offline. For everything else he needs a free Google key.'));
+        const key = new Adw.PasswordEntryRow({title: tr('Ключ Gemini', 'Gemini key'), show_apply_button: true});
+        const state = () => {
+            const has = GLib.file_test(KEY_PATH, GLib.FileTest.EXISTS);
+            key.title = has ? tr('Ключ Gemini сохранён. Вставь новый, чтобы заменить', 'The Gemini key is saved. Paste a new one to replace it') : tr('Вставь сюда ключ Gemini', 'Paste the Gemini key here');
+        };
+        key.connect('apply', () => {
+            const t = key.text.trim();
+            if (!/^[0-9A-Za-z_.-]{30,200}$/.test(t)) {
+                window.add_toast(new Adw.Toast({title: tr('Это не похоже на ключ', 'This does not look like a key')}));
+                return;
+            }
+            GLib.mkdir_with_parents(GLib.path_get_dirname(KEY_PATH), 0o700);
+            GLib.file_set_contents_full(KEY_PATH, `${t}\n`, GLib.FileSetContentsFlags.CONSISTENT, 0o600);
+            key.text = '';
+            state();
+            window.add_toast(new Adw.Toast({title: tr('Ключ сохранён', 'The key is saved')}));
+        });
+        state();
+        g.add(key);
+        const get = new Adw.ActionRow({title: tr('Получить ключ', 'Get a key'), subtitle: 'aistudio.google.com/apikey', activatable: true});
+        get.add_suffix(new Gtk.Image({icon_name: 'adw-external-link-symbolic'}));
+        get.connect('activated', () => Gio.AppInfo.launch_default_for_uri('https://aistudio.google.com/apikey', null));
+        g.add(get);
+        this._combo(g, 'brain', BEHAVIOUR.brain, tr('Что важнее', 'What matters more'), tr('Быстрая модель отвечает около секунды, умная думает дольше', 'The fast model answers in about a second, the smart one thinks longer'));
+
+        const v = this._group(page, tr('Голос', 'Voice'));
+        const ready = GLib.file_test(VENV, GLib.FileTest.IS_EXECUTABLE);
+        const wake = this._switch(v, 'wake', tr('Звать голосом', 'Call him by voice'), ready
+            ? tr('«Привет» и его имя. Микрофон слушает только этот компьютер, без интернета', '“Hey” and his name. Only this computer listens to the microphone, offline')
+            : tr('Сначала установи голос: ./install.sh --voice', 'Install the voice first: ./install.sh --voice'));
+        wake.sensitive = ready;
+        const learned = new Adw.ActionRow({title: tr('Как он слышит своё имя', 'How he hears his name')});
+        const forget = new Gtk.Button({label: tr('Забыть', 'Forget'), valign: Gtk.Align.CENTER});
+        forget.connect('clicked', () => this._set({wakeVariants: []}));
+        learned.add_suffix(forget);
+        this._refresh.push(() => {
+            const list = this._s.wakeVariants;
+            learned.subtitle = list.length ? list.join(', ') : tr('Плохо откликается? Правый щелчок по нему, «Научить меня моему имени»', 'Does he miss your calls? Right-click him, “Teach me my name”');
+            forget.visible = list.length > 0;
+        });
+        v.add(learned);
+        return page;
+    }
+}
+
+function setup() {
+    const l = pickLang(readRaw().lang, GLib.get_language_names());
+    setLang(l);
+    return l;
+}

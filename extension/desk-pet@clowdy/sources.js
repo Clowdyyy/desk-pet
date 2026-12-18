@@ -1,7 +1,9 @@
-// Event sources: idle, battery, music (MPRIS), flip timer, limits file, lock.
+// Event sources: idle, battery, music (MPRIS), limits and mail files, lock, and computer metrics.
+// flip / tasks / weather / history belong to other desktop widgets: used only when they exist.
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {memoryLeft, cpuTimes, cpuLeft} from './logic.js';
 
 const TEST = GLib.getenv('DESK_PET_TEST_DIR');
 const home = (...p) => GLib.build_filenamev([GLib.get_home_dir(), ...p]);
@@ -24,6 +26,37 @@ export function readJson(path) {
     return null;
 }
 
+const readText = path => {
+    try {
+        return new TextDecoder().decode(GLib.file_get_contents(path)[1]);
+    } catch (e) {
+        return '';
+    }
+};
+let _cpuLast = null, _cpuValue = null;
+
+// percent left of a resource, read on demand
+export function readMetric(kind) {
+    switch (kind) {
+    case 'memory':
+        return memoryLeft(readText('/proc/meminfo'));
+    case 'cpu': {
+        const now = cpuTimes(readText('/proc/stat'));
+        _cpuValue = cpuLeft(_cpuLast, now) ?? _cpuValue;
+        _cpuLast = now;
+        return _cpuValue;
+    }
+    case 'disk':
+        try {
+            const fs = Gio.File.new_for_path(GLib.get_home_dir()).query_filesystem_info('filesystem::free,filesystem::size', null);
+            return fs.get_attribute_uint64('filesystem::free') / fs.get_attribute_uint64('filesystem::size') * 100;
+        } catch (e) {
+            return null;
+        }
+    }
+    return null;
+}
+
 // h: {idle(bool), music(bool), timer({running, endAt}), timerDone(), battery({level, charging}), limits(obj|null), locked(bool)}
 export class Sources {
     constructor(h) {
@@ -34,13 +67,15 @@ export class Sources {
         this._initIdle();
         this._initBattery();
         this._initMpris();
+        GLib.mkdir_with_parents(GLib.path_get_dirname(PATHS.limits), 0o755);
         this._watch(PATHS.flip, () => this._readFlip());
         this._watch(PATHS.limits, () => this._h.limits?.(readJson(PATHS.limits)));
         this._watch(PATHS.mail, () => this._h.mail?.(readJson(PATHS.mail)));
         if (Main.screenShield) {
             this._lockId = Main.screenShield.connect('locked-changed', () => this._h.locked?.(Main.screenShield.locked));
         }
-        GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+        this._firstId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            this._firstId = 0;
             this._readFlip();
             this._h.limits?.(readJson(PATHS.limits));
             this._h.mail?.(readJson(PATHS.mail));
@@ -178,6 +213,8 @@ export class Sources {
     _watch(path, cb) {
         try {
             const f = Gio.File.new_for_path(path);
+            if (!f.get_parent().query_exists(null))
+                return; // a widget that is not installed here
             const m = f.get_parent().monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, null);
             m.connect('changed', (mon, file, other) => {
                 const n = f.get_basename();
@@ -191,6 +228,8 @@ export class Sources {
     }
 
     destroy() {
+        if (this._firstId)
+            GLib.source_remove(this._firstId);
         this._ids.forEach(m => m.cancel());
         this._ids = [];
         if (this._idleWatch)

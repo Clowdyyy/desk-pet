@@ -1,44 +1,45 @@
-// The ghost actor: sprite layers, desktop placement (as desk-widgets' DeskCard),
-// dragging and mouse reactions. Movement only on events — no endless animation.
+// The ghost actor: sprite layers, placement on the desktop or above the windows,
+// dragging, mouse reactions, flying and small signs of life.
 import St from 'gi://St';
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import Cogl from 'gi://Cogl';
-import GdkPixbuf from 'gi://GdkPixbuf';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import {PetGesture, ClickBurst} from './logic.js';
+import {getPointerWatcher} from 'resource:///org/gnome/shell/ui/pointerWatcher.js';
+import {PetGesture, ClickBurst, flightPath, flightEase, bezier} from './logic.js';
+import {Bob} from './bob.js';
+import {SIZE_PX, OPACITY, seasonalHat} from './options.js';
+import {petSprite, glowSprite, glowColor, icon} from './sprites.js';
 
 const DEBUG = !!GLib.getenv('DESK_PET_DEBUG');
 export const dbg = m => DEBUG && console.log(`desk-pet ${m}`);
-const BODY_OPACITY = 209; // 0.82
 
-// ---------- textures ----------
+// ---------- textures: drawn once per look and frame ----------
 const _cache = new Map();
-export function texture(dir, name) {
-    if (_cache.has(name))
-        return _cache.get(name);
-    const pb = GdkPixbuf.Pixbuf.new_from_file(GLib.build_filenamev([dir, 'assets', `${name}.png`]));
-    const content = St.ImageContent.new_with_preferred_size(pb.width, pb.height);
-    content.set_bytes(global.stage.context.get_backend().get_cogl_context(), pb.read_pixel_bytes(),
-        pb.has_alpha ? Cogl.PixelFormat.RGBA_8888 : Cogl.PixelFormat.RGB_888, pb.width, pb.height, pb.rowstride);
-    _cache.set(name, content);
+export function texture(key, draw) {
+    if (_cache.has(key))
+        return _cache.get(key);
+    const {w, h, data} = draw();
+    const content = St.ImageContent.new_with_preferred_size(w, h);
+    content.set_bytes(global.stage.context.get_backend().get_cogl_context(), new GLib.Bytes(data), Cogl.PixelFormat.RGBA_8888, w, h, w * 4);
+    _cache.set(key, content);
     return content;
 }
 export function clearTextures() {
     _cache.clear();
 }
 
-export function sprite(dir, name, w, h, nearest = true, reactive = false) {
+export function sprite(content, w, h, nearest = true) {
     const f = nearest ? Clutter.ScalingFilter.NEAREST : Clutter.ScalingFilter.LINEAR;
-    const a = new St.Widget({width: w, height: h, reactive, track_hover: reactive});
+    const a = new St.Widget({width: w, height: h});
     a.set_content_scaling_filters(f, f);
-    a.set_content(texture(dir, name));
+    a.set_content(content);
     return a;
 }
 
-// ---------- monitors (same rules as desk-widgets) ----------
+// ---------- monitors ----------
 export function monitorInfos() {
     try {
         return global.backend.get_monitor_manager().get_logical_monitors().map(lm => {
@@ -57,29 +58,30 @@ export function homeMonitor() {
 const rnd = (a, b) => a + Math.random() * (b - a);
 
 export class PetActor {
-    // hooks: {click(n), doubleClick(), contextMenu(), moved()}
-    constructor(dir, settings, hooks) {
-        this._dir = dir;
+    // hooks: {click(n), doubleClick(), contextMenu(), petted(), holdStart(), holdEnd(), save(), restacked()}
+    constructor(settings, hooks) {
         this._settings = settings;
         this._hooks = hooks;
         this._sf = St.ThemeContext.get_for_stage(global.stage).scale_factor;
-        this.cell = 3 * this._sf;
+        this.cell = SIZE_PX[settings.size] * this._sf;
         const c = this.cell;
         this.size = 24 * c;
 
         this.actor = new St.Widget({width: this.size, height: this.size, opacity: 0});
         this.actor.set_pivot_point(0.5, 1);
-        this.glow = sprite(dir, `glow_${settings.tint}`, 24 * c, 24 * c, false);
-        this.body = sprite(dir, 'body_idle', 16 * c, 16 * c, true, true);
+        this._look = this._readLook();
+        this._tint = settings.tint;
+        this.glow = sprite(this._glowTexture(), 24 * c, 24 * c, false);
+        this.art = sprite(this._bodyTexture('idle'), 24 * c, 24 * c);
+        this.art.set_pivot_point(0.5, 0.83);
+        this.art.opacity = this._bodyOpacity();
+        // what the mouse touches: the body itself, without the glow around it
+        this.body = new St.Widget({width: 16 * c, height: 16 * c, reactive: true, track_hover: true});
         this.body.set_position(4 * c, 4 * c);
-        this.body.opacity = BODY_OPACITY;
-        this.body.set_pivot_point(0.5, 1);
-        this.acc = sprite(dir, 'acc_headphones', 24 * c, 24 * c);
-        this.acc.visible = false;
-        this.zzz = sprite(dir, 'zzz', 5 * c, 5 * c);
+        this.zzz = sprite(texture('zzz', () => icon('zzz')), 5 * c, 5 * c);
         this.zzz.set_position(19 * c, 0);
         this.zzz.visible = false;
-        this.clock = sprite(dir, 'icon_clock', 5 * c, 5 * c);
+        this.clock = sprite(texture('clock', () => icon('clock')), 5 * c, 5 * c);
         this.clock.set_position(19 * c, 16 * c);
         this.clock.visible = false;
         // rig: gentle hover + sway; inner: hops, squash, dizzy spin
@@ -87,13 +89,15 @@ export class PetActor {
         this.rig.set_pivot_point(0.5, 0.85);
         this.inner = new St.Widget({width: this.size, height: this.size});
         this.inner.set_pivot_point(0.5, 0.83);
-        for (const a of [this.glow, this.body, this.acc])
+        for (const a of [this.glow, this.art, this.body])
             this.inner.add_child(a);
         this.rig.add_child(this.inner);
         this.actor.add_child(this.rig);
         for (const a of [this.zzz, this.clock])
             this.actor.add_child(a);
 
+        this._bob = new Bob(this.rig, 5 * this._sf, 1700);
+        this._gaze = 0;             // -1 left, 1 right: where the pointer is
         this._base = 'idle';
         this._temp = null;
         this._glowLevel = 1;
@@ -101,7 +105,6 @@ export class PetActor {
         this._gesture = new PetGesture(2500, 3, 2);
         this._burst = new ClickBurst();
         this._timers = new Set();
-        this.idleEnabled = true;
 
         this.body.connect('notify::hover', () => this._onHover());
         this.body.connect('button-press-event', (a, e) => this._onPress(e));
@@ -118,21 +121,60 @@ export class PetActor {
             if (this._restackId)
                 global.display.disconnect(this._restackId);
             this._restackId = 0;
+            this._bob.destroy();
         });
         this._monitorsId = Main.layoutManager.connect('monitors-changed', () => this.applyPos());
         this._scheduleIdle();
+        this.setGaze(true);
+    }
+
+    // ---------- look ----------
+    _readLook() {
+        const {skin, shape, eyes, hat, face, neck} = this._settings;
+        return {skin, shape, eyes, face, neck, hat: hat === 'auto' ? seasonalHat(new Date()) : hat};
+    }
+
+    _bodyTexture(frame) {
+        const look = this._look, headphones = !!this._headphones;
+        return texture(`${Object.values(look).join()}|${headphones}|${frame}`, () => petSprite(look, frame, {headphones}));
+    }
+
+    _glowTexture() {
+        return texture(`glow ${this._look.shape} ${this._tint}`, () => glowSprite(this._look.shape, this._tint));
+    }
+
+    _bodyOpacity() {
+        return Math.round(255 * OPACITY[this._settings.opacity] * (this._fade ?? 1));
+    }
+
+    // settings changed (menu, settings window, assistant): draw him anew; size needs a new actor
+    applyLook() {
+        const before = JSON.stringify(this._look);
+        this._look = this._readLook();
+        this.art.opacity = this._bodyOpacity();
+        if (JSON.stringify(this._look) === before)
+            return;
+        clearTextures();
+        this.glow.set_content(this._glowTexture());
+        this._show(this._temp ?? this._resting());
+        this.pop();
     }
 
     // ---------- frames ----------
     _show(name) {
-        this.body.set_content(texture(this._dir, `body_${name}`));
+        this.art.set_content(this._bodyTexture(name));
         dbg(`frame=${name}`);
+    }
+
+    // the frame he returns to: at rest his eyes follow the pointer
+    _resting() {
+        return this._base === 'idle' && this._gaze ? (this._gaze < 0 ? 'look_l' : 'look_r') : this._base;
     }
 
     setBaseFrame(name) {
         this._base = name;
         if (!this._temp)
-            this._show(name);
+            this._show(this._resting());
     }
 
     get baseFrame() {
@@ -145,14 +187,16 @@ export class PetActor {
         this._later(ms, () => {
             if (this._temp === name) {
                 this._temp = null;
-                this._show(this._base);
+                this._show(this._resting());
             }
         }, 'temp');
     }
 
-    setAccessory(name, on) {
-        if (name === 'headphones')
-            this.acc.visible = on;
+    setHeadphones(on) {
+        if (!!on === !!this._headphones)
+            return;
+        this._headphones = !!on;
+        this._show(this._temp ?? this._resting());
     }
 
     setZzz(on) {
@@ -164,15 +208,18 @@ export class PetActor {
     }
 
     setGlow(level, tint = null) {
-        if (tint)
-            this.glow.set_content(texture(this._dir, `glow_${tint}`));
+        if (tint) {
+            this._tint = tint;
+            this.glow.set_content(this._glowTexture());
+        }
         this._glowLevel = level;
         this.glow.ease({opacity: Math.round(Math.min(255, 170 * level)), duration: 400, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
         dbg(`glow=${level}${tint ? ` tint=${tint}` : ''}`);
     }
 
     setBodyOpacity(f) {
-        this.body.opacity = Math.round(BODY_OPACITY * f);
+        this._fade = f;
+        this.art.opacity = this._bodyOpacity();
     }
 
     // ---------- short moves ----------
@@ -186,23 +233,36 @@ export class PetActor {
         });
     }
 
-    // continuous gentle hover (the user asked for it); paused when asleep,
-    // locked or hidden behind windows
-    setBob(on) {
-        if (on === this._bobbing)
-            return;
-        this._bobbing = on;
-        this.rig.remove_transition('translation-y');
-        if (on) {
-            this.rig.translation_y = 0;
-            this.rig.ease({
-                translation_y: -5 * this._sf, duration: 1700, mode: Clutter.AnimationMode.EASE_IN_OUT_SINE,
-                repeatCount: -1, autoReverse: true,
-            });
-        } else {
-            this.rig.ease({translation_y: 0, duration: 500, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
-        }
-        dbg(`bob=${on}`);
+    // gentle hover: 'smooth' | 'eco' | 'off' (asleep, locked, hidden behind windows)
+    setBob(mode) {
+        this._bob.set(mode);
+        dbg(`bob=${mode}`);
+    }
+
+    // a quick springy squeeze: new look, landing
+    pop(strength = 1) {
+        const a = this.inner;
+        a.remove_transition('scale-x');
+        a.remove_transition('scale-y');
+        a.set_scale(1 + 0.1 * strength, 1 - 0.12 * strength);
+        a.ease({scale_x: 1, scale_y: 1, duration: 520, mode: Clutter.AnimationMode.EASE_OUT_ELASTIC});
+    }
+
+    spin() {
+        const a = this.inner;
+        a.remove_transition('rotation-angle-y');
+        a.ease({rotation_angle_y: 360, duration: 800, mode: Clutter.AnimationMode.EASE_IN_OUT_QUAD, onComplete: () => {
+            a.rotation_angle_y = 0;
+        }});
+    }
+
+    _tilt(deg, ms = 0) {
+        const r = this.rig;
+        r.remove_transition('rotation-angle-z');
+        if (ms)
+            r.ease({rotation_angle_z: deg, duration: ms, mode: Clutter.AnimationMode.EASE_OUT_BACK});
+        else
+            r.rotation_angle_z = deg;
     }
 
     sway() {
@@ -219,7 +279,7 @@ export class PetActor {
 
     anchorPoint() {
         const [x, y] = this.actor.get_transformed_position();
-        return [x + this.size / 2, y + 2 * this.cell];
+        return [x + this.size / 2, y + (this._look.hat === 'none' && this._look.shape !== 'bunny' ? 2 * this.cell : 0)];
     }
 
     // ---------- idle life ----------
@@ -251,34 +311,85 @@ export class PetActor {
     }
 
     _scheduleIdle() {
+        const k = {calm: 1.8, normal: 1, lively: 0.45}[this._settings.liveliness];
         this._later(rnd(6000, 14000), () => {
             if (this._canIdle())
                 this.setFrame('blink', 150);
             this._scheduleIdle();
         }, 'blink');
-        this._later(rnd(30000, 60000), () => {
-            if (this._canIdle() && !this.body.hover)
-                this.setFrame(Math.random() < 0.5 ? 'look_l' : 'look_r', 1200);
-        }, 'glance');
+        this._arm('glance', rnd(30000, 60000) * k, () => this.setFrame(Math.random() < 0.5 ? 'look_l' : 'look_r', 1200));
+        if (this._settings.liveliness !== 'calm')
+            this._arm('gesture', rnd(100000, 220000) * k, () => this.gesture());
+    }
+
+    // once per waiting time, not started anew with every blink
+    _arm(key, ms, fn) {
+        if (!this[`_t_${key}`])
+            this._later(ms, () => this._canIdle() && !this.body.hover && fn(), key);
+    }
+
+    // something small to do when nothing happens
+    gesture(which = null) {
+        const all = {
+            stretch: () => {
+                this.setFrame('stretch', 450);
+                this._later(460, () => this._canIdle() && this.pop(), 'gesture2');
+            },
+            yawn: () => this.setFrame('yawn', 1100),
+            hop: () => {
+                this.setFrame('happy', 900);
+                this.hop();
+            },
+            spin: () => this.spin(),
+            sway: () => this.sway(),
+            boo: () => {
+                this.setFrame('boo', 700);
+                this.pop(0.7);
+            },
+        };
+        const names = Object.keys(all);
+        all[which ?? names[Math.floor(Math.random() * names.length)]]();
     }
 
     _canIdle() {
-        return this.idleEnabled && !this._dragging && !this._temp && this._base === 'idle' && this.actor.visible;
+        return !this._asleep && !this._dragging && !this._temp && !this._flight && this._base === 'idle' && this.actor.visible;
     }
 
     stopIdle() {
-        for (const k of ['blink', 'glance']) {
-            if (this[`_t_${k}`]) {
-                GLib.source_remove(this[`_t_${k}`]);
-                this._timers.delete(this[`_t_${k}`]);
-                this[`_t_${k}`] = 0;
-            }
-        }
+        this._asleep = true;
+        ['blink', 'glance', 'gesture', 'gesture2'].forEach(k => this._cancelLater(k));
     }
 
     startIdle() {
         this.stopIdle();
+        this._asleep = false;
         this._scheduleIdle();
+    }
+
+    // eyes follow the pointer when it is near (the shell's watcher rests while the user does)
+    setGaze(on) {
+        on = on && this._settings.gaze;
+        if (on && !this._watch) {
+            this._watch = getPointerWatcher().addWatch(200, (x, y) => this._lookAt(x, y));
+        } else if (!on && this._watch) {
+            this._watch.remove();
+            this._watch = null;
+            this._lookAt(null);
+        }
+    }
+
+    _lookAt(x, y) {
+        let dir = 0;
+        if (x !== null && x !== undefined) {
+            const dx = x - this.actor.x - this.size / 2, dy = y - this.actor.y - this.size / 2;
+            if (Math.hypot(dx, dy) < 5 * this.size && Math.abs(dx) > 5 * this.cell)
+                dir = Math.sign(dx);
+        }
+        if (dir === this._gaze)
+            return;
+        this._gaze = dir;
+        if (!this._temp && this._base === 'idle')
+            this._show(this._resting());
     }
 
     // ---------- mouse ----------
@@ -286,14 +397,9 @@ export class PetActor {
         if (this._dragging)
             return;
         if (this.body.hover) {
-            this._hoverGlow = this._glowLevel;
             this.glow.ease({opacity: Math.round(Math.min(255, 170 * this._glowLevel * 1.15)), duration: 250, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
         } else {
             this.glow.ease({opacity: Math.round(Math.min(255, 170 * this._glowLevel)), duration: 400, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
-            if (this._temp === 'look_l' || this._temp === 'look_r') {
-                this._temp = null;
-                this._show(this._base);
-            }
         }
     }
 
@@ -324,34 +430,31 @@ export class PetActor {
             if (Math.hypot(x - this._pressAt[0], y - this._pressAt[1]) >= 6 * this._sf) {
                 this._dragging = true;
                 this.cancelFlight();
-                if (this._t_wanderStay) {
-                    GLib.source_remove(this._t_wanderStay);
-                    this._timers.delete(this._t_wanderStay);
-                    this._t_wanderStay = 0;
-                }
+                this.cancelWander();
                 this._grab = global.stage.grab(this.body);
                 this._temp = null;
                 this._show('stretch');
             }
         }
         if (this._dragging) {
+            const dx = x - this._dragOff[0] - this.actor.x;
             this.actor.set_position(Math.round(x - this._dragOff[0]), Math.round(y - this._dragOff[1]));
+            this._swing = (this._swing ?? 0) * 0.8 + dx * 0.35; // he dangles behind the hand
+            this._tilt(Math.max(-18, Math.min(18, this._swing)));
+            this._later(90, () => this._dragging && this._tilt(0, 350), 'swing');
             return Clutter.EVENT_STOP;
         }
         if (this._base === 'idle' || this._base === 'shh' || this._base === 'sleepy') {
             if (this._gesture.feed(x, Date.now())) {
                 this.hop();
                 this.setFrame('happy', 2000);
-                const prev = this._glowLevel;
+                this._calmGlow ??= this._glowLevel;
                 this.setGlow(1.4);
-                this._later(2000, () => this.setGlow(prev), 'petglow');
+                this._later(2000, () => {
+                    this.setGlow(this._calmGlow);
+                    this._calmGlow = null;
+                }, 'petglow');
                 this._hooks.petted?.();
-            } else if (!this._temp || this._temp === 'look_l' || this._temp === 'look_r') {
-                const [cx] = this.body.get_transformed_position();
-                const mid = cx + this.body.width / 2;
-                const want = x < mid - 6 * this._sf ? 'look_l' : x > mid + 6 * this._sf ? 'look_r' : null;
-                if (want && this._temp !== want)
-                    this.setFrame(want, 1500);
             }
         }
         return Clutter.EVENT_PROPAGATE;
@@ -374,8 +477,9 @@ export class PetActor {
             this._grab = null;
             this._clampPosition();
             this.setFrame('squash', 250);
-            this.inner.set_scale(1.08, 0.9);
-            this.inner.ease({scale_x: 1, scale_y: 1, duration: 420, mode: Clutter.AnimationMode.EASE_OUT_ELASTIC});
+            this._swing = 0;
+            this._tilt(0, 400);
+            this.pop();
             this._savePos();
             this._hooks.moved?.();
             return Clutter.EVENT_STOP;
@@ -467,67 +571,106 @@ export class PetActor {
         return !!this._flight;
     }
 
-    // smooth flight along a gentle arc (two eased halves through a lifted midpoint)
+    // along a curve: lifts off, leans into the way, lands softly with a little squeeze
     flyTo(x, y, onDone = null, fast = false) {
         this.cancelFlight();
-        const [x0, y0] = [this.actor.x, this.actor.y];
-        const dist = Math.hypot(x - x0, y - y0);
+        const from = [this.actor.x, this.actor.y], sf = this._sf;
+        const dist = Math.hypot(x - from[0], y - from[1]);
         if (dist < 4) {
             onDone?.();
             return;
         }
-        const ms = fast ? Math.min(1800, 700 + dist * 0.6) : Math.min(9000, 2500 + dist * 6);
-        const lift = Math.min(120, dist * 0.25) * this._sf;
-        const mx = (x0 + x) / 2, my = Math.min(y0, y) - lift;
-        const f = this._flight = {};
-        this.setFrame(x < x0 ? 'look_l' : 'look_r', ms);
-        this.actor.ease({
-            x: mx, y: my, duration: ms / 2, mode: Clutter.AnimationMode.EASE_IN_SINE,
-            onComplete: () => {
-                if (this._flight !== f)
-                    return;
-                this.actor.ease({
-                    x, y, duration: ms / 2, mode: Clutter.AnimationMode.EASE_OUT_SINE,
-                    onComplete: () => {
-                        if (this._flight !== f)
-                            return;
-                        this._flight = null;
-                        this._queueRestack();
-                        onDone?.();
-                    },
-                });
-            },
+        if (!St.Settings.get().enable_animations) { // "reduce animation" in the system settings
+            this.actor.set_position(Math.round(x), Math.round(y));
+            this._queueRestack();
+            onDone?.();
+            return;
+        }
+        const ms = Math.round(fast ? Math.min(1700, 650 + dist / sf * 0.55) : Math.min(9000, 2200 + dist / sf * 5.5));
+        const lift = Math.min(130 * sf, dist * 0.28), bend = fast ? 0 : rnd(-0.18, 0.18) * dist;
+        const path = flightPath(from, [x, y], lift, bend);
+        const tl = Clutter.Timeline.new_for_actor(this.actor, ms);
+        const f = this._flight = {tl};
+        let last = from, lastT = 0, lean = 0, sparkAt = 0, facing = 0;
+        tl.connect('new-frame', (t, elapsed) => {
+            const p = bezier(...path, flightEase(Math.min(1, elapsed / ms)));
+            const dt = Math.max(1, elapsed - lastT), vx = (p[0] - last[0]) / dt / sf; // px per ms
+            lean += (Math.max(-16, Math.min(16, vx * 13)) - lean) * Math.min(1, dt / 120);
+            this.rig.rotation_angle_z = lean;
+            this.actor.set_position(Math.round(p[0]), Math.round(p[1]));
+            const dir = Math.abs(vx) > 0.02 ? Math.sign(vx) : facing;
+            if (dir !== facing) {
+                facing = dir;
+                this.setFrame(dir < 0 ? 'look_l' : 'look_r', ms - elapsed + 60);
+            }
+            if (this._settings.trail && elapsed - sparkAt > 55 && Math.hypot(p[0] - last[0], p[1] - last[1]) > 0.8 * sf) {
+                sparkAt = elapsed;
+                this._spark();
+            }
+            last = p;
+            lastT = elapsed;
         });
-        dbg(`fly to ${Math.round(x)},${Math.round(y)} in ${Math.round(ms)}ms`);
+        tl.connect('completed', () => {
+            if (this._flight !== f)
+                return;
+            this._flight = null;
+            this.actor.set_position(Math.round(x), Math.round(y));
+            this._tilt(0, 420);
+            this.pop(fast ? 1 : 0.6);
+            this._queueRestack();
+            onDone?.();
+        });
+        tl.start();
+        dbg(`fly to ${Math.round(x)},${Math.round(y)} in ${ms}ms`);
+    }
+
+    // one pixel of light that falls behind and goes out
+    _spark() {
+        const parent = this.actor.get_parent(), c = this.cell;
+        if (!parent || (this._sparks ?? 0) >= 24)
+            return;
+        const px = Math.random() < 0.3 ? 2 * c : c;
+        const color = `#${glowColor(this._tint).toString(16).padStart(6, '0')}`;
+        const a = new St.Widget({width: px, height: px, opacity: 210, style: `background-color: ${color};`,
+            x: Math.round(this.actor.x + this.size / 2 + rnd(-5, 5) * c), y: Math.round(this.actor.y + this.size * 0.7 + rnd(-3, 3) * c)});
+        this._sparks = (this._sparks ?? 0) + 1;
+        parent.insert_child_below(a, this.actor);
+        a.ease({opacity: 0, translation_y: rnd(6, 16) * c / 2, duration: rnd(600, 1100), mode: Clutter.AnimationMode.EASE_OUT_QUAD, onStopped: () => {
+            this._sparks--;
+            a.destroy();
+        }});
     }
 
     cancelWander() {
-        if (this._t_wanderStay) {
-            GLib.source_remove(this._t_wanderStay);
-            this._timers.delete(this._t_wanderStay);
-            this._t_wanderStay = 0;
-        }
+        this._cancelLater('wanderStay');
     }
 
     cancelFlight() {
-        if (!this._flight)
+        const f = this._flight;
+        if (!f)
             return;
         dbg('flight cancelled');
         this._flight = null;
-        this.actor.remove_transition('x');
-        this.actor.remove_transition('y');
+        f.tl.stop();
+        this._tilt(0, 250);
     }
 
-    wander(onBack = null) {
+    // a walk around this monitor: one to three stops with a look around, then home
+    wander(onBack = null, stops = 1 + Math.floor(Math.random() * 3)) {
         const mon = Main.layoutManager.monitors[this.monitorIndex()] ?? homeMonitor();
         const wa = Main.layoutManager.getWorkAreaForMonitor(Main.layoutManager.monitors.indexOf(mon));
         const m = 40 * this._sf;
         const x = wa.x + m + Math.random() * Math.max(1, wa.width - this.size - 2 * m);
         const y = wa.y + m + Math.random() * Math.max(1, wa.height - this.size - 2 * m);
         this.flyTo(x, y, () => {
-            this._later(rnd(20000, 45000), () => {
-                const [hx, hy] = this.homeXY();
-                this.flyTo(hx, hy, onBack);
+            this._later(1200, () => this._canIdle() && this.gesture(), 'gesture2');
+            this._later(stops > 1 ? rnd(4000, 9000) : rnd(12000, 30000), () => {
+                if (stops > 1) {
+                    this.wander(onBack, stops - 1);
+                } else {
+                    const [hx, hy] = this.homeXY();
+                    this.flyTo(hx, hy, onBack);
+                }
             }, 'wanderStay');
         });
     }
@@ -550,10 +693,8 @@ export class PetActor {
         this.actor.opacity = 255;
         this.glow.remove_transition('opacity');
         this.glow.opacity = Math.round(Math.min(255, 170 * this._glowLevel));
-        const bob = this._bobbing;
-        this._bobbing = null;
-        if (bob)
-            this.setBob(true);
+        this._bob.restart();
+        this._hooks.restacked?.();
         dbg(`onTop=${on}`);
     }
 
@@ -601,6 +742,9 @@ export class PetActor {
     }
 
     destroy() {
+        this.cancelFlight();
+        this.setGaze(false);
+        this._bob.destroy();
         for (const id of this._timers)
             GLib.source_remove(id);
         this._timers.clear();

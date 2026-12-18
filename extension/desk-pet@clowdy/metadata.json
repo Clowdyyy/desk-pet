@@ -1,9 +1,10 @@
 {
   "uuid": "desk-pet@clowdy",
   "name": "Desk Pet",
-  "description": "A small glowing pixel ghost that lives on the desktop, reacts to you, shows Claude/Codex limits and answers questions via Gemini (click him).",
+  "description": "A small glowing pixel ghost that lives on your desktop: follows you around, reminds you to rest, shows AI limits or battery and memory as little flames, and answers questions and runs commands by text or voice (Gemini).",
   "shell-version": [
     "50"
   ],
-  "version": 2
+  "url": "https://github.com/Clowdyyy/desk-pet",
+  "version": 3
 }

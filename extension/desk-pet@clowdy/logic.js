@@ -181,13 +181,13 @@ export class ClickBurst {
 
 export class Nagger {
     constructor(maxPerHour = 2) {
-        this._max = maxPerHour;
+        this.max = maxPerHour;
         this._t = [];
     }
 
     canSpeak(nowMs) {
         this._t = this._t.filter(t => nowMs - t < 3600000);
-        return this._t.length < this._max;
+        return this._t.length < this.max;
     }
 
     spoke(nowMs) {

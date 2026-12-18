@@ -1,5 +1,6 @@
 // Headless: the wake word. DESK_PET_WAKE_SOURCE plays a recording instead of the microphone:
-// ~8 s of quiet, words that sound alike (must not wake him), then "эй, бу, включи музыку".
+// quiet, words that sound alike (must not wake him), a simple request, then one for the assistant.
+// Needs DESK_PET_WAKE_PY and DESK_PET_SPEECH_MODEL (see install.sh --voice) and a seed with wake on.
 import GLib from 'gi://GLib';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
@@ -19,8 +20,8 @@ at(1500, 'init', () => {
     GLib.mkdir_with_parents(dir, 0o700);
     GLib.file_set_contents(`${dir}/gemini.key`, 'AQ.FAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKE\n');
     GLib.file_set_contents(FAKE, JSON.stringify({sequence: [
-        {candidates: [{content: {parts: [{text: 'Эй, Бу, включи музыку.'}]}}]},
-        {candidates: [{content: {parts: [{functionCall: {name: 'media', args: {action: 'play_pause'}}}]}}]},
+        {candidates: [{content: {parts: [{text: 'Расскажи короткую сказку'}]}}]},
+        {candidates: [{content: {parts: [{text: 'Жил-был призрак.'}]}}]},
     ]}));
     log(`wake running=${!!jar()._wake}`);
 });
@@ -45,6 +46,9 @@ at(38500, 'done', () => global.context.terminate());
 
 export default class T extends Extension {
     enable() {
+        if (global._wtestStarted) // the shell reloads later extensions when one is switched off
+            return;
+        global._wtestStarted = true;
         for (const [ms, name, f] of steps) {
             GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
                 if (name !== 'poll')

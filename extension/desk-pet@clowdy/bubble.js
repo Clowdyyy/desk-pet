@@ -3,21 +3,33 @@ import St from 'gi://St';
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {bubbleColors} from './sprites.js';
 
-let _bubble = null, _timer = 0;
+let _bubble = null, _timer = 0, _skin = 'classic';
+
+// speech, the input box and confirmations wear the colours of his skin
+export function setBubbleSkin(skin) {
+    _skin = skin;
+}
+
+export const cardStyle = () => {
+    const c = bubbleColors(_skin);
+    return `background-color: ${c.bg}; border-color: ${c.border};`;
+};
+export const textStyle = (dim = false) => `color: ${bubbleColors(_skin)[dim ? 'dim' : 'text']};`;
 
 // parent: actor container (window_group for desktop, uiGroup for peek); above: sibling to sit over
 // quote: optional small dim line above the text (what the user said)
 export function showBubble(parent, above, anchor, text, ms = 4000, quote = null) {
     hideBubble(false);
     const sf = St.ThemeContext.get_for_stage(global.stage).scale_factor;
-    const b = new St.BoxLayout({style_class: 'desk-pet-bubble', vertical: true, reactive: true, opacity: 0});
+    const b = new St.BoxLayout({style_class: 'desk-pet-bubble', vertical: true, reactive: true, opacity: 0, style: cardStyle()});
     if (quote) {
-        const q = new St.Label({style_class: 'desk-pet-bubble-quote', text: quote});
+        const q = new St.Label({style_class: 'desk-pet-bubble-quote', text: quote, style: textStyle(true)});
         q.clutter_text.line_wrap = true;
         b.add_child(q);
     }
-    const label = new St.Label({style_class: 'desk-pet-bubble-text', text});
+    const label = new St.Label({style_class: 'desk-pet-bubble-text', text, style: textStyle()});
     label.clutter_text.line_wrap = true;
     b.add_child(label);
     b._label = label;

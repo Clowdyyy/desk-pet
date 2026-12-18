@@ -1,11 +1,11 @@
-// When the ghost is covered by windows, a copy peeks out of the bottom-right corner
-// above the windows for a moment. The copy is not reactive: clicks go to the windows.
+// When the ghost is covered by windows or on another monitor, he flies over to where
+// the user is looking, above the windows, says what he has to say and flies home.
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import {sprite, dbg} from './pet.js';
+import {dbg} from './pet.js';
 import {showBubble} from './bubble.js';
 
 export function isCovered(pet) {
@@ -27,7 +27,7 @@ export function isCovered(pet) {
 let _peek = null;
 
 export function peekOrLocal(ctx, text, frame) {
-    const {pet, dir, settings} = ctx;
+    const {pet} = ctx;
     if (!pet.actor.visible)
         return;
     const cur = global.display.get_current_monitor();

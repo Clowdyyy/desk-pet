@@ -71,7 +71,7 @@ at(8500, 'closed', () => log(`open after esc=${jar().isOpen} grab=${!!jar()._gra
 at(9000, 'ask without key', () => {
     jar().open();
     GLib.timeout_add(GLib.PRIORITY_DEFAULT, 400, () => {
-        typeAndSend('привет');
+        typeAndSend('расскажи сказку');
         return GLib.SOURCE_REMOVE;
     });
 });
@@ -152,7 +152,7 @@ at(49000, 'commands about himself', () => {
     write('fake.json', {candidates: [{content: {parts: [
         {functionCall: {name: 'move_pet', args: {place: 'top_left'}}},
         {functionCall: {name: 'pet_setting', args: {name: 'wander', on: false}}},
-        {functionCall: {name: 'set_color', args: {color: 'pink'}}},
+        {functionCall: {name: 'set_look', args: {part: 'glow', value: 'pink'}}},
     ]}}]});
     jar().open();
     GLib.timeout_add(GLib.PRIORITY_DEFAULT, 2200, () => { // he flies over the window first
@@ -175,6 +175,9 @@ at(79000, 'done', () => global.context.terminate());
 
 export default class T extends Extension {
     enable() {
+        if (global._wtestStarted) // the shell reloads later extensions when one is switched off
+            return;
+        global._wtestStarted = true;
         const seat = Clutter.get_default_backend().get_default_seat();
         kbd = seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
         ptr = seat.create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);

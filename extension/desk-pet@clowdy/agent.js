@@ -6,7 +6,7 @@ import GLib from 'gi://GLib';
 
 const IDLE_TIMEOUT_S = 60; // no message from the agent for this long -> give up
 
-// on: {status(text), heard(text), call(name, args, reply), confirm(command, why, reply), done(out)}
+// on: {status(text), heard(text, reply({handled, say})), call(name, args, reply), confirm(command, why, reply), done(out)}
 export class AgentSession {
     constructor(dir, req, on) {
         this._on = on;
@@ -85,12 +85,15 @@ export class AgentSession {
             this._on.status?.(String(msg.text ?? ''));
             break;
         case 'heard':
-            this._on.heard?.(String(msg.text ?? ''));
+            this._on.heard?.(String(msg.text ?? ''), out => {
+                if (msg.id && !this._ended) // {handled, say}: the shell may have done it already
+                    this._write({id: msg.id, ...out});
+            });
             break;
         case 'call':
             this._on.call(msg.name, msg.args ?? {}, result => {
                 if (!this._ended)
-                    this._write({id: msg.id, result: String(result ?? 'готово')});
+                    this._write({id: msg.id, result: String(result ?? 'ok')});
             });
             break;
         case 'confirm':
