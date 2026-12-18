@@ -64,7 +64,7 @@ export const DEFAULTS = {
     pos: null, name: '', lang: 'auto',
     tint: 'blue', skin: 'classic', shape: 'ghost', eyes: 'classic', hat: 'none', face: 'none', neck: 'none', size: 'normal', opacity: 'normal',
     dayGlow: false, trail: false, bob: 'auto', liveliness: 'normal', talk: 'normal', gaze: true,
-    onTop: false, wander: true, orbs: true, flameLeft: 'auto', flameRight: 'auto',
+    onTop: false, wander: true, wanderFar: false, orbs: true, flameLeft: 'auto', flameRight: 'auto',
     mailNotify: true, appNotify: true, breakReminder: true, mealReminder: true, waterReminder: true, eyesReminder: true, nightReminder: true,
     wake: false, wakeVariants: [], brain: 'auto', ai: 'gemini', aiModels: {}, aiUrl: '',
     lastMailUid: null, hiddenUntil: null, reminders: [],

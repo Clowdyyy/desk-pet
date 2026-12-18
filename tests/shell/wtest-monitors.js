@@ -61,9 +61,26 @@ const steps = [
     }],
     [14500, () => {
         check('and there once more', held === 1, held);
+        const at = new Set(), p = pet(), home = p.monitorIndex();
+        for (let i = 0; i < 60; i++)
+            at.add(Main.layoutManager.monitors.indexOf(p._nextMonitor()));
+        check('flies only where he lives', at.size === 1 && at.has(home), [...at].join());
+        ext()._change({wanderFar: true});
+        for (let i = 0; i < 60; i++)
+            at.add(Main.layoutManager.monitors.indexOf(p._nextMonitor()));
+        check('with "all monitors" on both', at.size === 2, [...at].join());
+        Math.random = () => 0.5; // surely to the other one
+        p.wander(null, 1);
+    }],
+    [23000, () => {
+        check('looks in on the other monitor', pet().monitorIndex() === Main.layoutManager.primaryIndex && held === 0, `${pet().monitorIndex()} ${held}`);
+        check('and remembers his home', ext()._settings.pos.connector !== null && pet().homeXY()[0] >= Main.layoutManager.monitors[second()].x, pet().homeXY().join());
+        go(second());
+    }],
+    [25500, () => {
         Main.extensionManager.disableExtension('desk-pet@clowdy');
     }],
-    [15500, () => {
+    [26500, () => {
         check('switched off: leaves nothing behind', held === 0, held);
         log('step done');
     }],

@@ -679,10 +679,18 @@ export class PetActor {
         this._tilt(0, 250);
     }
 
-    // a walk around this monitor: one to three stops with a look around, then home
+    // where to fly next: this monitor, or with "all monitors" mostly another one. Not over a film or a game.
+    _nextMonitor() {
+        const all = Main.layoutManager.monitors, here = all[this.monitorIndex()] ?? homeMonitor();
+        if (!this._settings.wanderFar || Math.random() < 0.25)
+            return here;
+        const others = all.filter((m, i) => m !== here && !global.display.get_monitor_in_fullscreen(i));
+        return others[Math.floor(Math.random() * others.length)] ?? here;
+    }
+
+    // a walk: one to three stops with a look around, then home
     wander(onBack = null, stops = 1 + Math.floor(Math.random() * 3)) {
-        const mon = Main.layoutManager.monitors[this.monitorIndex()] ?? homeMonitor();
-        const wa = Main.layoutManager.getWorkAreaForMonitor(Main.layoutManager.monitors.indexOf(mon));
+        const wa = Main.layoutManager.getWorkAreaForMonitor(Main.layoutManager.monitors.indexOf(this._nextMonitor()));
         const m = 40 * this._sf;
         const x = wa.x + m + Math.random() * Math.max(1, wa.width - this.size - 2 * m);
         const y = wa.y + m + Math.random() * Math.max(1, wa.height - this.size - 2 * m);
