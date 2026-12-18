@@ -28,6 +28,7 @@ The ghost, his looks and the simple commands are the same everywhere. What he ca
 
 ## What he does
 
+- **Introduces himself.** At the first start he flies in, says hello and helps you set him up: a name, a look, a key for the AI, the voice. Every question can be skipped.
 - **Lives on the desktop.** He hovers, blinks, looks at your pointer, flies around, falls asleep when you leave and puts on headphones when music plays. He can visit all your monitors. Drag him anywhere, pet him, poke him.
 - **Does simple things at once.** "Louder", "open downloads", "pause", "remind me in 20 minutes to drink tea": no internet, no key, no waiting.
 - **Answers questions** with a free Gemini key, or through Claude, OpenAI, OpenRouter, Groq or Ollama. He opens apps and sites and plays music; on Linux he can also look at your screen and find files.
