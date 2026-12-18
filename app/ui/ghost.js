@@ -327,8 +327,14 @@ export class Ghost {
         this.fly(...this.home(), then);
     }
 
+    // this monitor, or with "all monitors" mostly another one
+    _nextScreen() {
+        const here = this.screen(), others = this.screens.filter(m => m !== here);
+        return this.s.wanderFar && others.length && Math.random() >= 0.25 ? others[Math.floor(Math.random() * others.length)] : here;
+    }
+
     wander(then = null, stops = 1 + Math.floor(Math.random() * 3)) {
-        const m = this.screen(), pad = (this.size / 2 + 40) * m.scale;
+        const m = this._nextScreen(), pad = (this.size / 2 + 40) * m.scale;
         this.fly(rnd(m.x + pad, m.x + m.w - pad), rnd(m.y + pad, m.y + m.h - pad), () => {
             this.later('gesture2', 1200, () => this.resting && this.gesture());
             this.later('stay', stops > 1 ? rnd(4000, 9000) : rnd(12000, 30000), () => stops > 1 ? this.wander(then, stops - 1) : this.goHome(then));

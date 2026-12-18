@@ -105,6 +105,7 @@ const PAGES = {
             title(tr('Движение', 'Movement')),
             group(toggle('onTop', tr('Поверх окон', 'Above windows'), tr('Иначе он живёт под окнами, на рабочем столе', 'Otherwise he lives below the windows, on the desktop')),
                 toggle('wander', tr('Летать по экрану', 'Fly around'), tr('Иногда улетает погулять и возвращается', 'Goes for a flight now and then and comes back')),
+                toggle('wanderFar', tr('По всем мониторам', 'On all monitors'), tr('В полётах заглядывает и на другие экраны', 'On his flights he looks in on the other screens too')),
                 toggle('trail', tr('Искры в полёте', 'Sparkles in flight')), toggle('gaze', tr('Следить глазами за мышкой', 'Follow the mouse with his eyes')),
                 choose('bob', BEHAVIOUR.bob, tr('Парение', 'Hovering')), choose('liveliness', BEHAVIOUR.liveliness, tr('Характер', 'Temper'))),
             title(tr('Напоминания', 'Reminders')),

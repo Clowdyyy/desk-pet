@@ -31,7 +31,7 @@ export const TOOLS = [
     fn('lock_screen', 'Lock the screen.'),
     fn('move_pet', 'Move yourself (the ghost) and stay there as your new home. "here" = next to the mouse pointer; "other_monitor" = the same corner on the other screen.', {place: str({enum: PLACES})}),
     fn('fly_around', 'Take a short flight around the screen now and come back.'),
-    fn('pet_setting', 'Turn one of your own settings on or off: on_top = stay above windows; wander = fly around by yourself from time to time; trail = leave sparkles while flying; '
+    fn('pet_setting', 'Turn one of your own settings on or off: on_top = stay above windows; wander = fly around by yourself from time to time; all_monitors = visit the other monitors on these flights; trail = leave sparkles while flying; '
         + 'limit_flames = the little flames beside you (AI limits, battery, memory...); break, meals, water, eyes, night = those reminders.',
     {name: str({enum: Object.keys(SETTING_KEYS).filter(k => !['mail', 'app_notifications'].includes(k))}), on: {type: 'boolean'}}),
     fn('set_look', 'Change how you look. part=random surprises the user with a new look. Values: '
