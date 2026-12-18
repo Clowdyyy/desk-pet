@@ -117,11 +117,11 @@ pub fn set_hits(state: State<Pet>, rects: Vec<[f64; 4]>) {
 
 #[tauri::command]
 pub fn drag_start(app: AppHandle, state: State<Pet>, dx: f64, dy: f64) {
-    if let Ok(c) = app.cursor_position() {
-        // how far the pointer went before this counted as carrying; he catches up
+    // dx, dy: from his centre to the hand when it took him; the hand has moved on since, he catches up
+    if app.cursor_position().is_ok() {
         let k = pet(&app).and_then(|w| w.scale_factor().ok()).unwrap_or(1.0);
         let mut s = state.inner.lock().unwrap();
-        s.drag = Some((s.centre.0 - c.x + dx * k, s.centre.1 - c.y + dy * k));
+        s.drag = Some((-dx * k, -dy * k));
         state.dragging.store(true, Ordering::Relaxed);
     }
 }

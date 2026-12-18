@@ -183,7 +183,7 @@ body.onpointermove = e => {
         ghost._temp = 'stretch';
         ghost._show('stretch');
         ghost.later('temp');
-        call('drag_start', {dx: e.clientX - press[0], dy: e.clientY - press[1]});
+        call('drag_start', {dx: press[0] - W / 2, dy: press[1] - H / 2}); // where the hand holds him
         log('drag');
     }
     if (!press && !asleep && petting.feed(e.clientX, Date.now())) {
