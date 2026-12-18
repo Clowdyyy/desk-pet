@@ -2,7 +2,7 @@ name: app
 on:
   push:
     branches: [main, app]
-    paths: ['app/**', 'extension/desk-pet@clowdy/*.js', 'extension/desk-pet@clowdy/*.py', 'data/**', '.github/workflows/app.yml']
+    paths: ['app/**', 'extension/desk-pet@clowdy/*.js', 'extension/desk-pet@clowdy/*.py', 'data/**', 'tools/speech-libs.sh', '.github/workflows/app.yml']
 permissions:
   contents: read
 concurrency:
@@ -15,8 +15,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, bundle: nsis }
-          - { os: macos-15, bundle: app }
+          - { os: windows-latest, bundle: nsis, speech: windows }
+          - { os: macos-15, bundle: app, speech: arm }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     defaults: { run: { shell: bash, working-directory: app } }
@@ -36,6 +36,10 @@ jobs:
           key: app-${{ matrix.os }}-${{ hashFiles('app/src-tauri/Cargo.lock') }}-${{ github.sha }}
           restore-keys: app-${{ matrix.os }}-${{ hashFiles('app/src-tauri/Cargo.lock') }}-
       - run: npm ci && npm test
+      - name: Speech library
+        run: | # cargo on Windows wants a path of its own kind
+          D="$RUNNER_TEMP/speech"; ../tools/speech-libs.sh "$D" ${{ matrix.speech }}
+          echo "SHERPA_ONNX_ARCHIVE_DIR=$(cygpath -m "$D" 2>/dev/null || echo "$D")" >> "$GITHUB_ENV"
       - name: Build the old and the new version
         run: | # signed with a key made here and now; the real one is not on GitHub
           B=src-tauri/target/release/bundle; rm -rf $B; mkdir -p ../try/old ../try/new

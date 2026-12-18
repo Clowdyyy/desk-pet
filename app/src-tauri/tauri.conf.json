@@ -4,7 +4,8 @@
   "identifier": "io.github.clowdyyy.ghostling",
   "build": {
     "beforeBuildCommand": "node build.mjs",
-    "frontendDist": "../dist"
+    "frontendDist": "../dist",
+    "windows": { "staticVCRuntime": false }
   },
   "app": {
     "withGlobalTauri": true,
@@ -27,7 +28,7 @@
     "windows": {
       "nsis": { "installMode": "currentUser", "languages": ["English", "Russian"], "displayLanguageSelector": false }
     },
-    "macOS": { "signingIdentity": "-", "minimumSystemVersion": "11.0" }
+    "macOS": { "signingIdentity": "-", "entitlements": "Entitlements.plist", "minimumSystemVersion": "11.0" }
   },
   "plugins": {
     "updater": {

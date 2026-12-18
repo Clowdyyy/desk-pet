@@ -1,12 +1,16 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod ai;
+mod engine;
+mod hear;
 mod limits;
 mod menu;
+mod mic;
 mod screen;
 mod store;
 mod system;
 mod update;
+mod voice;
 
 use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
@@ -70,6 +74,7 @@ fn main() {
         .manage(screen::Pet::default())
         .manage(ai::Client::default())
         .manage(update::Found::default())
+        .manage(voice::Voice::default())
         .invoke_handler(tauri::generate_handler![
             open_settings,
             close_settings,
@@ -102,6 +107,11 @@ fn main() {
             system::volume,
             update::update_check,
             update::update_install,
+            voice::voice_load,
+            voice::voice_order,
+            voice::voice_ready,
+            voice::voice_start,
+            voice::voice_stop,
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]

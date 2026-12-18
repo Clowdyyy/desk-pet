@@ -26,6 +26,14 @@
             if (M.broken)
                 throw 'broken';
             return new Promise(() => {});
+        }, voice_ready: () => !!M.ear, voice_load: async () => {
+            for (let i = 0; i <= 10; i++) {
+                await new Promise(r => setTimeout(r, M.step ?? 150));
+                emit('voice-load', i / 10);
+            }
+            if (M.broken)
+                throw 'broken';
+            M.ear = true;
         }, ai_send: a => M.ai?.(a) ?? Promise.reject('nokey'), debug_log: ({line}) => void (M.log ??= []).push(line),
     };
     window.__TAURI__ = {core: {invoke: async (name, args = {}) => {

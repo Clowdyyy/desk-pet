@@ -29,8 +29,23 @@ if [ -n "$offer" ]; then
   check "says so" "$(wait_for '^say I am updated' 10 "$n")"; sleep 0.6; shot 6-updated
 fi
 
-# pictures of the real windows, for the project page
+# called by name, with a voice this Mac makes itself; the speech model comes from the internet as for everybody
 conf="$HOME/Library/Application Support/io.github.clowdyyy.ghostling/settings.json"
+for t in 'Hey Casper' 'what time is it' 'the weather is nice today'; do say -o "$out/app/s.aiff" "$t"; afconvert -f WAVE -d LEI16@16000 -c 1 "$out/app/s.aiff" "$out/app/${t// /-}.wav"; done
+pkill -x ghostling; sleep 1; export GHOSTLING_MIC="$out/app/mic.raw"
+echo '{"lang":"en","name":"Casper","wake":true,"lastVersion":"0.9.1","updates":false}' > "$conf"
+n=$(wc -l < "$GHOSTLING_LOG"); "$app/Contents/MacOS/ghostling" >> "$out/stderr.txt" 2>&1 &
+check "loads the speech model and listens" "$(wait_for '^voice ready' 120 "$n")"; sleep 2
+ps -axo %cpu,rss,comm | grep -iE 'ghostling$' | sed 's/^/LOAD with voice /'
+hear() { n=$(wc -l < "$GHOSTLING_LOG"); python3 app/tests/raw.py "$GHOSTLING_MIC" 1 "$@" 3; }
+hear "$out/app/the-weather-is-nice-today.wav"; check "other talk does not call him" "$([ -z "$(wait_for '^voice wake' 6 "$n")" ] && echo quiet)"
+hear "$out/app/Hey-Casper.wav" 1.2 "$out/app/what-time-is-it.wav"; check "comes when called" "$(wait_for '^voice wake' 8 "$n")"; sleep 0.8; shot 7-listen
+check "does what was said" "$(wait_for '^say It is' 10 "$n")"; sleep 0.4; shot 8-voice
+hear "$out/app/Hey-Casper.wav" 7; check "and once more, with nothing to say" "$(wait_for '^voice silence' 14 "$n")"
+pkill -x ghostling; sleep 1; unset GHOSTLING_MIC; n=$(wc -l < "$GHOSTLING_LOG"); "$app/Contents/MacOS/ghostling" >> "$out/stderr.txt" 2>&1 &
+echo "NOTE the real microphone here: $(wait_for '^voice (ready|nomic|error)' 15 "$n")"
+
+# pictures of the real windows, for the project page
 for lang in en ru; do
   pkill -x ghostling; sleep 1
   echo "{\"lang\":\"$lang\",\"lastVersion\":\"0.9.1\",\"updates\":false}" > "$conf"

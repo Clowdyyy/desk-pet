@@ -165,8 +165,11 @@ def name_hints(name, lang, pieces):
     if len(name) < 3:
         return []
     out = []
+
+    def pieces_of(word): # the English model writes names and the first word with a capital; lower-case hints do nothing there
+        return lang == 'en' and split_word(word.capitalize(), pieces) or split_word(word, pieces)
     for call in ('',) + (('hey', 'hello', 'okay') if lang == 'en' else ('привет', 'эй', 'слушай')):
-        parts = [split_word(w, pieces) for w in (call, name) if w]
+        parts = [pieces_of(w) for w in (call, name) if w]
         if all(parts):
             out.append(' '.join(x for p in parts for x in p))
     return out
@@ -207,7 +210,7 @@ class Recogniser:
 
     def finish(self):
         """The words including the last moment of sound; starts anew."""
-        self.feed(bytes(RATE))  # half a second of quiet pushes the last word out
+        self.feed(bytes(2 * RATE))  # a second of quiet pushes the last word out; the English model needs more than half
         words = self.words()
         self.reset()
         return words

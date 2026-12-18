@@ -9,8 +9,8 @@ jobs:
     strategy:
       matrix:
         include:
-          - { os: windows-latest, args: '--bundles nsis' }
-          - { os: macos-15, args: '--bundles app,dmg --target universal-apple-darwin' }
+          - { os: windows-latest, args: '--bundles nsis', speech: windows }
+          - { os: macos-15, args: '--bundles app,dmg --target universal-apple-darwin', speech: arm intel }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     defaults: { run: { shell: bash, working-directory: app } }
@@ -21,6 +21,10 @@ jobs:
       - if: runner.os == 'macOS'
         run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
       - run: npm ci && npm test
+      - name: Speech library
+        run: |
+          D="$RUNNER_TEMP/speech"; ../tools/speech-libs.sh "$D" ${{ matrix.speech }}
+          echo "SHERPA_ONNX_ARCHIVE_DIR=$(cygpath -m "$D" 2>/dev/null || echo "$D")" >> "$GITHUB_ENV"
       - run: | # Tauri wants a key to pack updates; this one is thrown away, the real signature is made later
           npx tauri signer generate --ci -p "" -w try.key > /dev/null
           export TAURI_SIGNING_PRIVATE_KEY="$(cat try.key)" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""

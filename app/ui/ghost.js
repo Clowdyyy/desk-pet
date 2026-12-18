@@ -235,6 +235,7 @@ export class Ghost {
         this.x = x;
         this.y = y;
         this._trail();
+        this.moved?.();
         return call('place', {x, y});
     }
 

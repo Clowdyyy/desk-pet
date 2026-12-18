@@ -90,8 +90,26 @@ if ($offer) {
 }
 Check 'keeps his settings' ((Get-Content (Join-Path $env:APPDATA 'io.github.clowdyyy.ghostling\settings.json') -Raw) -match '"pos"')
 
-# pictures of the real windows, for the project page
+# called by name, with a voice this Windows makes itself; the speech model comes from the internet as for everybody
 $conf = Join-Path $env:APPDATA 'io.github.clowdyyy.ghostling\settings.json'
+$dir = (New-Item -ItemType Directory -Force (Join-Path $env:TEMP 'voice')).FullName
+powershell -NoProfile -Command "Add-Type -AssemblyName System.Speech; `$v = New-Object System.Speech.Synthesis.SpeechSynthesizer; `$f = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, 'Sixteen', 'Mono'); foreach (`$t in @{call='Hey Casper'; time='what time is it'; talk='the weather is nice today'}.GetEnumerator()) { `$v.SetOutputToWaveFile('$dir\' + `$t.Key + '.wav', `$f); `$v.Speak(`$t.Value) }; `$v.Dispose()"
+Get-Process ghostling -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
+$env:GHOSTLING_MIC = Join-Path $dir 'mic.raw'
+[IO.File]::WriteAllText($conf, '{"lang":"en","name":"Casper","wake":true,"lastVersion":"0.9.1","updates":false}')
+$n = (Lines).Count; Start-Process $exe
+$heard = WaitFor '^voice ready' 120 $n; Check 'loads the speech model and listens' $heard $heard; Start-Sleep 2
+$a = (Ours | Measure-Object CPU -Sum).Sum; Start-Sleep 5; $now = Ours | Measure-Object CPU -Sum
+Write-Host ("LOAD with voice {0:n1}% of one core, {1:n0} MB private" -f (($now.Sum - $a) / 5 * 100), ((Ours | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB))
+function Hear { $script:n = (Lines).Count; python app/tests/raw.py $env:GHOSTLING_MIC 1 @args 3 }
+Hear "$dir/talk.wav"; Check 'other talk does not call him' (-not (WaitFor '^voice wake' 6 $n))
+Hear "$dir/call.wav" 1.2 "$dir/time.wav"; Check 'comes when called' (WaitFor '^voice wake' 8 $n); Start-Sleep -Milliseconds 800; Shot '7-listen'
+Check 'does what was said' (WaitFor '^say It is' 10 $n); Start-Sleep -Milliseconds 400; Shot '8-voice'
+Hear "$dir/call.wav" 7; Check 'and once more, with nothing to say' (WaitFor '^voice silence' 14 $n)
+Get-Process ghostling -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1; $env:GHOSTLING_MIC = $null; $n = (Lines).Count; Start-Process $exe
+Write-Host "NOTE the real microphone here: $(WaitFor '^voice (ready|nomic|error)' 15 $n)"
+
+# pictures of the real windows, for the project page
 foreach ($lang in 'en', 'ru') {
   Get-Process ghostling -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
   (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1

@@ -1,6 +1,6 @@
 [package]
 name = "ghostling"
-version = "1.0.0"
+version = "1.1.0"
 description = "A small pixel ghost that lives on your desktop"
 license = "MIT"
 edition = "2021"
@@ -21,10 +21,16 @@ reqwest = { version = "0.12", default-features = false, features = ["native-tls"
 sysinfo = { version = "0.37", default-features = false, features = ["system", "disk"] }
 starship-battery = "0.10"
 arboard = { version = "3", default-features = false }
+base64 = "0.22"
+bzip2 = "0.6"
+cpal = "0.18"
+sha2 = "0.11"
+sherpa-onnx = "=2.0.4"
+tar = "0.4"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", features = ["NSGeometry"] }
+objc2-foundation = { version = "0.3", features = ["NSDictionary", "NSGeometry", "NSString", "NSValue"] }
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.61", features = [
@@ -35,6 +41,7 @@ windows = { version = "0.61", features = [
   "Win32_System_Com_StructuredStorage",
   "Win32_System_Variant",
   "Win32_System_Shutdown",
+  "Win32_System_StationsAndDesktops",
   "Win32_System_SystemInformation",
   "Win32_UI_Input_KeyboardAndMouse",
   "Win32_UI_Shell",

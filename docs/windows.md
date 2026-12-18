@@ -12,6 +12,15 @@ Windows 10 and 11, 64-bit. No administrator rights needed: he is installed only 
 
 Starting together with the computer is in the settings, on the Behaviour page. Remove him like any program: Settings → Apps → Ghostling.
 
+## Call him by name
+
+Right-click him and switch on **Call by voice**. The first time he downloads a small speech model (24 MB for Russian, 57 MB for English). Then say "Hey, Boo" (or the name you gave him): he flies to your pointer and listens. Say what you want in one go or after a short pause.
+
+- Only this computer listens, offline. What you say after his name goes to the AI you chose, unless it is a simple command.
+- Does he miss your calls? Choose **Teach me my name** in his menu and say it four times.
+- He never takes the microphone of Bluetooth headphones: it would spoil their sound. He uses the built-in or a USB one.
+- He hears nothing? Open **Settings → Privacy & security → Microphone** and allow it for desktop apps.
+
 ## Updates
 
 When a new version is out, he flies up and asks. Press **Update**: he shows a progress bar, restarts and comes back new, with the same settings. Nothing is installed without your yes. He accepts only updates signed with this project's key.
@@ -20,6 +29,6 @@ When a new version is out, he flies up and asks. Press **Update**: he shows a pr
 
 - You cannot see him: look for the ghost next to the clock on the taskbar (sometimes behind the arrow) or start Ghostling again.
 - He hides during a full-screen game or film and comes back after it.
-- Voice, looking at the screen and finding files are not in this version yet.
+- Looking at the screen and finding files are not in this version yet.
 
 Something broke? Tell us in [Issues](https://github.com/Clowdyyy/desk-pet/issues) which Windows you have and what you did.

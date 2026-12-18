@@ -124,7 +124,11 @@ const PAGES = {
         ];
     }],
     behaviour: [tr('Поведение', 'Behaviour'), () => {
-        const name = el('input', {type: 'text', maxLength: 24, onchange: () => cleanName(name.value) && set({name: cleanName(name.value)})});
+        const name = el('input', {type: 'text', maxLength: 24, onchange: () => {
+            const n = cleanName(name.value);
+            if (n && n !== s.name)
+                set({name: n, wakeVariants: []}); // he learned to hear the old one
+        }});
         const auto = el('input', {type: 'checkbox', onchange: async () => {
             auto.checked = await call('autostart', {on: auto.checked}).catch(() => false);
         }});
@@ -137,7 +141,7 @@ const PAGES = {
         });
         return [
             title(tr('Знакомство', 'About him')),
-            group(entry(tr('Имя', 'Name'), name), choose('lang', BEHAVIOUR.lang, tr('Язык', 'Language'), '', () => location.reload()), line(tr('Запускать вместе с компьютером', 'Start with the computer'), '', auto)),
+            group(entry(tr('Имя (им же его зовут голосом)', 'Name (also how you call him by voice)'), name), choose('lang', BEHAVIOUR.lang, tr('Язык', 'Language'), '', () => location.reload()), line(tr('Запускать вместе с компьютером', 'Start with the computer'), '', auto)),
             title(tr('Движение', 'Movement')),
             group(toggle('onTop', tr('Поверх окон', 'Above windows'), tr('Иначе он живёт на рабочем столе, под окнами', 'Otherwise he lives on the desktop, under the windows')),
                 toggle('wander', tr('Летать по экрану', 'Fly around'), tr('Время от времени облетает экран и возвращается домой', 'From time to time he tours the screen and comes back home')),
@@ -219,6 +223,13 @@ function assistant() {
     const model = el('input', {type: 'text', value: s.aiModels[ai] ?? '', onchange: () => set({aiModels: {...s.aiModels, [ai]: model.value.trim()}})});
     const url = el('input', {type: 'text', value: s.aiUrl, onchange: () => set({aiUrl: url.value.trim()})});
     const keyLine = entry(tr('Ключ', 'Key'), key);
+    const forget = button(tr('Забыть', 'Forget'), () => set({wakeVariants: []})), names = line(tr('Как он слышит своё имя', 'How he hears his name'), ' ', forget);
+    const teach = action(tr('Научить его имени', 'Teach him his name'), tr('Плохо откликается? Скажи «Привет» и имя четыре раза', 'Does he miss your calls? Say “Hey” and his name four times'), 'next', () => tellPet('menu', 'train'));
+    redraw.push(() => {
+        names.hidden = !s.wakeVariants.length;
+        names.querySelector('small').textContent = s.wakeVariants.join(', ');
+        teach.hidden = !s.wake;
+    });
     shown();
     return [
         title(tr('Кто отвечает', 'Who answers'), tr('Простые команды он делает сам и без интернета. Остальное спрашивает у этого ИИ.', 'He does simple commands by himself, offline. Everything else he asks this AI.')),
@@ -227,8 +238,10 @@ function assistant() {
             get && action(ai === 'ollama' ? tr('Какие модели бывают', 'Which models there are') : tr('Получить ключ', 'Get a key'), get.replace('https://', ''), 'out', () => call('open_web', {url: get})),
             ai !== 'gemini' && entry(tr('Модель (пусто: выберу сам)', 'Model (empty: I choose)'), model), action(tr('Проверить связь', 'Test the connection'), '', 'next', test),
             choose('brain', BEHAVIOUR.brain, tr('Что важнее', 'What matters more'), tr('Быстрая модель отвечает около секунды, умная думает дольше', 'The fast model answers in about a second, the smart one thinks longer'))].filter(Boolean)),
-        el('p', {className: 'note', textContent: tr('Ключ хранится только на этом компьютере. К ИИ уходит то, что ты написал, и то, что он знает о себе: время, заряд, огоньки, наряд и напоминания. Буфер обмена уходит, только если ты его упомянул.',
-            'The key stays on this computer. The AI gets what you wrote and what he knows about himself: time, battery, flames, look and reminders. The clipboard is sent only when you mention it.')}),
+        title(tr('Голос', 'Voice')),
+        group(toggle('wake', tr('Звать голосом', 'Call him by voice'), tr('«Привет» и его имя. Слушает только этот компьютер, без интернета. В первый раз скачает 25 МБ', '“Hey” and his name. Only this computer listens, offline. Downloads 60 MB the first time')), teach, names),
+        el('p', {className: 'note', textContent: tr('Ключ хранится только на этом компьютере. К ИИ уходит то, что ты написал, и то, что он знает о себе: время, заряд, огоньки, наряд и напоминания. Буфер обмена уходит, только если ты его упомянул. Просьбу голосом Gemini получает записью, остальные ИИ текстом; всё, что сказано до имени, остаётся здесь.',
+            'The key stays on this computer. The AI gets what you wrote and what he knows about himself: time, battery, flames, look and reminders. The clipboard is sent only when you mention it. Gemini gets a spoken request as a recording, the others as text; nothing said before his name leaves this computer.')}),
     ];
 }
 

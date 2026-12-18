@@ -26,7 +26,7 @@ function say(text, {quote = '', ms = bubbleMs(text), frame = null} = {}) {
     show(ghost, 'say', [quote && el('p', 'dim', quote), el('p', '', text)], {ms});
 }
 $('card').addEventListener('click', e => {
-    if (['say', 'hint'].includes(cardKind()) && !getSelection().toString())
+    if (['say', 'hint', 'listen'].includes(cardKind()) && !getSelection().toString())
         close();
 });
 
@@ -43,6 +43,7 @@ function syncHits() {
     }
 }
 ghost.changed = syncHits;
+ghost.moved = () => position(ghost);
 new MutationObserver(syncHits).observe($('card'), {attributes: true, childList: true, subtree: true});
 
 // ---------- settings ----------
@@ -72,6 +73,7 @@ function apply(before = {}) {
     }
     mood();
     trayMenu();
+    syncVoice(before);
 }
 
 on('settings', raw => {
@@ -94,6 +96,7 @@ function visible() {
     call('show_pet', {on: !hide});
     mood();
     trayMenu();
+    syncVoice();
 }
 
 function mood() {
@@ -263,6 +266,7 @@ function info() {
 function openAsk() {
     if (busy)
         return say(errorReply('busy'));
+    called = false;
     const input = el('input');
     input.placeholder = tr(`Спроси меня, я ${s.name}`, `Ask me, I am ${s.name}`);
     input.maxLength = 2000;
@@ -294,9 +298,9 @@ const context = () => ({
     [tr('Напоминания', 'Reminders')]: s.reminders.map(r => r.text).join(', '),
 });
 
-async function ask(text) {
+async function ask(text, sound = '') {
     log(`ask ${text}`);
-    const q = quickCommand(text, s.name);
+    const q = text && quickCommand(text, s.name);
     if (q) {
         const done = await quick(q);
         if (done)
@@ -310,16 +314,16 @@ async function ask(text) {
         dots.textContent = '.'.repeat(n = n % 3 + 1);
         ghost.base(n === 1 ? 'look_r' : 'look_l');
     }, 450);
-    show(ghost, 'think', [el('p', 'dim', text), dots]);
+    show(ghost, 'think', [el('p', 'dim', text || '…'), dots]);
     try {
         const port = (path, body, beta) => call('ai_send', {ai: s.ai, path, body, beta});
         const clipboard = wantsClipboard(text) ? await call('clipboard') : null, fresh = Date.now() - history.lastAt < 10 * MIN ? history.turns : [];
-        const a = await askAI({port, ai: s.ai, model: s.aiModels[s.ai] ?? '', brain: s.brain, name: s.name, os: MAC ? 'macOS' : 'Windows', context: context(), history: fresh, text, clipboard});
+        const a = await askAI({port, ai: s.ai, model: s.aiModels[s.ai] ?? '', brain: s.brain, name: s.name, os: MAC ? 'macOS' : 'Windows', context: context(), history: fresh, text, sound, clipboard});
         const replies = [];
         for (const act of a.actions)
             replies.push(await run(act));
         const failed = replies.filter(r => r.bad).map(r => r.text), answer = failed.join('\n') || a.say || replies.map(r => r.text).join('\n') || tr('Хм, не знаю', 'Hm, I do not know');
-        history = pushHistory(pushHistory(history, 'user', text, Date.now()), 'model', answer, Date.now());
+        history = pushHistory(pushHistory(history, 'user', text || tr('(сказано голосом)', '(said aloud)'), Date.now()), 'model', answer, Date.now());
         log(`answer ${a.model}: ${a.actions.map(x => x.name).join() || 'no actions'}`);
         done();
         say(answer, {quote: text, frame: failed.length ? 'boo' : 'happy'});
@@ -403,14 +407,14 @@ async function move(place) {
 // ---------- the menu ----------
 const PARTS = [['glow', 'Свечение', 'Glow'], ['skin', 'Цвет тела', 'Body colour'], ['shape', 'Облик', 'Shape'], ['eyes', 'Глаза', 'Eyes'], ['hat', 'Шляпа', 'Hat'], ['face', 'На лицо', 'Face'],
     ['neck', 'На шею', 'Neck'], ['size', 'Размер', 'Size']];
-const SWITCHES = [['onTop', 'Поверх окон', 'Above windows'], ['wander', 'Летать по экрану', 'Fly around'], ['orbs', 'Огоньки', 'Flames']];
+const SWITCHES = [['onTop', 'Поверх окон', 'Above windows'], ['wander', 'Летать по экрану', 'Fly around'], ['orbs', 'Огоньки', 'Flames'], ['wake', 'Звать голосом', 'Call by voice']];
 function menuItems() {
     const away = Number.isFinite(s.hiddenUntil) && Date.now() < s.hiddenUntil, line = {};
     return [
         away ? {id: 'back', text: tr('Вернуть', 'Bring back')} : {id: 'ask', text: tr('Спросить…', 'Ask…')}, line,
         {text: tr('Внешность', 'Look'), items: [{id: 'random', text: tr('Удиви меня!', 'Surprise me!')}, line, ...PARTS.map(([part, ru, en]) => ({
             text: tr(ru, en), items: LOOK[part].map(([v]) => ({id: `look ${LOOK_KEY[part]} ${v}`, text: label(LOOK[part], v, lang()), checked: s[LOOK_KEY[part]] === v}))}))]},
-        ...SWITCHES.map(([k, ru, en]) => ({id: `toggle ${k}`, text: tr(ru, en), checked: !!s[k]})), line,
+        ...SWITCHES.map(([k, ru, en]) => ({id: `toggle ${k}`, text: tr(ru, en), checked: !!s[k]})), ...s.wake && !away ? [{id: 'train', text: tr('Научить меня моему имени', 'Teach me my name')}] : [], line,
         {id: 'key', text: tr('Вставить ключ ИИ из буфера', 'Paste the AI key')},
         {id: 'settings', text: tr('Настройки…', 'Settings…')},
         {id: 'update', text: news ? tr(`Обновить до ${news.version}`, `Update to ${news.version}`) : tr('Проверить обновления', 'Check for updates')}, line,
@@ -430,7 +434,7 @@ function pick(id) {
     log(`menu ${id}`);
     const [what, key, value] = id.split(' ');
     ({
-        ask: openAsk, back: () => change({hiddenUntil: null}), random: () => change(randomLook()), hide, quit: () => call('quit'), key: pasteKey,
+        ask: openAsk, back: () => change({hiddenUntil: null}), random: () => change(randomLook()), hide, quit: () => call('quit'), key: pasteKey, train,
         look: () => change({[key]: value, ...key === 'tint' && {dayGlow: false}}), toggle: () => change({[key]: !s[key]}),
         settings: () => call('open_settings', {page: id.split(' ')[1], title: tr('Призрачок', 'Ghostling')}), update: () => news ? offer() : checkUpdate(true),
     })[what]?.();
@@ -567,14 +571,177 @@ async function offer(now = true) {
         const b = document.querySelector('.btn.main').getBoundingClientRect(), k = ghost.screen().scale;
         log(`offer ${Math.round(ghost.x + (b.x + b.width / 2 - W / 2) * k)},${Math.round(ghost.y + (b.y + b.height / 2 - H / 2) * k)}`);
     };
+    close();
+    come(tell);
+}
+
+// flies up to you, his home stays
+async function come(then = null) {
     const cursor = await call('cursor').catch(() => null);
     await ghost.readScreens();
     if (!cursor || Math.hypot(cursor[0] - ghost.x, cursor[1] - ghost.y) < 400)
-        return tell();
+        return then?.();
     const m = ghost.screen(...cursor);
-    close();
-    ghost.fly(cursor[0] + 130 * m.scale, cursor[1] - 60 * m.scale, tell, true); // flies up to you, his home stays
+    visiting = true;
+    ghost.fly(cursor[0] + 130 * m.scale, cursor[1] - 60 * m.scale, then, true);
 }
+let visiting = false;
+function leave(ms) { // when all is said
+    ghost.later('leave', ms, () => {
+        if (busy || called || cardKind() || ghost.held || ghost.flying || ghost.waits('stay'))
+            return leave(2000);
+        if (visiting)
+            ghost.goHome();
+        visiting = false;
+    });
+}
+
+// ---------- called by name: voice.rs listens, here is what he does about it ----------
+let voice = '', called = false, training = null, justOn = false, fetching = Promise.resolve();
+const order = (what, names = null) => call('voice_order', {order: what, names}).catch(e => log(`voice: ${e}`));
+
+async function syncVoice(before = s) {
+    justOn = s.wake && (justOn || !before.wake);
+    const want = s.wake && !hidden ? `${lang()} ${s.name}` : '', l = lang();
+    if (want && want === voice && JSON.stringify(before.wakeVariants) !== JSON.stringify(s.wakeVariants))
+        order('names', s.wakeVariants);
+    if (want === voice)
+        return;
+    voice = want;
+    called = false;
+    training = null;
+    if (!want)
+        return call('voice_stop');
+    fetching = fetching.then(() => voice !== want || fetchVoice(l));
+    if (await fetching && voice === want)
+        call('voice_start', {name: s.name, lang: l, variants: s.wakeVariants});
+}
+
+// -> is the speech model here? The first time it comes from the internet
+let earBar = null;
+async function fetchVoice(l) {
+    if (await call('voice_ready', {lang: l}).catch(() => false))
+        return true;
+    const fill = el('i'), text = el('p', '', tr('Учусь слышать…', 'Learning to hear…')), box = el('div', 'bar wait');
+    box.append(fill);
+    show(ghost, 'load', [text, box]);
+    earBar = {fill, text, box};
+    log('voice load');
+    const error = await call('voice_load', {lang: l}).then(() => '', e => String(e) || 'error');
+    if (cardKind() === 'load')
+        close();
+    if (!error)
+        return true;
+    log(`voice load failed: ${error}`);
+    voice = '';
+    await change({wake: false});
+    say(tr('Не получилось скачать голос. Проверь интернет и включи ещё раз', 'Could not download the voice. Check the internet and switch it on again'), {frame: 'boo', ms: 9000});
+    return false;
+}
+on('voice-load', part => {
+    if (cardKind() !== 'load')
+        return;
+    earBar.box.classList.remove('wait');
+    earBar.fill.style.width = `${Math.floor(part * 78) * 3}px`;
+    earBar.text.textContent = tr(`Учусь слышать… ${Math.round(part * 100)}%`, `Learning to hear… ${Math.round(part * 100)}%`);
+});
+
+const LESSONS = 4;
+function train() {
+    if (busy || !voice)
+        return;
+    training = {misses: 0};
+    called = false;
+    order('train');
+    come();
+    lesson(tr(`Скажи «Привет, ${s.name}» ${LESSONS} раза, с паузами`, `Say “Hey, ${s.name}” ${LESSONS} times, with pauses`));
+}
+function lesson(text) {
+    show(ghost, 'listen', [el('p', '', text)]);
+    ghost.later('lesson', 40000, () => endLesson(tr('Ладно, потом доучимся', 'All right, we will finish later'), 'blink'));
+}
+function endLesson(text, frame) {
+    ghost.later('lesson');
+    training = null;
+    order('resume');
+    say(text, {frame});
+    leave(4000);
+}
+async function learned(m) {
+    if (!training)
+        return;
+    if (m.variant && !s.wakeVariants.includes(m.variant))
+        await change({wakeVariants: [...s.wakeVariants, m.variant].slice(-12)});
+    if (m.left <= 0)
+        endLesson(tr('Запомнил! Теперь зови меня', 'Got it! Now you can call me'), 'happy');
+    else if (!m.variant && ++training.misses >= 6)
+        endLesson(tr('Не разбираю. Попробуй поближе к микрофону', 'I cannot make it out. Try closer to the microphone'), 'boo');
+    else
+        lesson(m.variant ? tr(`Слышу! Ещё ${m.left}`, `I hear you! ${m.left} more`) : tr('Не разобрал, ещё раз', 'Did not catch it, once more'));
+}
+
+function missed() {
+    if (called) {
+        called = false;
+        ghost.base('idle');
+        say(tr('Не расслышал. Позови ещё раз', 'I did not catch that. Call me again'), {frame: 'blink', ms: 3000});
+        leave(3500);
+    }
+    ghost.later('listen');
+    order('resume');
+}
+
+on('voice', async m => {
+    log(`voice ${m.type} ${m.variant ?? m.mic ?? m.text ?? ''}`);
+    switch (m.type) {
+    case 'ready':
+        if (justOn && !busy && !typing())
+            say(tr(`Слушаю! Скажи «Привет, ${s.name}», и я прилечу`, `I am listening! Say “Hey, ${s.name}” and I will come`), {frame: 'happy', ms: 8000});
+        justOn = false;
+        return;
+    case 'nomic': {
+        const silent = m.text === 'only silence';
+        if (silent || justOn) {
+            say(!silent ? tr('Не нашёл микрофон. Микрофон блютус-наушников я не беру: от него портится звук', 'I found no microphone. I leave the one in Bluetooth headphones alone: it spoils their sound')
+                : MAC ? tr('Я ничего не слышу. Разреши мне микрофон: Системные настройки → Конфиденциальность и безопасность → Микрофон', 'I hear nothing. Allow me the microphone: System Settings → Privacy & Security → Microphone')
+                    : tr('Я ничего не слышу. Разреши микрофон: Параметры → Конфиденциальность и защита → Микрофон', 'I hear nothing. Allow the microphone: Settings → Privacy & security → Microphone'), {frame: 'boo', ms: 14000});
+        }
+        justOn = false;
+        return;
+    }
+    case 'error':
+        if (justOn)
+            say(tr('Голос не запустился', 'The voice did not start'), {frame: 'boo'});
+        justOn = false;
+        return;
+    case 'learned':
+        return learned(m);
+    case 'wake':
+        if (busy || hidden || training || ghost.held || ['ask', 'menu', 'update', 'load'].includes(cardKind()))
+            return; // busy with something else: the request is dropped below
+        called = true;
+        ghost.base('look_r');
+        ghost.hop();
+        show(ghost, 'listen', [el('p', '', tr('● Слушаю…', '● Listening…'))]);
+        ghost.later('listen', 20000, missed); // the microphone went away
+        come();
+        return;
+    case 'silence':
+        return missed();
+    case 'request':
+        if (called && !m.text && s.ai !== 'gemini')
+            return missed();
+        ghost.later('listen');
+        if (called && !busy) {
+            called = false;
+            ghost.base('idle');
+            close();
+            await ask(m.text, m.sound);
+            leave(4000);
+        }
+        order('resume');
+    }
+});
 
 on('news', n => {
     news = n;
@@ -711,5 +878,6 @@ if (s.lastVersion !== me) {
         }
     }, 900);
 }
+syncVoice();
 readLimits();
 setTimeout(checkUpdate, 20000);

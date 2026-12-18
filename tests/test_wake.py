@@ -1,5 +1,6 @@
 import array
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -72,6 +73,9 @@ class HintsTest(unittest.TestCase):
         self.assertEqual(W.split_word('щука', pieces), [])
         self.assertEqual(W.name_hints('асми', 'ru', pieces), ['\u2581а с ми', '\u2581при ве т \u2581а с ми', '\u2581э й \u2581а с ми'])
         self.assertEqual(W.name_hints('бу', 'ru', pieces), [])
+        english = {'\u2581C', 'as', 'per', '\u2581c', '\u2581He', 'y', '\u2581h', 'e'}
+        self.assertEqual(W.name_hints('casper', 'en', english), ['\u2581C as per', '\u2581He y \u2581C as per'])
+        self.assertEqual(W.name_hints('casper', 'en', english - {'\u2581C'}), ['\u2581c as per', '\u2581He y \u2581c as per'])
 
 
 class FakeRec:
@@ -140,6 +144,12 @@ class ListenerTest(unittest.TestCase):
         self.assertEqual((ear.state, ear.train_left), ('train', 3))
         ear.command('pause')
         self.assertEqual(ear.state, 'paused')
+
+
+class AppCases(unittest.TestCase):
+    def test_the_app_is_tested_with_our_answers(self):
+        tool = Path(__file__).resolve().parent.parent / 'tools/wake-cases.py'
+        self.assertEqual(subprocess.run([sys.executable, str(tool), '--check']).returncode, 0)
 
 
 if __name__ == '__main__':

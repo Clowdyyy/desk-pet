@@ -1,0 +1,3 @@
+# the speech library for Windows is built with the runtime inside, so everything else must be too
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-Ctarget-feature=+crt-static"]

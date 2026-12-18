@@ -95,3 +95,4 @@ button.line:focus-visible { outline-offset: -2px; }
 #toast { position: fixed; inset: auto 0 24px; margin: auto; width: fit-content; max-width: min(500px, 90vw); padding: 12px 20px; border-radius: 22px; background: #36363a; color: #fff; font-weight: 600; box-shadow: 0 2px 10px #0005; transition: opacity .2s, translate .2s; }
 #toast:empty { opacity: 0; translate: 0 20px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+[hidden] { display: none !important; }

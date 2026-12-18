@@ -23,7 +23,7 @@ The ghost, his looks and the simple commands are the same everywhere. What he ca
 | Typed questions to an AI | yes | yes | yes |
 | Opens apps, folders and sites; music, volume, lock | yes | yes | yes |
 | Updates himself | yes, without logging out | yes | yes |
-| Voice and coming when called | yes | not yet | not yet |
+| Voice and coming when called | yes | yes | yes |
 | Sees the screen, finds files, runs commands, reads mail | yes | not yet | not yet |
 
 ## What he does
@@ -31,7 +31,7 @@ The ghost, his looks and the simple commands are the same everywhere. What he ca
 - **Lives on the desktop.** He hovers, blinks, looks at your pointer, flies around, falls asleep when you leave and puts on headphones when music plays. He can visit all your monitors. Drag him anywhere, pet him, poke him.
 - **Does simple things at once.** "Louder", "open downloads", "pause", "remind me in 20 minutes to drink tea": no internet, no key, no waiting.
 - **Answers questions** with a free Gemini key, or through Claude, OpenAI, OpenRouter, Groq or Ollama. He opens apps and sites and plays music; on Linux he can also look at your screen and find files.
-- **Comes when called** (Linux only for now). Say "Hey, Boo" (or any name you give him). The name is recognised on your computer, offline.
+- **Comes when called.** Say "Hey, Boo" (or any name you give him). The name is recognised on your computer, offline.
 - **Takes care of you.** Breaks, water, lunch, rest for your eyes, time to sleep. Each reminder can be switched off.
 - **Is light.** On Linux hovering takes about 3% of one processor core. [Exact numbers](docs/linux.md#performance).
 - **Shows two flames.** The bigger the flame, the more is left.
@@ -64,7 +64,7 @@ Out of the box he is the classic ghost. From there: 5 shapes, 10 body colours, 1
 
 He does simple commands by himself. For questions choose an AI in the settings, on the Assistant page:
 
-| AI | Key | Hears your voice (Linux) | Sees the screen (Linux) |
+| AI | Key | Hears your voice | Sees the screen (Linux) |
 |---|---|---|---|
 | **Gemini** (the default) | [free](https://aistudio.google.com/apikey) | yes | yes |
 | **Claude** | [paid](https://platform.claude.com/settings/keys) | on the computer* | yes |
@@ -74,7 +74,7 @@ He does simple commands by himself. For questions choose an AI in the settings, 
 | **Ollama** | none, everything stays on your computer | on the computer* | depends on the model |
 | **Another server** with an OpenAI-compatible API | if it asks for one | on the computer* | depends on the model |
 
-\* Your computer recognises the speech; this needs `./install.sh --voice`.
+\* Your computer recognises the speech. On Linux this needs `./install.sh --voice`. On Windows and macOS only Gemini gets the recording, for all the others the computer recognises it.
 
 <p align="center"><img src="docs/assistant.en.png" alt="The Assistant page: which AI answers, its key and model" width="440"></p>
 
@@ -137,6 +137,6 @@ The ghost is drawn by code (`sprites.js`), there are no image files. To add a ha
 
 ## Thanks
 
-Voice: [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0), the Russian model by [Alpha Cephei](https://huggingface.co/alphacep/vosk-model-small-streaming-ru) (Apache 2.0), the English model by [Kroko](https://huggingface.co/Banafo/Kroko-ASR) (CC BY-SA). They are downloaded by the installer and are not part of this repository.
+Voice: [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0), the Russian model by [Alpha Cephei](https://huggingface.co/alphacep/vosk-model-small-streaming-ru) (Apache 2.0), the English model by [Kroko](https://huggingface.co/Banafo/Kroko-ASR) (CC BY-SA). The models are downloaded when you switch the voice on and are not part of this repository.
 
 The code is under the [MIT licence](LICENSE). This is a hobby project, not connected with Google, Anthropic, OpenAI, GNOME, Microsoft or Apple.

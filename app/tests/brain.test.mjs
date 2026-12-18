@@ -33,6 +33,18 @@ test('every service in the settings can be asked, and answers with words and fun
     }
 });
 
+test('a spoken request: Gemini hears the recording, the others get the words', async () => {
+    for (const ai of Object.keys(MODELS)) {
+        let sent = '';
+        const port = async (path, body) => path === '/models' ? reply({data: [{id: 'm'}]}) : (sent = JSON.stringify(body), reply(answers[ai]('Fine')));
+        await ask({...base, port, ai, sound: 'UklGSOUND'});
+        assert.equal(sent.includes('UklGSOUND'), ai === 'gemini', ai);
+        assert.ok(sent.includes('how are you'), ai);
+        await ask({...base, port, ai});
+        assert.ok(!sent.includes('inline_data'), ai);
+    }
+});
+
 test('models are the ones of the GNOME version', () => {
     const py = ['desk_pet_services.py', 'desk_pet_ask.py'].map(f => readFileSync(new URL(`../../extension/desk-pet@clowdy/${f}`, import.meta.url), 'utf8')).join('\n');
     for (const [ai, {fast, smart}] of Object.entries(MODELS)) {
