@@ -4,6 +4,7 @@ import {wantsClipboard, bubbleMs, normalizeAction, actionReply, errorReply, look
 import {quickCommand, quickSay, wordsToNumber} from '../extension/desk-pet@clowdy/quick.js';
 import {tr, setLang, pickLang} from '../extension/desk-pet@clowdy/i18n.js';
 import {watchFile} from '../extension/desk-pet@clowdy/filewatch.js';
+import {STEPS, isNew, words} from '../extension/desk-pet@clowdy/meeting.js';
 import * as O from '../extension/desk-pet@clowdy/options.js';
 import * as S from '../extension/desk-pet@clowdy/sprites.js';
 
@@ -464,5 +465,26 @@ eq([O.serviceOfKey('sk-ant-x'), O.serviceOfKey('sk-or-v1-x'), O.serviceOfKey('sk
             GLib.unlink(path);
             ok(calls > 0, JSON.stringify(Object.keys(opts)));
         }
+    },
+    the_first_meeting_is_for_new_people_only() {
+        const fresh = O.normalize(null, 'en');
+        ok(isNew(fresh), 'no settings');
+        ok(isNew(O.normalize({skin: 'mint', wake: true}, 'en')), 'dressed up before the first login');
+        for (const old of [{lastVersion: '1.0.0'}, {pos: {right: 1, top: 1}}, {wakeVariants: ['x']}, {lastMailUid: 5}])
+            ok(!isNew(O.normalize(old, 'en')), JSON.stringify(old));
+    },
+    the_first_meeting_has_words_for_every_step() {
+        for (const l of ['ru', 'en']) {
+            setLang(l);
+            for (const step of ['hi', ...STEPS, 'tips', 'later']) {
+                for (const o of [{}, {has: true}, {can: false}]) {
+                    const w = words(step, {name: 'Boo', ...o});
+                    ok(w.title && (w.yes || step === 'later'), `${l} ${step}`);
+                    ok(l === 'ru' || !/[а-яё]/i.test(Object.values(w).join()), `${step} in English`);
+                }
+            }
+        }
+        setLang('ru');
+        ok(words('voice', {can: false}).text.includes('./install.sh --voice'));
     },
 };

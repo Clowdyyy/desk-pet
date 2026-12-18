@@ -175,6 +175,6 @@ if uuid in off:
 PY
 
 say ""
-say "desk-pet is installed. Log out and back in: he will be waiting in the corner."
+say "desk-pet is installed. Log out and back in, and he will come to you."
 say "Right-click him for the menu. Settings are also in your apps: Ghostling."
 [ -z "$VOICE" ] || say "Voice: switch on 'Call by voice' in his menu, then 'Teach me my name'."

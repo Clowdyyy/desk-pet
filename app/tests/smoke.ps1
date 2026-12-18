@@ -46,6 +46,8 @@ function Owner($x, $y) { (Get-Process -Id ([U]::Owner($x, $y)) -ErrorAction Sile
 Start-Process $Old -ArgumentList '/S' -Wait
 $exe = Join-Path $env:LOCALAPPDATA 'Ghostling\ghostling.exe'
 Check 'installed for this user' (Test-Path $exe)
+$conf = Join-Path $env:APPDATA 'io.github.clowdyyy.ghostling\settings.json'; New-Item -ItemType Directory -Force (Split-Path $conf) | Out-Null
+[IO.File]::WriteAllText($conf, '{"lastVersion":"0.0.1"}') # as somebody who already knows him; the first meeting is further down
 Go 200 200
 $front = [U]::GetForegroundWindow()
 Start-Process $exe
@@ -91,7 +93,6 @@ if ($offer) {
 Check 'keeps his settings' ((Get-Content (Join-Path $env:APPDATA 'io.github.clowdyyy.ghostling\settings.json') -Raw) -match '"pos"')
 
 # called by name, with a voice this Windows makes itself; the speech model comes from the internet as for everybody
-$conf = Join-Path $env:APPDATA 'io.github.clowdyyy.ghostling\settings.json'
 $dir = (New-Item -ItemType Directory -Force (Join-Path $env:TEMP 'voice')).FullName
 powershell -NoProfile -Command "Add-Type -AssemblyName System.Speech; `$v = New-Object System.Speech.Synthesis.SpeechSynthesizer; `$f = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, 'Sixteen', 'Mono'); foreach (`$t in @{call='Hey Casper'; time='what time is it'; talk='the weather is nice today'}.GetEnumerator()) { `$v.SetOutputToWaveFile('$dir\' + `$t.Key + '.wav', `$f); `$v.Speak(`$t.Value) }; `$v.Dispose()"
 Get-Process ghostling -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
@@ -108,6 +109,23 @@ Check 'does what was said' (WaitFor '^say It is' 10 $n); Start-Sleep -Millisecon
 Hear "$dir/call.wav" 7; Check 'and once more, with nothing to say' (WaitFor '^voice silence' 14 $n)
 Get-Process ghostling -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1; $env:GHOSTLING_MIC = $null; $n = (Lines).Count; Start-Process $exe
 Write-Host "NOTE the real microphone here: $(WaitFor '^voice (ready|nomic|error)' 15 $n)"
+
+# the very first start: flies in, says hello, asks for a name
+foreach ($lang in 'en', 'ru') {
+  Get-Process ghostling -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
+  (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1
+  [IO.File]::WriteAllText($conf, "{`"lang`":`"$lang`",`"updates`":false}")
+  $n = (Lines).Count; Start-Process $exe
+  $card = WaitFor '^meeting card hi' 30 $n; Check "flies in and says hello ($lang)" $card $card; Start-Sleep 1; Shot "m-1-hi-$lang"
+  if (-not ($card -match '(-?\d+),(-?\d+)$')) { continue }
+  Go ([int]$Matches[1]) ([int]$Matches[2]); Press $true; Press $false
+  $card = WaitFor '^meeting card name' 5 $n; Check 'asks for a name' $card $card; Start-Sleep -Milliseconds 600
+  if (-not ($card -match '(-?\d+),(-?\d+)$')) { continue }
+  Go ([int]$Matches[1]) ([int]$Matches[2]); Press $true; Press $false; Start-Sleep -Milliseconds 900
+  [System.Windows.Forms.SendKeys]::SendWait('Casper'); Start-Sleep -Milliseconds 400; Shot "m-2-name-$lang"
+  [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Check 'goes on to the look' (WaitFor '^meeting card look' 5 $n); Start-Sleep -Milliseconds 600; Shot "m-3-look-$lang"
+  Check 'has the new name' ((Get-Content $conf -Raw) -match '"name": *"Casper"')
+}
 
 # pictures of the real windows, for the project page
 foreach ($lang in 'en', 'ru') {

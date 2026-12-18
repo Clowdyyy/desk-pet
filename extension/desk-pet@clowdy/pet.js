@@ -627,7 +627,7 @@ export class PetActor {
                 facing = dir;
                 this.setFrame(dir < 0 ? 'look_l' : 'look_r', ms - elapsed + 60);
             }
-            if (this._settings.trail && elapsed - sparkAt > 55 && Math.hypot(p[0] - last[0], p[1] - last[1]) > 0.8 * sf) {
+            if ((this._settings.trail || this.sparkle) && elapsed - sparkAt > 55 && Math.hypot(p[0] - last[0], p[1] - last[1]) > 0.8 * sf) {
                 sparkAt = elapsed;
                 this._spark();
             }

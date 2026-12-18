@@ -10,6 +10,8 @@ EXT="$T/data/gnome-shell/extensions"
 mkdir -p "$EXT"
 rm -rf "${EXT:?}/desk-pet@clowdy" "${EXT:?}/wtest@clowdy" "${T:?}/config/desk-pet.json" "${T:?}/config/desk-pet" "${T:?}"/petdata/* "${T:?}"/out/*
 cp -a "$REPO/extension/desk-pet@clowdy" "$EXT/"
+# as somebody who already knows him; FRESH=1: the very first start
+[ -n "${FRESH:-}" ] || python3 -I -c 'import json, sys; print(json.dumps({"lastVersion": json.load(open(sys.argv[1]))["version-name"]}))' "$REPO/extension/desk-pet@clowdy/metadata.json" > "$T/config/desk-pet.json"
 [ -n "${SEED_SETTINGS:-}" ] && cp "$SEED_SETTINGS" "$T/config/desk-pet.json"
 # his settings app, unless NO_APP=1 (then GNOME's Extensions shows the window)
 mkdir -p "$T/data/applications"

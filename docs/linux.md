@@ -12,7 +12,7 @@ cd desk-pet
 ./install.sh
 ```
 
-Log out and back in: he will be waiting in the corner. Right-click him for the menu. The settings are an app of their own, **Ghostling**, in your app list.
+Log out and back in: he flies in, says hello and helps you set him up (a name, a look, a key for the AI, the voice). Every question can be skipped, and **Meet me again** in his menu brings them back. Right-click him for the menu. The settings are an app of their own, **Ghostling**, in your app list.
 
 Extras, add them now or later:
 

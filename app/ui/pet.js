@@ -10,6 +10,9 @@ import {CAN, ask as askAI} from './brain.js';
 import {W, H, Ghost, rnd} from './ghost.js';
 import {buttons, cardKind, close, colours, el, position, show} from './card.js';
 import {paint} from './draw.js';
+import {Meeting} from './meet.js';
+import {MENU, isNew} from './shared/meeting.js';
+import {check} from './brain.js';
 
 const $ = id => document.getElementById(id);
 const MIN = 60000, AWAY_MS = 5 * MIN;
@@ -17,6 +20,14 @@ let s = await load();
 const ghost = new Ghost(s), me = await version();
 let status = {idle: 0}, limits = null, asleep = false, full = false, hidden = false, busy = false, views = [null, null];
 let history = {turns: [], lastAt: 0};
+const meeting = new Meeting(ghost, {s, change, say, pasteKey: tell => pasteKey(tell), keys: () => takeKeys(), listening: () => !!voice, train: () => train(),
+    stopTraining: () => {
+        ghost.later('lesson');
+        if (training)
+            order('resume');
+        training = null;
+    },
+    home: ms => ghost.later('leave', ms, () => ghost.held || ghost.goHome())});
 
 // ---------- saying things ----------
 function say(text, {quote = '', ms = bubbleMs(text), frame = null} = {}) {
@@ -91,8 +102,10 @@ function visible() {
         return;
     hidden = hide;
     log(hide ? 'hidden' : 'shown');
-    if (hide)
+    if (hide) {
+        meeting.close();
         close();
+    }
     call('show_pet', {on: !hide});
     mood();
     trayMenu();
@@ -264,6 +277,8 @@ function info() {
 
 // ---------- asking ----------
 function openAsk() {
+    if (!meeting.interrupt())
+        return;
     if (busy)
         return say(errorReply('busy'));
     called = false;
@@ -287,7 +302,7 @@ function openAsk() {
     takeKeys().then(() => setTimeout(() => input.focus(), 30));
     log('ask open');
 }
-const typing = () => ['ask', 'menu'].includes(cardKind()); // while these are open he has the keyboard
+const typing = () => ['ask', 'menu'].includes(cardKind()) || meeting.typing; // while these are open he has the keyboard
 // a Mac does not always hand over the keyboard at once, least of all after a right click: asks again
 async function takeKeys(tries = 8) {
     await call('keyboard', {on: true});
@@ -428,6 +443,7 @@ function menuItems() {
         ...SWITCHES.map(([k, ru, en]) => ({id: `toggle ${k}`, text: tr(ru, en), checked: !!s[k]})), ...s.wake && !away ? [{id: 'train', text: tr('Научить меня моему имени', 'Teach me my name')}] : [], line,
         {id: 'key', text: tr('Вставить ключ ИИ из буфера', 'Paste the AI key')},
         {id: 'settings', text: tr('Настройки…', 'Settings…')},
+        ...away ? [] : [{id: 'meet', text: MENU()}],
         {id: 'update', text: news ? tr(`Обновить до ${news.version}`, `Update to ${news.version}`) : tr('Проверить обновления', 'Check for updates')}, line,
         ...away ? [] : [{id: 'hide', text: tr('Спрятать до завтра', 'Hide until tomorrow')}],
         {id: 'quit', text: tr('Выйти', 'Quit')},
@@ -445,7 +461,7 @@ function pick(id) {
     log(`menu ${id}`);
     const [what, key, value] = id.split(' ');
     ({
-        ask: openAsk, back: () => change({hiddenUntil: null}), random: () => change(randomLook()), hide, quit: () => call('quit'), key: pasteKey, train,
+        ask: openAsk, back: () => change({hiddenUntil: null}), random: () => change(randomLook()), hide, quit: () => call('quit'), key: () => pasteKey(), train, meet: () => meeting.start(),
         look: () => change({[key]: value, ...key === 'tint' && {dayGlow: false}}), toggle: () => change({[key]: !s[key]}),
         settings: () => call('open_settings', {page: id.split(' ')[1], title: tr('Призрачок', 'Ghostling')}), update: () => news ? offer() : checkUpdate(true),
     })[what]?.();
@@ -535,14 +551,28 @@ function hide() {
     change({hiddenUntil: t.getTime()});
 }
 
-async function pasteKey() {
+// tell: how to say what came of it
+async function pasteKey(tell = say) {
     const text = (await call('clipboard')).trim();
     if (!looksLikeKey(text))
-        return say(keyProblem(text), {frame: 'boo'});
+        return tell(keyProblem(text), {frame: 'boo'});
     const found = serviceOfKey(text), ai = found === 'gemini' && !text.startsWith('AIza') && s.ai !== 'ollama' || s.ai === 'custom' ? s.ai : found;
     await call('key_set', {ai, key: text});
     await change({ai});
-    say(tr(`Ключ ${serviceName(ai)} сохранил. Спрашивай!`, `Saved the ${serviceName(ai)} key. Ask me!`), {frame: 'happy'});
+    const n = serviceName(ai);
+    tell(tr('Проверяю ключ…', 'Checking the key…'), {frame: 'look_l', ms: 20000});
+    try {
+        await check((path, body, beta) => call('ai_send', {ai, path, body, beta}), ai, s.aiModels[ai] ?? '');
+        tell(tr(`Ключ ${n} работает! Щёлкни по мне и спрашивай`, `The ${n} key works! Click me and ask`), {frame: 'happy'});
+    } catch (e) {
+        log(`key check: ${e?.kind ?? e}`);
+        if (e?.kind === 'badkey') {
+            await call('key_set', {ai, key: ''});
+            tell(tr(`${n} не принял этот ключ. Скопируй его ещё раз целиком`, `${n} did not accept this key. Copy the whole key again`), {frame: 'boo'});
+        } else {
+            tell(tr('Ключ сохранил, но: ', 'The key is saved, but: ') + errorReply(e?.kind, ai), {frame: 'boo'});
+        }
+    }
 }
 
 // ---------- updates: he brings the news himself ----------
@@ -566,7 +596,9 @@ async function checkUpdate(asked = false) {
 }
 
 async function offer(now = true) {
-    if (!now && (hidden || asleep || busy || ghost.held || cardKind()))
+    if (now)
+        meeting.close();
+    if (!now && (hidden || asleep || busy || ghost.held || meeting.isOpen || cardKind()))
         return ghost.later('offer', MIN / 2, () => offer(false)); // not a good moment
     const tell = () => {
         ghost.hop();
@@ -646,6 +678,7 @@ async function fetchVoice(l) {
     log(`voice load failed: ${error}`);
     voice = '';
     await change({wake: false});
+    meeting.voice('over');
     say(tr('Не получилось скачать голос. Проверь интернет и включи ещё раз', 'Could not download the voice. Check the internet and switch it on again'), {frame: 'boo', ms: 9000});
     return false;
 }
@@ -664,7 +697,8 @@ function train() {
     training = {misses: 0};
     called = false;
     order('train');
-    come();
+    if (!meeting.isOpen) // then he is in front of everybody already
+        come();
     lesson(tr(`Скажи «Привет, ${s.name}» ${LESSONS} раза, с паузами`, `Say “Hey, ${s.name}” ${LESSONS} times, with pauses`));
 }
 function lesson(text) {
@@ -676,7 +710,8 @@ function endLesson(text, frame) {
     training = null;
     order('resume');
     say(text, {frame});
-    leave(4000);
+    if (!meeting.voice('over'))
+        leave(4000);
 }
 async function learned(m) {
     if (!training)
@@ -706,13 +741,15 @@ on('voice', async m => {
     log(`voice ${m.type} ${m.variant ?? m.mic ?? m.text ?? ''}`);
     switch (m.type) {
     case 'ready':
-        if (justOn && !busy && !typing())
+        if (!meeting.voice('ready') && justOn && !busy && !typing() && !meeting.isOpen)
             say(tr(`Слушаю! Скажи «Привет, ${s.name}», и я прилечу`, `I am listening! Say “Hey, ${s.name}” and I will come`), {frame: 'happy', ms: 8000});
         justOn = false;
         return;
     case 'nomic': {
         const silent = m.text === 'only silence';
-        if (silent || justOn) {
+        if (meeting.voice('over'))
+            training = null;
+        if ((silent || justOn) && (!meeting.isOpen || meeting.lesson)) {
             say(!silent ? tr('Не нашёл микрофон. Микрофон блютус-наушников я не беру: от него портится звук', 'I found no microphone. I leave the one in Bluetooth headphones alone: it spoils their sound')
                 : MAC ? tr('Я ничего не слышу. Разреши мне микрофон: Системные настройки → Конфиденциальность и безопасность → Микрофон', 'I hear nothing. Allow me the microphone: System Settings → Privacy & Security → Microphone')
                     : tr('Я ничего не слышу. Разреши микрофон: Параметры → Конфиденциальность и защита → Микрофон', 'I hear nothing. Allow the microphone: Settings → Privacy & security → Microphone'), {frame: 'boo', ms: 14000});
@@ -721,6 +758,7 @@ on('voice', async m => {
         return;
     }
     case 'error':
+        meeting.voice('over');
         if (justOn)
             say(tr('Голос не запустился', 'The voice did not start'), {frame: 'boo'});
         justOn = false;
@@ -728,7 +766,7 @@ on('voice', async m => {
     case 'learned':
         return learned(m);
     case 'wake':
-        if (busy || hidden || training || ghost.held || ['ask', 'menu', 'update', 'load'].includes(cardKind()))
+        if (busy || hidden || training || ghost.held || ['ask', 'menu', 'update', 'load'].includes(cardKind()) || !meeting.interrupt())
             return; // busy with something else: the request is dropped below
         called = true;
         ghost.base('look_r');
@@ -801,7 +839,7 @@ async function minute() {
         since.active = null;
     else
         since.active ??= now;
-    if (hidden || asleep || busy || cardKind() || ghost.held || ghost.flying)
+    if (hidden || asleep || busy || cardKind() || meeting.isOpen || ghost.held || ghost.flying)
         return;
     if (s.wander && now > since.wander && ghost.resting) {
         since.wander = now + rnd(25, 60) * MIN;
@@ -840,7 +878,7 @@ async function minute() {
 
 setInterval(() => { // reminders, to the second
     const {due, rest} = splitReminders(s.reminders, Date.now());
-    if (!due.length || busy || cardKind() === 'update')
+    if (!due.length || busy || meeting.isOpen || cardKind() === 'update')
         return;
     if (hidden && !full)
         change({hiddenUntil: null});
@@ -854,7 +892,7 @@ setInterval(checkUpdate, 6 * 60 * MIN);
 setInterval(async () => { // a monitor was unplugged, or the resolution changed
     const before = JSON.stringify(ghost.screens);
     await ghost.readScreens();
-    if (JSON.stringify(ghost.screens) !== before && !ghost.held && !ghost.flying) {
+    if (JSON.stringify(ghost.screens) !== before && !ghost.held && !ghost.flying && !meeting.isOpen) {
         ghost.look();
         ghost.put(...ghost.home());
         position(ghost);
@@ -863,11 +901,12 @@ setInterval(async () => { // a monitor was unplugged, or the resolution changed
 }, 4000);
 
 // ---------- hello ----------
+const fresh = isNew(s);
 paint($('zzz'), icon('zzz'));
 paint($('clock'), icon('clock'));
 colours(s);
 await ghost.readScreens();
-await ghost.put(...ghost.home());
+await ghost.put(...fresh ? meeting.away() : ghost.home());
 await readStatus();
 call('set_layer', {top: s.onTop});
 trayMenu();
@@ -880,10 +919,9 @@ if (s.lastVersion !== me) {
     const first = !s.lastVersion;
     await change({lastVersion: me, later: 0, ...first && {name: s.name}});
     setTimeout(() => {
-        if (first) {
-            say(tr(`Привет! Я ${s.name}. Щёлкни по мне, чтобы спросить, правой кнопкой открой меню, а ещё меня можно таскать`,
-                `Hi! I am ${s.name}. Click me to ask, right-click for the menu, and you can carry me around`), {frame: 'happy', ms: 14000});
-        } else {
+        if (fresh) {
+            meeting.start();
+        } else if (!first) {
             ghost.spin(1, () => ghost.frame('happy', 2500));
             say(tr(`Я обновился до ${me}! Спасибо`, `I am updated to ${me}! Thank you`), {ms: 8000});
         }

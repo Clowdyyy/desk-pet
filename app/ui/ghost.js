@@ -304,7 +304,7 @@ export class Ghost {
                 facing = dir;
                 this.frame(dir < 0 ? 'look_l' : 'look_r', ms - t + 60);
             }
-            if (this.s.trail && t - sparkAt > 55 && Math.hypot(p[0] - last[0], p[1] - last[1]) > 0.8 * sf) {
+            if ((this.s.trail || this.sparkle) && t - sparkAt > 55 && Math.hypot(p[0] - last[0], p[1] - last[1]) > 0.8 * sf) {
                 sparkAt = t;
                 this._spark();
             }

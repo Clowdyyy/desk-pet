@@ -4,11 +4,12 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {LOOK, LOOK_KEY, label} from './options.js';
 import {tr, lang} from './i18n.js';
+import {MENU} from './meeting.js';
 
 const PARTS = [['glow', 'Свечение', 'Glow'], ['skin', 'Цвет тела', 'Body colour'], ['shape', 'Облик', 'Shape'], ['hat', 'Шляпа', 'Hat'],
     ['face', 'На лицо', 'Face'], ['neck', 'На шею', 'Neck'], ['size', 'Размер', 'Size']];
 
-// on: {look({key: value}), random(), toggle(key, val), ask(), train(), pasteKey(), settings(), hide(), update(), news()}
+// on: {look({key: value}), random(), toggle(key, val), ask(), train(), pasteKey(), settings(), hide(), update(), news(), meet()}
 export class PetMenu {
     constructor(sourceActor, settings, on) {
         this._s = settings;
@@ -65,6 +66,7 @@ export class PetMenu {
         this._key = this._item(tr('Вставить ключ ИИ из буфера', 'Paste the AI key'), () => on.pasteKey());
         this._item(tr('Настройки…', 'Settings…'), () => on.settings());
         this._update = this._item('', () => on.update());
+        this._item(MENU(), () => on.meet());
         this._item(tr('Спрятать до завтра', 'Hide until tomorrow'), () => on.hide());
         this.sync();
     }

@@ -35,7 +35,7 @@ const POWER_CMD = {
 };
 const WEEKDAYS = ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'];
 
-// host: {pet(), settings, save(), ctx(), context() -> {label: value}, battery(), petAction(a), hide()}
+// host: {pet(), settings, save(), ctx(), context() -> {label: value}, battery(), petAction(a), hide(), free()}
 export class Jarvis {
     constructor(dir, host) {
         this._dir = dir;
@@ -52,7 +52,7 @@ export class Jarvis {
 
     open() {
         const pet = this._host.pet();
-        if (!pet || this._box)
+        if (!pet || this._box || !this._host.free())
             return;
         if (this._busy) {
             this._say(errorReply('busy'), 'blink', 2500);
@@ -474,7 +474,8 @@ export class Jarvis {
     }
 
     // ---------- his name in this voice: said a few times, remembered ----------
-    train() {
+    // onStep(done): after every thing he heard; done: the lesson is over
+    train(onStep = null) {
         const pet = this._host.pet();
         if (!pet || this._busy)
             return;
@@ -482,7 +483,7 @@ export class Jarvis {
             this._say(tr('Голос не установлен.\nЗапусти ./install.sh --voice', 'Voice is not installed.\nRun ./install.sh --voice'), 'sleepy', 6000);
             return;
         }
-        this._training = {left: TRAIN_TIMES, misses: 0};
+        this._training = {left: TRAIN_TIMES, misses: 0, onStep};
         this._wakeSend(`train ${TRAIN_TIMES}`);
         const name = this._host.settings.name;
         summon(this._host.ctx(), () => this._say(tr(`Скажи «Привет, ${name}» ${TRAIN_TIMES} раза, с паузами`, `Say “Hey, ${name}” ${TRAIN_TIMES} times, with pauses`), 'look_r', 30000));
@@ -508,6 +509,24 @@ export class Jarvis {
         } else {
             this._say(msg.variant ? tr(`Слышу! Ещё ${msg.left}`, `I hear you! ${msg.left} more`) : tr('Не разобрал, ещё раз', 'Did not catch it, once more'), msg.variant ? 'happy' : 'blink', 20000);
         }
+        t.onStep?.(!this._training);
+    }
+
+    stopTraining() {
+        if (!this._training)
+            return;
+        this._training = null;
+        this._wakeResume();
+    }
+
+    get canHear() {
+        return GLib.file_test(WAKE_PY, GLib.FileTest.IS_EXECUTABLE);
+    }
+
+    // can he ask anybody? Some services work without a key
+    get hasKey() {
+        const {ai} = this._host.settings;
+        return ai === 'ollama' || ai === 'custom' || GLib.file_test(keyPath(ai), GLib.FileTest.EXISTS);
     }
 
     _onWake(msg) {
@@ -525,7 +544,7 @@ export class Jarvis {
             this._onLearned(msg);
             return;
         case 'wake':
-            if (!pet || this._busy || this._box || this._rec)
+            if (!pet || this._busy || this._box || this._rec || !this._host.free())
                 return; // busy with something else: the request is dropped below
             this._wakeActive = true;
             console.log('desk-pet: wake word heard');
@@ -575,7 +594,7 @@ export class Jarvis {
 
     startListening() {
         const pet = this._host.pet();
-        if (!pet || this._busy || this._box || this._rec)
+        if (!pet || this._busy || this._box || this._rec || !this._host.free())
             return;
         try {
             GLib.mkdir_with_parents(RUN_DIR, 0o700);

@@ -19,6 +19,8 @@ import {Jarvis} from './jarvis.js';
 import {placeXY} from './asklogic.js';
 import {LOOK_KEY, randomLook, dayGlow} from './options.js';
 import {Updates} from './updates.js';
+import {Meeting} from './meet.js';
+import {isNew} from './meeting.js';
 import {tr} from './i18n.js';
 
 const NAMES = {claude: 'Claude', codex: 'Codex'};
@@ -50,20 +52,36 @@ export default class DeskPet extends Extension {
             battery: () => this._state.battery,
             petAction: a => this._petAction(a),
             hide: () => this._hideUntilTomorrow(),
+            free: () => !this._updates?.isOpen && (this._meeting?.interrupt() ?? true),
         });
         this._updates = new Updates(this, {
             ctx: () => this._ctx(),
             change: c => this._change(c),
             say: (text, ms) => this._say(text, ms),
             // not a good moment for news
-            busy: () => !this._pet || this._state.idle || this._state.locked || this._pet._dragging || this._pet.flying || visiting() ||
+            busy: () => !this._pet || this._state.idle || this._state.locked || this._pet._dragging || this._pet.flying || visiting() || this._meeting?.isOpen ||
                 this._menu?.menu.isOpen || this._jarvis?.isOpen || !!bubbleActor(),
+        });
+        this._meeting = new Meeting({
+            ctx: () => this._ctx(),
+            change: c => this._change(c),
+            say: (text, ms) => this._say(text, ms),
+            begun: () => this._updates.greet(), // from now on he is no longer new here
+            locked: () => this._state.locked,
+            hasKey: () => this._jarvis.hasKey,
+            canHear: () => this._jarvis.canHear,
+            pasteKey: cb => this._jarvis.pasteKey(cb),
+            train: cb => this._jarvis.train(cb),
+            stopTraining: () => this._jarvis?.stopTraining(),
         });
         if (this._isHidden())
             return;
         this._create();
         this._jarvis?.setWake(!!this._settings.wake);
-        this._updates.greet();
+        if (isNew(this._settings))
+            this._meeting.wait();
+        else
+            this._updates.greet();
     }
 
     _isHidden() {
@@ -137,6 +155,10 @@ export default class DeskPet extends Extension {
             hide: () => this._hideUntilTomorrow(),
             update: () => this._updates.ask(),
             news: () => this._updates?.news,
+            meet: () => {
+                this._updates.close();
+                this._meeting.start();
+            },
         });
         this._sources = new Sources({
             idle: v => {
@@ -441,7 +463,7 @@ export default class DeskPet extends Extension {
             this._wanderId = 0;
             const st = this._state, p = this._pet;
             if (p && this._settings.wander && !st.idle && !st.locked && !st.timer && !this._covered &&
-                !p.flying && !visiting() && !p._dragging && !this._menu?.menu.isOpen && !this._jarvis?.isOpen && !this._updates?.isOpen)
+                !p.flying && !visiting() && !p._dragging && !this._menu?.menu.isOpen && !this._jarvis?.isOpen && !this._updates?.isOpen && !this._meeting?.isOpen)
                 p.wander();
             if (this._pet)
                 this._scheduleWander();
@@ -460,7 +482,7 @@ export default class DeskPet extends Extension {
     }
 
     _ctx() {
-        return {pet: this._pet, dir: this.path, settings: this._settings, busy: !!this._updates?.isOpen};
+        return {pet: this._pet, dir: this.path, settings: this._settings, busy: !!(this._updates?.isOpen || this._meeting?.isOpen)};
     }
 
     _say(text, ms = 4000) {
@@ -651,6 +673,7 @@ export default class DeskPet extends Extension {
         this._metricId = 0;
         hideBubble(false);
         this._updates?.close();
+        this._meeting?.close();
         destroyPeek();
         this._syncSway(false);
         this._sources?.destroy();
@@ -674,6 +697,7 @@ export default class DeskPet extends Extension {
         this._destroyPet();
         this._updates?.destroy();
         this._updates = null;
+        this._meeting = null;
         hideUndo(false);
         clearTextures();
         this._settings = null;

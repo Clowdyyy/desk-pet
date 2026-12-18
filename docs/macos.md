@@ -8,7 +8,7 @@ macOS 11 and newer, Apple and Intel processors.
 
 1. Download `Ghostling-…-macos.dmg` from the [releases page](https://github.com/Clowdyyy/desk-pet/releases/latest), open it and drag **Ghostling** to Applications.
 2. Start it. macOS will say it cannot check the program: it has no paid Apple signature. Open **System Settings → Privacy & Security** and press **Open Anyway** at the bottom. You do this once.
-3. The ghost appears in the corner. Click him to ask, right-click for the menu, hold and carry him where you like.
+3. The ghost flies in, says hello and helps you set him up: a name, a look, a key for the AI, the voice. Every question can be skipped, and **Meet me again** in his menu brings them back. Then click him to ask, right-click for the menu, hold and carry him where you like.
 
 Starting together with the computer is in the settings, on the Behaviour page. To remove him, quit from his menu and drag Ghostling from Applications to the Bin.
 

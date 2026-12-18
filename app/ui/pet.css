@@ -31,6 +31,15 @@ canvas { display: block; image-rendering: pixelated; }
 .card input { display: block; width: 292px; border: 0; outline: 0; padding: 3px 2px; font: inherit; font-size: 14.5px; color: var(--text); background: none; user-select: text; -webkit-user-select: text; }
 .card input::placeholder { color: var(--dim); opacity: 1; }
 .row { display: flex; gap: 6px; margin: 8px 0 2px; justify-content: flex-end; }
+/* the first meeting */
+.top { display: flex; gap: 8px; align-items: flex-start; }
+.top p { flex: 1; }
+.card .top .dim { margin: 1px 0 0; }
+.close { margin: -2px -5px 0 0; padding: 0 5px; border: 0; border-radius: 2px; background: none; color: var(--dim); font: inherit; font-size: 16px; line-height: 22px; cursor: pointer; }
+.close:hover { background: #2b344022; }
+.close:focus-visible { outline: 2px solid var(--text); }
+.card .small { max-width: 330px; }
+.card input.name { width: 100%; min-width: 300px; margin-top: 7px; padding: 4px 8px; border: 2px solid var(--border); border-radius: 3px; }
 .btn { border: 2px solid var(--border); border-radius: 2px; padding: 3px 12px; font: inherit; font-size: 13.5px; color: var(--text); background: none; cursor: pointer; }
 .btn.main { background: var(--text); border-color: var(--text); color: var(--bg); }
 .btn:hover { filter: brightness(1.07); }

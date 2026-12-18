@@ -8,7 +8,7 @@ Windows 10 and 11, 64-bit. No administrator rights needed: he is installed only 
 
 1. Download `Ghostling-…-windows-setup.exe` from the [releases page](https://github.com/Clowdyyy/desk-pet/releases/latest) and run it.
 2. Windows may show a blue window, "Windows protected your PC". The program has no paid publisher signature, so Windows does not know it. Press **More info**, then **Run anyway**.
-3. The ghost appears in the corner. Click him to ask, right-click for the menu, hold and carry him where you like.
+3. The ghost flies in, says hello and helps you set him up: a name, a look, a key for the AI, the voice. Every question can be skipped, and **Meet me again** in his menu brings them back. Then click him to ask, right-click for the menu, hold and carry him where you like.
 
 Starting together with the computer is in the settings, on the Behaviour page. Remove him like any program: Settings → Apps → Ghostling.
 

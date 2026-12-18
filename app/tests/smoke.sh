@@ -7,6 +7,8 @@ wait_for() { for _ in $(seq $(($2 * 5))); do l=$(tail -n +"$((${3:-0} + 1))" "$G
 shot() { screencapture -x "$out/$1.png"; }
 tar -xzf "$old" -C "$out/app"; app="$out/app/Ghostling.app"
 codesign --verify --deep "$app" && check signed yes
+conf="$HOME/Library/Application Support/io.github.clowdyyy.ghostling/settings.json"; mkdir -p "$(dirname "$conf")"
+echo '{"lastVersion":"0.0.1"}' > "$conf" # as somebody who already knows him; the first meeting is further down
 cliclick m:200,200
 "$app/Contents/MacOS/ghostling" > "$out/stderr.txt" 2>&1 &
 ready=$(wait_for '^ready' 60); check started "$ready"; sleep 2; shot 1-hello
@@ -30,7 +32,6 @@ if [ -n "$offer" ]; then
 fi
 
 # called by name, with a voice this Mac makes itself; the speech model comes from the internet as for everybody
-conf="$HOME/Library/Application Support/io.github.clowdyyy.ghostling/settings.json"
 for t in 'Hey Casper' 'what time is it' 'the weather is nice today'; do say -o "$out/app/s.aiff" "$t"; afconvert -f WAVE -d LEI16@16000 -c 1 "$out/app/s.aiff" "$out/app/${t// /-}.wav"; done
 pkill -x ghostling; sleep 1; export GHOSTLING_MIC="$out/app/mic.raw"
 echo '{"lang":"en","name":"Casper","wake":true,"lastVersion":"0.9.1","updates":false}' > "$conf"
@@ -44,6 +45,19 @@ check "does what was said" "$(wait_for '^say It is' 10 "$n")"; sleep 0.4; shot 8
 hear "$out/app/Hey-Casper.wav" 7; check "and once more, with nothing to say" "$(wait_for '^voice silence' 14 "$n")"
 pkill -x ghostling; sleep 1; unset GHOSTLING_MIC; n=$(wc -l < "$GHOSTLING_LOG"); "$app/Contents/MacOS/ghostling" >> "$out/stderr.txt" 2>&1 &
 echo "NOTE the real microphone here: $(wait_for '^voice (ready|nomic|error)' 15 "$n")"
+
+# the very first start: flies in, says hello, asks for a name
+for lang in en ru; do
+  pkill -x ghostling; sleep 1; echo "{\"lang\":\"$lang\",\"updates\":false}" > "$conf"
+  n=$(wc -l < "$GHOSTLING_LOG"); "$app/Contents/MacOS/ghostling" >> "$out/stderr.txt" 2>&1 &
+  card=$(wait_for '^meeting card hi' 30 "$n"); check "flies in and says hello ($lang)" "$card"; sleep 1; shot "m-1-hi-$lang"
+  cliclick m:"${card##* }" w:300 c:"${card##* }"
+  card=$(wait_for '^meeting card name' 5 "$n"); check "asks for a name" "$card"; sleep 0.6
+  cliclick m:"${card##* }" w:300 c:"${card##* }" w:900; cliclick t:Casper; sleep 0.4; shot "m-2-name-$lang"; cliclick kp:return
+  [ -n "$(wait_for '^meeting card look' 2 "$n")" ] || { echo 'NOTE the first Enter got lost'; cliclick w:300 kp:return; }
+  check "goes on to the look" "$(wait_for '^meeting card look' 4 "$n")"; sleep 0.6; shot "m-3-look-$lang"
+  check "has the new name" "$(grep -o '"name": *"Casper"' "$conf")"
+done
 
 # pictures of the real windows, for the project page
 for lang in en ru; do
