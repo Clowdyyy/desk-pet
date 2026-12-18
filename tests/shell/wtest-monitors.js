@@ -1,5 +1,5 @@
 // Headless scenario with two monitors: above windows on the second one he must stay drawn.
-// MONITOR='1920x1080 --virtual-monitor 1280x1024' SHELL_SECS=25 tests/shell/run-headless.sh tests/shell/wtest-monitors.js /tmp/pet
+// MONITOR='1920x1080 --virtual-monitor 1280x1024' SHELL_SECS=36 tests/shell/run-headless.sh tests/shell/wtest-monitors.js /tmp/pet
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -19,6 +19,7 @@ proto.enable_unredirect = function () {
     held--;
     on.call(this);
 };
+const card = () => Main.uiGroup.get_children().find(a => a.style_class?.includes('desk-pet-undo'));
 const go = i => {
     const m = Main.layoutManager.monitors[i];
     pet().moveHome(m.x + 300, m.y + 400);
@@ -77,10 +78,18 @@ const steps = [
         check('and remembers his home', ext()._settings.pos.connector !== null && pet().homeXY()[0] >= Main.layoutManager.monitors[second()].x, pet().homeXY().join());
         go(second());
     }],
-    [25500, () => {
+    [26000, () => {
+        ext()._hideUntilTomorrow();
+    }],
+    [27500, () => {
+        check('"Bring back" stays drawn when he is gone', !pet() && !!card() && held === 1, `${!!card()} ${held}`);
+        card()?.get_last_child().emit('clicked', 1);
+    }],
+    [29500, () => {
+        check('he is back, the card is gone', !!pet() && !card() && held === 1, `${!!card()} ${held}`);
         Main.extensionManager.disableExtension('desk-pet@clowdy');
     }],
-    [26500, () => {
+    [31000, () => {
         check('switched off: leaves nothing behind', held === 0, held);
         log('step done');
     }],

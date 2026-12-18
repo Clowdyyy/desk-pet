@@ -116,6 +116,9 @@ export function showUndo([ax, ay], text, button, ms, onUndo) {
         onUndo();
     });
     card.add_child(b);
+    // he is gone and no longer asks for this himself: a window that fills the monitor would hide the card (see pet.js)
+    global.compositor.disable_unredirect();
+    card.connect('destroy', () => global.compositor.enable_unredirect());
     Main.layoutManager.addTopChrome(card);
     const [, w] = card.get_preferred_width(-1), [, h] = card.get_preferred_height(w);
     const mon = monitorAt(ax, ay);
