@@ -7,8 +7,10 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / 'limits'))
+sys.path.insert(0, str(ROOT / 'extension' / 'desk-pet@clowdy'))
 import desk_pet_limits as L  # noqa: E402
+
+BOTH = {'claude': True, 'codex': True}
 
 FIX = ROOT / 'tests' / 'fixtures'
 
@@ -74,7 +76,7 @@ class LimitsTests(unittest.TestCase):
             try:
                 L.read_codex = lambda *a, **k: (_ for _ in ()).throw(RuntimeError('x'))
                 L.read_claude = lambda *a, **k: (_ for _ in ()).throw(RuntimeError('y'))
-                self.assertEqual(L.main(out_path=out), 0)
+                self.assertEqual(L.main(out_path=out, retry_delay=0, found=BOTH), 0)
             finally:
                 L.read_codex, L.read_claude = orig
             data = json.loads(out.read_text())
@@ -92,16 +94,29 @@ class LimitsTests(unittest.TestCase):
             try:
                 L.read_codex = lambda *a, **k: None
                 L.read_claude = lambda *a, **k: None
-                L.main(out_path=out, retry_delay=0)
+                L.main(out_path=out, retry_delay=0, found=BOTH)
                 self.assertEqual(json.loads(out.read_text())['claude'], prev)
                 # too old (> 30 min): dropped
                 data = json.loads(out.read_text())
                 data['claude_at'] = int(time.time()) - 3600
                 out.write_text(json.dumps(data))
-                L.main(out_path=out, retry_delay=0)
+                L.main(out_path=out, retry_delay=0, found=BOTH)
                 self.assertIsNone(json.loads(out.read_text())['claude'])
             finally:
                 L.read_codex, L.read_claude = orig
+
+    def test_without_agents_nothing_is_touched(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / 'limits.json'
+            orig = (L.read_codex, L.read_claude)
+            try:
+                L.read_codex = L.read_claude = lambda *a, **k: self.fail('nothing to read here')
+                L.main(out_path=out, found={'claude': False, 'codex': False})
+            finally:
+                L.read_codex, L.read_claude = orig
+            data = json.loads(out.read_text())
+            self.assertEqual(data['detected'], {'claude': False, 'codex': False})
+            self.assertIsNone(data['claude'])
 
 
 if __name__ == '__main__':

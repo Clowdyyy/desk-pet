@@ -27,5 +27,5 @@ chmod +x "$T/inner.sh"
 cd "$T" && env -u WAYLAND_DISPLAY -u DISPLAY -u XDG_SESSION_ID HOME="$HOME" \
   XDG_DATA_HOME="$T/data" XDG_CONFIG_HOME="$T/config" XDG_STATE_HOME="$T/state" XDG_CACHE_HOME="$T/cache" \
   XDG_RUNTIME_DIR="$T/run" GSETTINGS_BACKEND=keyfile DESK_PET_DEBUG=1 DESK_PET_TEST_DIR="$T/petdata" DESK_PET_GEMINI_FAKE="$T/petdata/fake.json" WTEST_OUT="$T/out" COVER_JS="$REPO/tests/shell/cover-window.js" \
-  timeout $(( ${SHELL_SECS:-80} + 20 )) dbus-run-session -- "$T/inner.sh" >/dev/null 2>&1
+  timeout $(( ${SHELL_SECS:-80} + 20 )) dbus-run-session -- "$T/inner.sh" > "$T/session.log" 2>&1
 grep -E 'wtest|desk-pet|JS ERROR|TypeError|ReferenceError|SyntaxError|Error:' "$T/shell.log" | grep -v 'already installed'

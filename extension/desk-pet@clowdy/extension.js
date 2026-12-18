@@ -98,7 +98,7 @@ export default class DeskPet extends Extension {
         });
         this._orbs = new Orbs(this._pet, (label, orb) => {
             if (label)
-                showBubble(this._pet.actor.get_parent(), this._pet.actor, orbAnchor(orb), label, 6000);
+                showBubble(this._pet.actor.get_parent(), this._pet.actor, [orbAnchor(orb)[0], this._pet.anchorPoint()[1]], label, 6000);
             else
                 hideBubble();
         });

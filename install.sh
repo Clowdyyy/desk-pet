@@ -1,21 +1,151 @@
 #!/bin/bash
-# Install desk-pet for the current user: extension symlink, sprites, limits timer.
-set -eu
-REPO=$(cd "$(dirname "$0")" && pwd)
-python3 -I "$REPO/sprites/gen_sprites.py" "$REPO/extension/desk-pet@clowdy/assets" >/dev/null
-EXT=~/.local/share/gnome-shell/extensions/desk-pet@clowdy
-[ -L "$EXT" ] || { [ ! -e "$EXT" ] && ln -s "$REPO/extension/desk-pet@clowdy" "$EXT"; }
-mkdir -p ~/.config/systemd/user
-ln -sf "$REPO/limits/desk-pet-limits.service" ~/.config/systemd/user/desk-pet-limits.service
-ln -sf "$REPO/limits/desk-pet-limits.timer" ~/.config/systemd/user/desk-pet-limits.timer
+# Installs desk-pet for the current user. Nothing needs root and nothing outside your home is changed.
+#   ./install.sh                 the ghost, his flames and the settings window
+#   ./install.sh --voice         + calling him by name (about 100 MB, works offline)
+#   ./install.sh --voice=all     both languages; also: --voice=ru, --voice=en
+#   ./install.sh --mail          + new Gmail messages (the Google account from GNOME settings)
+#   ./install.sh --link          use the files of this folder directly (for development)
+set -euo pipefail
+
+REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+UUID=desk-pet@clowdy
+SRC="$REPO/extension/$UUID"
+DATA="${XDG_DATA_HOME:-${HOME:?}/.local/share}"
+CONF="${XDG_CONFIG_HOME:-${HOME:?}/.config}"
+EXTS="$DATA/gnome-shell/extensions"
+EXT="$EXTS/$UUID"
+UNITS="$CONF/systemd/user"
+MODELS=${DESK_PET_MODELS_URL:-https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models}
+SHERPA=2.0.4
+
+say() { printf '%s\n' "$*"; }
+die() { printf 'desk-pet: %s\n' "$*" >&2; exit 1; }
+need() { command -v "$1" >/dev/null || die "$1 is missing. Install it first: $2"; }
+
+VOICE='' MAIL='' LINK=''
+for arg in "$@"; do
+    case $arg in
+        --voice) VOICE=auto ;;
+        --voice=ru | --voice=en | --voice=all) VOICE=${arg#*=} ;;
+        --mail) MAIL=1 ;;
+        --link) LINK=1 ;;
+        -h | --help) sed -n '2,7p' "${BASH_SOURCE[0]}" | cut -c3-; exit 0 ;;
+        *) die "unknown option $arg (see --help)" ;;
+    esac
+done
+
+[ "$(id -u)" != 0 ] || die "run me as yourself, without sudo"
+need python3 "sudo apt install python3"
+need systemctl "desk-pet needs systemd"
+if command -v gnome-shell >/dev/null; then
+    v=$(gnome-shell --version | grep -oE '[0-9]+' | head -1)
+    [ "$v" = 50 ] || say "Warning: written for GNOME Shell 50, you have $v. He may not start."
+else
+    say "Warning: GNOME Shell was not found. desk-pet works only in GNOME."
+fi
+
+# ---------- the extension ----------
+mkdir -p "$EXTS"
+if [ -n "$LINK" ]; then
+    if [ -d "$EXT" ] && [ ! -L "$EXT" ]; then
+        die "$EXT is a folder. Run ./uninstall.sh first, then ./install.sh --link"
+    fi
+    ln -sfn "$SRC" "$EXT"
+elif [ "$(readlink -f "$EXT" || true)" = "$(readlink -f "$SRC")" ]; then
+    say "Already linked to this folder, keeping the link."
+else
+    NEW=$(mktemp -d "$EXTS/.desk-pet.XXXXXX")
+    cp "$SRC"/*.js "$SRC"/*.py "$SRC"/*.css "$SRC"/metadata.json "$NEW/"
+    chmod 755 "$NEW"
+    if [ -L "$EXT" ]; then
+        unlink "$EXT"
+    elif [ -d "$EXT" ]; then
+        rm -r "${EXTS:?}/desk-pet@clowdy"
+    fi
+    mv "$NEW" "$EXT"
+fi
+
+# ---------- background helpers ----------
+unit() { # name, description, script, every, description of the timer
+    local dir=${EXT//%/%%} f
+    mkdir -p "$UNITS"
+    for f in "$UNITS/$1.service" "$UNITS/$1.timer"; do
+        if [ -L "$f" ]; then unlink "$f"; fi # an older version put links here
+    done
+    printf '[Unit]\nDescription=%s\n\n[Service]\nType=oneshot\nExecStart=/usr/bin/env python3 -I "%s"\nNice=10\n' \
+        "$2" "$dir/$3" > "$UNITS/$1.service"
+    printf '[Unit]\nDescription=%s\n\n[Timer]\nOnBootSec=1min\nOnUnitActiveSec=%s\n\n[Install]\nWantedBy=timers.target\n' \
+        "$5" "$4" > "$UNITS/$1.timer"
+}
+unit desk-pet-limits "desk-pet: Claude and Codex usage limits" desk_pet_limits.py 5min "desk-pet: refresh usage limits"
+TIMERS=(desk-pet-limits)
+if [ -n "$MAIL" ] || [ -e "$UNITS/desk-pet-mail.timer" ] || [ -L "$UNITS/desk-pet-mail.timer" ]; then
+    unit desk-pet-mail "desk-pet: unread Gmail (read-only)" desk_pet_mail.py 2min "desk-pet: check Gmail"
+    TIMERS+=(desk-pet-mail)
+fi
 systemctl --user daemon-reload
-systemctl --user enable --now desk-pet-limits.timer >/dev/null
-systemctl --user start desk-pet-limits.service
-python3 -I - <<'PY'
-import ast, subprocess
-cur = ast.literal_eval(subprocess.check_output(['gsettings', 'get', 'org.gnome.shell', 'enabled-extensions'], text=True).strip().replace('@as ', ''))
-if 'desk-pet@clowdy' not in cur:
-    cur.append('desk-pet@clowdy')
-    subprocess.check_call(['gsettings', 'set', 'org.gnome.shell', 'enabled-extensions', str(cur)])
+for t in "${TIMERS[@]}"; do
+    systemctl --user enable --now "$t.timer" >/dev/null 2>&1 || say "Warning: could not start $t.timer"
+    systemctl --user start --no-block "$t.service" || true
+done
+
+# ---------- voice ----------
+model() { # language, archive, sha256
+    local to="$DATA/desk-pet/speech-$1" tmp
+    if [ -f "$to/tokens.txt" ]; then
+        say "Voice model ($1) is already here."
+        return
+    fi
+    tmp=$(mktemp -d) # in the system's temporary folder: cleaned by the system if something stops us
+    say "Downloading the voice model ($1)…"
+    curl -fL --retry 3 --progress-bar -o "$tmp/a.tar.bz2" "$MODELS/$2.tar.bz2" || die "the download failed, try again later"
+    echo "$3  $tmp/a.tar.bz2" | sha256sum -c --quiet - || die "the voice model is damaged or was changed, not installing it"
+    mkdir -p "$to"
+    # tokens.txt comes last: without it the model counts as not installed
+    tar -xjf "$tmp/a.tar.bz2" -C "$to" --strip-components=1 --no-same-owner --exclude='*/test_wavs*' --exclude='*/tokens.txt'
+    tar -xjf "$tmp/a.tar.bz2" -C "$to" --strip-components=1 --no-same-owner --wildcards '*/tokens.txt'
+    unlink "$tmp/a.tar.bz2"
+    rmdir "$tmp"
+}
+if [ -n "$VOICE" ]; then
+    need curl "sudo apt install curl"
+    need bzip2 "sudo apt install bzip2"
+    need pw-record "sudo apt install pipewire-bin"
+    if [ "$VOICE" = auto ]; then
+        # the language chosen in his settings, otherwise the language of the system
+        VOICE=$(python3 -I -c 'import json, sys
+try:
+    print(json.load(open(sys.argv[1])).get("lang", ""))
+except Exception:
+    pass' "$CONF/desk-pet.json")
+        case $VOICE in
+            ru | en) ;;
+            *) case ${LC_ALL:-${LC_MESSAGES:-${LANG:-}}} in ru*) VOICE=ru ;; *) VOICE=en ;; esac ;;
+        esac
+    fi
+    mkdir -p "$DATA/desk-pet"
+    VENV="$DATA/desk-pet/venv"
+    [ -x "$VENV/bin/python" ] || python3 -m venv "$VENV" || die "python venv is missing: sudo apt install python3-venv"
+    say "Installing speech recognition…"
+    "$VENV/bin/python" -I -m pip install --quiet --disable-pip-version-check "sherpa-onnx==$SHERPA" || die "pip could not install sherpa-onnx"
+    case $VOICE in ru | all) model ru sherpa-onnx-streaming-zipformer-small-ru-vosk-int8-2025-08-16 6ba68a01ff3c5445aaf2d61e9b97b026f1149dcc9049d11af3f44f55176341d8 ;; esac
+    case $VOICE in en | all) model en sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06 c8676e5ff9ac2a85296e53ee0fd4d5fb1db6770e7a7647166eeafe349ade6834 ;; esac
+fi
+
+# ---------- switch him on ----------
+python3 -I - "$UUID" <<'PY'
+import ast, subprocess, sys
+get = lambda key: ast.literal_eval(subprocess.check_output(['gsettings', 'get', 'org.gnome.shell', key], text=True).strip().replace('@as ', ''))
+put = lambda key, value: subprocess.check_call(['gsettings', 'set', 'org.gnome.shell', key, str(value)])
+uuid = sys.argv[1]
+on, off = get('enabled-extensions'), get('disabled-extensions')
+if uuid not in on:
+    put('enabled-extensions', on + [uuid])
+if uuid in off:
+    put('disabled-extensions', [x for x in off if x != uuid])
 PY
-echo "desk-pet installed; log out and back in to load the extension."
+
+say ""
+say "desk-pet is installed. Log out and back in: he will be waiting in the corner."
+say "Right-click him for the menu and settings."
+[ -z "$VOICE" ] || say "Voice: switch on “Call by voice” in his menu, then “Teach me my name”."

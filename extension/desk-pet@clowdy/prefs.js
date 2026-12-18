@@ -11,6 +11,7 @@ import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/ex
 import {LOOK, LOOK_KEY, BEHAVIOUR, FLAMES, OPACITY, normalize, cleanName, randomLook, seasonalHat, label} from './options.js';
 import {petSprite, glowSprite, glowColor, FRAMES} from './sprites.js';
 import {pickLang, setLang, tr, lang} from './i18n.js';
+import {watchFile} from './filewatch.js';
 
 const PATH = GLib.build_filenamev([GLib.get_user_config_dir(), 'desk-pet.json']);
 const KEY_PATH = GLib.build_filenamev([GLib.get_user_config_dir(), 'desk-pet', 'gemini.key']);
@@ -59,6 +60,7 @@ export default class DeskPetPrefs extends ExtensionPreferences {
         const css = new Gtk.CssProvider();
         css.load_from_string(`
             .pet-stage { background: linear-gradient(160deg, #23263a, #14161f); border-radius: 14px; }
+            .pet-stage button.plain { background: alpha(white, 0.14); color: white; }
             .pet-tile { padding: 2px; border-radius: 10px; }
             .pet-tile.chosen { box-shadow: 0 0 0 2px @accent_color; background: alpha(@accent_color, 0.15); }
             .pet-swatch { border-radius: 999px; min-width: 22px; min-height: 22px; }`);
@@ -70,10 +72,7 @@ export default class DeskPetPrefs extends ExtensionPreferences {
         window.add(this._assistantPage(window));
 
         // he may change by voice or from his menu while this window is open
-        const mon = Gio.File.new_for_path(PATH).get_parent().monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, null);
-        mon.connect('changed', (m, f, o) => {
-            if (![f, o].some(x => x?.get_basename() === 'desk-pet.json'))
-                return;
+        const mon = watchFile(PATH, () => {
             const fresh = normalize(readRaw(), lang());
             if (JSON.stringify(fresh) !== JSON.stringify(this._s)) {
                 this._s = fresh;
@@ -154,7 +153,7 @@ export default class DeskPetPrefs extends ExtensionPreferences {
         const buttons = new Gtk.Box({spacing: 8, halign: Gtk.Align.CENTER, margin_bottom: 16});
         const surprise = new Gtk.Button({label: tr('Удиви меня', 'Surprise me'), css_classes: ['pill', 'suggested-action']});
         surprise.connect('clicked', () => this._set(randomLook()));
-        const reset = new Gtk.Button({label: tr('Как был сначала', 'Back to the original'), css_classes: ['pill']});
+        const reset = new Gtk.Button({label: tr('Как был сначала', 'Back to the original'), css_classes: ['pill', 'plain']});
         reset.connect('clicked', () => {
             const d = normalize({}, lang());
             this._set(Object.fromEntries([...Object.values(LOOK_KEY), 'dayGlow'].map(k => [k, d[k]])));
@@ -179,7 +178,7 @@ export default class DeskPetPrefs extends ExtensionPreferences {
     // every option is a small picture of him wearing it
     _tiles(group, part) {
         const key = LOOK_KEY[part];
-        const flow = new Gtk.FlowBox({selection_mode: Gtk.SelectionMode.NONE, max_children_per_line: 10, min_children_per_line: 5, column_spacing: 4, row_spacing: 4, homogeneous: true});
+        const flow = new Gtk.FlowBox({selection_mode: Gtk.SelectionMode.NONE, max_children_per_line: 8, min_children_per_line: 4, column_spacing: 4, row_spacing: 4, homogeneous: true});
         const made = LOOK[part].map(([v]) => {
             const name = label(LOOK[part], v, lang());
             const b = new Gtk.Button({css_classes: ['flat', 'pet-tile'], tooltip_text: name});
@@ -195,7 +194,7 @@ export default class DeskPetPrefs extends ExtensionPreferences {
             } else {
                 box.append(pic);
             }
-            box.append(new Gtk.Label({label: name, css_classes: ['caption'], ellipsize: 3, max_width_chars: 9}));
+            box.append(new Gtk.Label({label: name, css_classes: ['caption'], ellipsize: 3, max_width_chars: 13}));
             b.set_child(box);
             b.connect('clicked', () => this._set({[key]: v}));
             flow.append(b);

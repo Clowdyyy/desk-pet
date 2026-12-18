@@ -4,6 +4,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {memoryLeft, cpuTimes, cpuLeft} from './logic.js';
+import {watchFile} from './filewatch.js';
 
 const TEST = GLib.getenv('DESK_PET_TEST_DIR');
 const home = (...p) => GLib.build_filenamev([GLib.get_home_dir(), ...p]);
@@ -215,13 +216,7 @@ export class Sources {
             const f = Gio.File.new_for_path(path);
             if (!f.get_parent().query_exists(null))
                 return; // a widget that is not installed here
-            const m = f.get_parent().monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, null);
-            m.connect('changed', (mon, file, other) => {
-                const n = f.get_basename();
-                if (file?.get_basename() === n || other?.get_basename() === n)
-                    cb();
-            });
-            this._ids.push(m);
+            this._ids.push(watchFile(path, cb));
         } catch (e) {
             console.warn(`desk-pet: cannot watch ${path}: ${e.message}`);
         }

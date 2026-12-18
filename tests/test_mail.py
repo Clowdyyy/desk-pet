@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / 'limits'))
+sys.path.insert(0, str(ROOT / 'extension' / 'desk-pet@clowdy'))
 import desk_pet_mail as M  # noqa: E402
 
 
@@ -73,6 +73,15 @@ class MailTests(unittest.TestCase):
             self.assertFalse(json.loads(out.read_text())['ok'])
             M.main(out_path=out, account=lambda: ('a@b.c', 't'), connect=lambda: FakeImap(fail=True))
             self.assertFalse(json.loads(out.read_text())['ok'])
+
+    def test_switched_off(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / 's.json'
+            self.assertTrue(M.wanted(p))
+            p.write_text('{"mailNotify": false}')
+            self.assertFalse(M.wanted(p))
+            p.write_text('[]')
+            self.assertTrue(M.wanted(p))
 
 
 if __name__ == '__main__':

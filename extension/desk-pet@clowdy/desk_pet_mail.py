@@ -10,6 +10,7 @@ import email.header
 import email.utils
 import imaplib
 import json
+import os
 import re
 import subprocess
 import time
@@ -21,7 +22,16 @@ sys.path.insert(0, str(sys_path))
 from desk_pet_limits import write_atomic  # noqa: E402
 
 OUT = Path.home() / '.cache' / 'desk-pet' / 'mail.json'
+SETTINGS = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config') / 'desk-pet.json'
 QUERY = 'category:primary is:unread newer_than:1d'
+
+
+def wanted(path=SETTINGS):
+    """Switched off in the settings window -> the mailbox is not touched at all."""
+    try:
+        return json.loads(Path(path).read_text()).get('mailNotify', True) is not False
+    except (OSError, ValueError, AttributeError):
+        return True
 
 
 def sender_name(raw_from):
@@ -104,4 +114,4 @@ def main(out_path=OUT, account=goa_google, connect=None):
 
 
 if __name__ == '__main__':
-    raise SystemExit(main())
+    raise SystemExit(main() if wanted() else 0)

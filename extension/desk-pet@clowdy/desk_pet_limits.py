@@ -2,6 +2,10 @@
 """Collect Claude / Codex usage limits into ~/.cache/desk-pet/limits.json.
 
 Read-only: no model requests, no quota spent. Tokens are never written or logged.
+
+Claude: GET api/oauth/usage with the token Claude Code keeps in ~/.claude; an expired token means
+"no data" (Claude Code refreshes it itself). Codex: the last rate_limits line in ~/.codex/sessions.
+Without either of them nothing is read and nothing goes to the network.
 """
 import json
 import os
@@ -103,15 +107,21 @@ def _load(path):
         return {}
 
 
-def main(out_path=OUT, retry_delay=3):
+def detect():
+    return {'claude': CLAUDE_CREDS.is_file(), 'codex': CODEX_SESSIONS.is_dir()}
+
+
+def main(out_path=OUT, retry_delay=3, found=None):
     now = int(time.time())
-    data = {'updated': now, 'claude': None, 'claude_at': None, 'codex': None}
-    try:
-        data['codex'] = read_codex()
-    except Exception:
-        pass
+    found = detect() if found is None else found
+    data = {'updated': now, 'detected': found, 'claude': None, 'claude_at': None, 'codex': None}
+    if found['codex']:
+        try:
+            data['codex'] = read_codex()
+        except Exception:
+            pass
     claude = None
-    for attempt in range(2):
+    for attempt in range(2 if found['claude'] else 0):
         try:
             claude = read_claude()
         except Exception:
@@ -119,7 +129,9 @@ def main(out_path=OUT, retry_delay=3):
         if claude or attempt:
             break
         time.sleep(retry_delay)
-    if claude:
+    if not found['claude']:
+        pass
+    elif claude:
         data['claude'], data['claude_at'] = claude, now
     else:
         # the usage endpoint is rate limited: keep the last good reading for 30 min

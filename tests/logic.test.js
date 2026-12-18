@@ -3,6 +3,7 @@ import {limitView, detectedAgents, pickFlames, metricView, memoryLeft, cpuTimes,
 import {wantsClipboard, bubbleMs, normalizeAction, actionReply, errorReply, looksLikeKey, keyProblem, splitReminders, pushHistory, fmtMinutes, placeXY, wantsScreen} from '../extension/desk-pet@clowdy/asklogic.js';
 import {quickCommand, quickSay, wordsToNumber} from '../extension/desk-pet@clowdy/quick.js';
 import {tr, setLang, pickLang} from '../extension/desk-pet@clowdy/i18n.js';
+import {watchFile} from '../extension/desk-pet@clowdy/filewatch.js';
 import * as O from '../extension/desk-pet@clowdy/options.js';
 import * as S from '../extension/desk-pet@clowdy/sprites.js';
 
@@ -407,5 +408,37 @@ export const tests = {
         eq(O.seasonalHat(new Date(2026, 9, 31)), 'pumpkin');
         eq(O.seasonalHat(new Date(2026, 3, 5)), 'flower');
         eq(O.dayGlow(23), 'violet');
+    },
+    quick_mute_phrases() {
+        for (const t of ['без звука', 'выключи звук', 'mute'])
+            eq(quickCommand(t, 'Бу')?.actions[0].args.action, 'mute', t);
+    },
+    watchFile_works_without_file_watchers() {
+        const path = GLib.build_filenamev([GLib.get_tmp_dir(), `desk-pet-watch-${GLib.uuid_string_random()}`]);
+        const none = () => {
+            throw new Error('Unable to find default local file monitor type');
+        };
+        for (const opts of [{}, {monitor: none, every: 20}]) {
+            const loop = new GLib.MainLoop(null, false);
+            let calls = 0;
+            const w = watchFile(path, () => {
+                calls++;
+                loop.quit();
+            }, opts);
+            GLib.timeout_add(GLib.PRIORITY_DEFAULT, 50, () => {
+                GLib.file_set_contents(path, 'new');
+                return GLib.SOURCE_REMOVE;
+            });
+            const end = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 3000, () => {
+                loop.quit();
+                return GLib.SOURCE_CONTINUE;
+            });
+            loop.run();
+            GLib.source_remove(end);
+            w.cancel();
+            w.cancel();
+            GLib.unlink(path);
+            ok(calls > 0, JSON.stringify(Object.keys(opts)));
+        }
     },
 };

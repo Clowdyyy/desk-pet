@@ -1,7 +1,0 @@
-[Unit]
-Description=desk-pet: collect Claude/Codex usage limits
-
-[Service]
-Type=oneshot
-ExecStart=/usr/bin/python3 -I %h/Projects/desk-pet/limits/desk_pet_limits.py
-Nice=10
