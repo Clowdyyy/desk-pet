@@ -2,7 +2,7 @@
 import {flameGlow, flameSprite, icon} from './shared/sprites.js';
 import {lang, tr} from './shared/i18n.js';
 import {LOOK, LOOK_KEY, dayGlow, label, randomLook, serviceName, serviceOfKey} from './shared/options.js';
-import {ClickBurst, Nagger, PetGesture, breakDue, detectedAgents, eyesDue, limitView, mealDue, metricView, nightDue, pickFlames, waterDue} from './shared/logic.js';
+import {ClickBurst, Nagger, PetGesture, breakDue, detectedAgents, eyesDue, limitView, mealDue, metricView, nightDue, pickFlames, waterDue, firstLines} from './shared/logic.js';
 import {actionReply, bubbleMs, errorReply, fmtMinutes, keyProblem, looksLikeKey, normalizeAction, placeXY, pushHistory, splitReminders, wantsClipboard} from './shared/asklogic.js';
 import {quickCommand, quickSay} from './shared/quick.js';
 import {MAC, call, load, log, on, patch, ready, version} from './bridge.js';
@@ -550,7 +550,6 @@ async function checkUpdate(asked = false) {
     }
 }
 
-const firstLines = t => t.split('\n').map(l => l.replace(/^[#*\s-]+/, '').trim()).filter(Boolean).slice(0, 4).join('\n');
 async function offer(now = true) {
     if (!now && (hidden || asleep || busy || ghost.held || cardKind()))
         return ghost.later('offer', MIN / 2, () => offer(false)); // not a good moment

@@ -22,6 +22,12 @@ fi
 mkdir -p "$EXT/wtest@clowdy"
 cp "$SCEN" "$EXT/wtest@clowdy/extension.js"
 echo '{"uuid":"wtest@clowdy","name":"wtest","description":"test driver","shell-version":["50"]}' > "$EXT/wtest@clowdy/metadata.json"
+if [ -n "${PREPARE:-}" ]; then # a helper that stays for the whole test
+    mkdir -p "$T/bin"; printf '#!/bin/sh\n' > "$T/bin/systemctl"; chmod +x "$T/bin/systemctl" # install.sh must not reach the real one
+    PATH="$T/bin:$PATH"
+    python3 "$REPO/$PREPARE" "$T" > "$T/prepare.log" 2>&1 &
+    trap 'kill $!' EXIT
+fi
 cat > "$T/inner.sh" <<EOF
 #!/bin/bash
 [ "\$GSETTINGS_BACKEND" = keyfile ] || { echo "refusing: not isolated"; exit 1; }

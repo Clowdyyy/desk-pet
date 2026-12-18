@@ -58,12 +58,18 @@ else
     NEW=$(mktemp -d "$EXTS/.desk-pet.XXXXXX")
     cp "$SRC"/*.js "$SRC"/*.py "$SRC"/*.css "$SRC"/metadata.json "$NEW/"
     chmod 755 "$NEW"
+    # the old files step aside first, so that he is never half replaced
     if [ -L "$EXT" ]; then
         unlink "$EXT"
+        mv "$NEW" "$EXT"
     elif [ -d "$EXT" ]; then
-        rm -r "${EXTS:?}/desk-pet@clowdy"
+        OLD=$(mktemp -d "$EXTS/.desk-pet.XXXXXX")
+        mv "$EXT" "$OLD/old"
+        mv "$NEW" "$EXT" || { mv "$OLD/old" "$EXT"; die "could not put the new files in place"; }
+        rm -r "${OLD:?}"
+    else
+        mv "$NEW" "$EXT"
     fi
-    mv "$NEW" "$EXT"
 fi
 
 # ---------- his app: settings with their own name and icon ----------

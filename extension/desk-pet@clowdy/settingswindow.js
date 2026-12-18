@@ -16,6 +16,7 @@ import {errorReply, looksLikeKey} from './asklogic.js';
 const PATH = GLib.build_filenamev([GLib.get_user_config_dir(), 'desk-pet.json']);
 const HERE = GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]);
 const keyPath = ai => GLib.build_filenamev([GLib.get_user_config_dir(), 'desk-pet', `${ai}.key`]);
+const VERSION = JSON.parse(new TextDecoder().decode(GLib.file_get_contents(`${HERE}/metadata.json`)[1]))['version-name'];
 const VENV = GLib.build_filenamev([GLib.get_user_data_dir(), 'desk-pet', 'venv', 'bin', 'python']);
 
 function readRaw() {
@@ -265,7 +266,37 @@ export class SettingsPages {
         const news = this._group(page, tr('Новости', 'News'));
         this._switch(news, 'appNotify', tr('Уведомления приложений', 'App notifications'), tr('Говорит только название приложения', 'He says only the name of the app'));
         this._switch(news, 'mailNotify', tr('Новые письма Gmail', 'New Gmail messages'), tr('Нужен аккаунт Google в настройках GNOME и ./install.sh --mail', 'Needs a Google account in GNOME settings and ./install.sh --mail'));
+
+        const up = this._group(page, tr('Обновления', 'Updates'));
+        const row = new Adw.ActionRow({title: tr('Версия ', 'Version ') + VERSION});
+        const look = new Gtk.Button({label: tr('Проверить', 'Check'), valign: Gtk.Align.CENTER});
+        look.connect('clicked', () => this._checkUpdate(row, look));
+        row.add_suffix(look);
+        up.add(row);
+        this._switch(up, 'updates', tr('Проверять самому', 'Check by himself'), tr('Он подлетит и спросит. Без твоего «Обновить» ничего не меняется', 'He flies up and asks. Nothing changes until you say “Update”'));
         return page;
+    }
+
+    _checkUpdate(row, button) {
+        button.sensitive = false;
+        row.subtitle = tr('Смотрю…', 'Looking…');
+        const proc = Gio.Subprocess.new(['python3', '-I', `${HERE}/desk_pet_update.py`, 'check'], Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
+        proc.communicate_utf8_async(null, null, (p, res) => {
+            let a = {};
+            try {
+                a = JSON.parse(p.communicate_utf8_finish(res)[1]);
+            } catch (e) {
+                console.warn(`desk-pet: update: ${e.message}`);
+            }
+            button.sensitive = true;
+            row.subtitle = {
+                news: tr(`Вышла версия ${a.version}. Призрак сейчас предложит обновиться`, `Version ${a.version} is out. He will offer it now`),
+                none: tr('У тебя самая новая версия', 'You have the newest version'),
+                linked: tr('Он запущен прямо из папки проекта, её обновляет git', 'He runs from the project folder; git updates it'),
+            }[a.type] ?? tr('Не получилось. Есть интернет?', 'That did not work. Is there internet?');
+            if (a.type === 'news')
+                this._set({updateAsked: Date.now()});
+        });
     }
 
     // ---------- flames ----------

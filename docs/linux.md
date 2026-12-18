@@ -21,7 +21,7 @@ Extras, add them now or later:
 | `./install.sh --voice` | calling him by name, English or Russian, about 100 MB |
 | `./install.sh --mail` | news about unread Gmail, through the Google account in GNOME settings |
 
-To update: `git pull && ./install.sh`, then log out and back in. To remove: `./uninstall.sh`.
+When a new version is out, he flies up and asks. Press **Update**: he shows a progress bar and comes back new in a few seconds, without logging out. If you installed him with `--link`, use `git pull` instead. To remove: `./uninstall.sh`.
 
 ## If he does not hear his name
 

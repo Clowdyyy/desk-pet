@@ -22,7 +22,7 @@ The ghost, his looks and the simple commands are the same everywhere. What he ca
 | Flying, outfits, flames, reminders | yes | yes | yes |
 | Typed questions to an AI | yes | yes | yes |
 | Opens apps, folders and sites; music, volume, lock | yes | yes | yes |
-| Updates himself | no, `git pull && ./install.sh` | yes | yes |
+| Updates himself | yes, without logging out | yes | yes |
 | Voice and coming when called | yes | not yet | not yet |
 | Sees the screen, finds files, runs commands, reads mail | yes | not yet | not yet |
 
@@ -102,7 +102,7 @@ Click him to type. On Linux you can also hold him and talk.
 - Commands that can change something wait for your **Run** button. Files that look like keys or passwords he does not open by himself; a command that touches them always asks first.
 - Claude and Codex limits are read from the files those programs already keep. Claude's are asked from Anthropic with your own login, without using up your limits.
 - Mail is read-only. Only the senders' names and the number of unread messages are stored, on your computer.
-- The Windows and macOS versions look for updates on GitHub. You can switch this off.
+- He looks for new versions on GitHub and installs them only after you say so, and only if their signature is right. You can switch this off.
 - No analytics, no server of mine.
 
 ## For developers

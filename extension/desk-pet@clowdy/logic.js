@@ -233,3 +233,6 @@ export function eyesDue(activeSinceMs, nowMs, lastEyesMs) {
     const from = Math.max(activeSinceMs, lastEyesMs ?? 0);
     return nowMs - from >= 40 * 60000;
 }
+
+// the beginning of the release notes, without the marks of their layout
+export const firstLines = text => String(text ?? '').split('\n').map(l => l.replace(/^[#*\s-]+/, '').trim()).filter(Boolean).slice(0, 4).join('\n');

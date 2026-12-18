@@ -18,6 +18,16 @@ export const cardStyle = () => {
 };
 export const textStyle = (dim = false) => `color: ${bubbleColors(_skin)[dim ? 'dim' : 'text']};`;
 
+export const monitorAt = (x, y) => Main.layoutManager.monitors.find(m => x >= m.x && x < m.x + m.width && y >= m.y && y < m.y + m.height) ??
+    Main.layoutManager.primaryMonitor;
+
+// keeps a card where place() puts it while he moves: in flight, or when he is carried
+export function follow(card, pet, place) {
+    place();
+    if (pet)
+        pet.connectObject('notify::x', place, 'notify::y', place, card);
+}
+
 // parent: actor container (window_group for desktop, uiGroup for peek); above: sibling to sit over
 // quote: optional small dim line above the text (what the user said)
 export function showBubble(parent, above, anchor, text, ms = 4000, quote = null) {
@@ -43,11 +53,13 @@ export function showBubble(parent, above, anchor, text, ms = 4000, quote = null)
         b.width = w;
     }
     const [, h] = b.get_preferred_height(w);
-    const mon = Main.layoutManager.monitors.find(m => anchor[0] >= m.x && anchor[0] < m.x + m.width &&
-        anchor[1] >= m.y && anchor[1] < m.y + m.height) ?? Main.layoutManager.primaryMonitor;
-    const x = Math.min(Math.max(anchor[0] - w / 2, mon.x + 4), mon.x + mon.width - w - 4);
-    const y = Math.max(anchor[1] - h - 8, mon.y + Main.panel.height + 4);
-    b.set_position(Math.round(x), Math.round(y));
+    const dx = anchor[0] - (above?.x ?? 0), dy = anchor[1] - (above?.y ?? 0);
+    follow(b, above, () => {
+        const ax = (above?.x ?? 0) + dx, ay = (above?.y ?? 0) + dy, mon = monitorAt(ax, ay);
+        const x = Math.min(Math.max(ax - w / 2, mon.x + 4), mon.x + mon.width - w - 4);
+        const y = Math.max(ay - h - 8, mon.y + Main.panel.height + 4);
+        b.set_position(Math.round(x), Math.round(y));
+    });
     b.translation_y = 6;
     b.ease({opacity: 255, translation_y: 0, duration: 200, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
     b.connect('button-press-event', () => {
@@ -106,8 +118,7 @@ export function showUndo([ax, ay], text, button, ms, onUndo) {
     card.add_child(b);
     Main.layoutManager.addTopChrome(card);
     const [, w] = card.get_preferred_width(-1), [, h] = card.get_preferred_height(w);
-    const mon = Main.layoutManager.monitors.find(m => ax >= m.x && ax < m.x + m.width && ay >= m.y && ay < m.y + m.height) ??
-        Main.layoutManager.primaryMonitor;
+    const mon = monitorAt(ax, ay);
     card.set_position(Math.round(Math.min(Math.max(ax - w / 2, mon.x + 4), mon.x + mon.width - w - 4)),
         Math.round(Math.min(Math.max(ay, mon.y + Main.panel.height + 4), mon.y + mon.height - h - 8)));
     card.ease({opacity: 255, duration: 200, mode: Clutter.AnimationMode.EASE_OUT_QUAD});

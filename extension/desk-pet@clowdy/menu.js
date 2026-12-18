@@ -8,7 +8,7 @@ import {tr, lang} from './i18n.js';
 const PARTS = [['glow', 'Свечение', 'Glow'], ['skin', 'Цвет тела', 'Body colour'], ['shape', 'Облик', 'Shape'], ['hat', 'Шляпа', 'Hat'],
     ['face', 'На лицо', 'Face'], ['neck', 'На шею', 'Neck'], ['size', 'Размер', 'Size']];
 
-// on: {look({key: value}), random(), toggle(key, val), ask(), train(), pasteKey(), settings(), hide()}
+// on: {look({key: value}), random(), toggle(key, val), ask(), train(), pasteKey(), settings(), hide(), update(), news()}
 export class PetMenu {
     constructor(sourceActor, settings, on) {
         this._s = settings;
@@ -64,6 +64,7 @@ export class PetMenu {
         this._train = this._item(tr('Научить меня моему имени', 'Teach me my name'), () => on.train());
         this._key = this._item(tr('Вставить ключ ИИ из буфера', 'Paste the AI key'), () => on.pasteKey());
         this._item(tr('Настройки…', 'Settings…'), () => on.settings());
+        this._update = this._item('', () => on.update());
         this._item(tr('Спрятать до завтра', 'Hide until tomorrow'), () => on.hide());
         this.sync();
     }
@@ -81,6 +82,8 @@ export class PetMenu {
         for (const [key, sw] of Object.entries(this._switches))
             sw.setToggleState(!!this._s[key]);
         this._train.visible = !!this._s.wake;
+        const news = this._on.news();
+        this._update.label.text = news ? tr(`Обновить до ${news.version}`, `Update to ${news.version}`) : tr('Проверить обновления', 'Check for updates');
     }
 
     open() {

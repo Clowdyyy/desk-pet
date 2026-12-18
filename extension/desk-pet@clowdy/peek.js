@@ -28,7 +28,7 @@ let _peek = null;
 
 export function peekOrLocal(ctx, text, frame) {
     const {pet} = ctx;
-    if (!pet.actor.visible)
+    if (!pet.actor.visible || ctx.busy)
         return;
     const cur = global.display.get_current_monitor();
     if (!isCovered(pet) && cur === pet.monitorIndex()) {
@@ -49,7 +49,7 @@ export function peekOrLocal(ctx, text, frame) {
 // looking at, lands left of the notification banners, speaks and flies home.
 let _visit = null;
 
-function visit(ctx, mi, text, frame) {
+function visit(ctx, mi, text, frame, at = null) {
     const {pet} = ctx;
     if (_visit) {
         _visit.frame = frame; // already visiting: just say the new thing
@@ -60,8 +60,8 @@ function visit(ctx, mi, text, frame) {
     }
     const wa = Main.layoutManager.getWorkAreaForMonitor(mi);
     const banner = Math.max(560, (Main.messageTray._bannerBin?.width ?? 0) + 40);
-    const x = Math.max(wa.x + 20, wa.x + wa.width - banner - pet.size);
-    const y = wa.y + wa.height - pet.size - 16;
+    const x = at ? Math.min(Math.max(at[0], wa.x + 20), wa.x + wa.width - pet.size - 20) : Math.max(wa.x + 20, wa.x + wa.width - banner - pet.size);
+    const y = at ? Math.min(Math.max(at[1], wa.y + 20), wa.y + wa.height - pet.size - 16) : wa.y + wa.height - pet.size - 16;
     _visit = {text, frame, wasOnTop: !!pet.onTop, arrived: false, timer: 0, pet, hold: false, onReady: null};
     pet.stopIdle();
     pet.cancelWander();
@@ -129,8 +129,8 @@ function goHome(animate) {
 }
 
 // Called by the assistant: bring the pet to the monitor with the pointer and keep
-// it there until release(). onReady runs once it is in place.
-export function summon(ctx, onReady) {
+// it there until release(). onReady runs once it is in place. at: fly to this very place, even on the same monitor
+export function summon(ctx, onReady, at = null) {
     const {pet} = ctx;
     if (_visit) {
         _visit.hold = true;
@@ -145,12 +145,12 @@ export function summon(ctx, onReady) {
         return;
     }
     const cur = global.display.get_current_monitor();
-    if (pet.actor.visible && !pet.flying && !isCovered(pet) && cur === pet.monitorIndex()) {
+    if (!at && pet.actor.visible && !pet.flying && !isCovered(pet) && cur === pet.monitorIndex()) {
         pet.cancelWander();
         onReady();
         return;
     }
-    visit(ctx, cur, null, 'boo');
+    visit(ctx, cur, null, 'boo', at);
     _visit.hold = true;
     _visit.onReady = onReady;
 }

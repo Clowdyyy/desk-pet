@@ -18,6 +18,7 @@ import {PetMenu} from './menu.js';
 import {Jarvis} from './jarvis.js';
 import {placeXY} from './asklogic.js';
 import {LOOK_KEY, randomLook, dayGlow} from './options.js';
+import {Updates} from './updates.js';
 import {tr} from './i18n.js';
 
 const NAMES = {claude: 'Claude', codex: 'Codex'};
@@ -50,10 +51,19 @@ export default class DeskPet extends Extension {
             petAction: a => this._petAction(a),
             hide: () => this._hideUntilTomorrow(),
         });
+        this._updates = new Updates(this, {
+            ctx: () => this._ctx(),
+            change: c => this._change(c),
+            say: (text, ms) => this._say(text, ms),
+            // not a good moment for news
+            busy: () => !this._pet || this._state.idle || this._state.locked || this._pet._dragging || this._pet.flying || visiting() ||
+                this._menu?.menu.isOpen || this._jarvis?.isOpen || !!bubbleActor(),
+        });
         if (this._isHidden())
             return;
         this._create();
         this._jarvis?.setWake(!!this._settings.wake);
+        this._updates.greet();
     }
 
     _isHidden() {
@@ -125,6 +135,8 @@ export default class DeskPet extends Extension {
                 this._say(text, ok === null ? 20000 : 7000);
             }),
             hide: () => this._hideUntilTomorrow(),
+            update: () => this._updates.ask(),
+            news: () => this._updates?.news,
         });
         this._sources = new Sources({
             idle: v => {
@@ -252,6 +264,8 @@ export default class DeskPet extends Extension {
         const s = this._settings, has = (...list) => list.some(k => keys.includes(k));
         dbg(`settings changed: ${keys.join()}`);
         setBubbleSkin(s.skin);
+        if (has('updateAsked'))
+            this._updates?.ask();
         if (has('hiddenUntil') && !!this._pet === this._isHidden()) {
             if (this._pet)
                 this._destroyPet();
@@ -427,7 +441,7 @@ export default class DeskPet extends Extension {
             this._wanderId = 0;
             const st = this._state, p = this._pet;
             if (p && this._settings.wander && !st.idle && !st.locked && !st.timer && !this._covered &&
-                !p.flying && !visiting() && !p._dragging && !this._menu?.menu.isOpen && !this._jarvis?.isOpen)
+                !p.flying && !visiting() && !p._dragging && !this._menu?.menu.isOpen && !this._jarvis?.isOpen && !this._updates?.isOpen)
                 p.wander();
             if (this._pet)
                 this._scheduleWander();
@@ -446,7 +460,7 @@ export default class DeskPet extends Extension {
     }
 
     _ctx() {
-        return {pet: this._pet, dir: this.path, settings: this._settings};
+        return {pet: this._pet, dir: this.path, settings: this._settings, busy: !!this._updates?.isOpen};
     }
 
     _say(text, ms = 4000) {
@@ -636,6 +650,7 @@ export default class DeskPet extends Extension {
             GLib.source_remove(this._metricId);
         this._metricId = 0;
         hideBubble(false);
+        this._updates?.close();
         destroyPeek();
         this._syncSway(false);
         this._sources?.destroy();
@@ -657,6 +672,8 @@ export default class DeskPet extends Extension {
             GLib.source_remove(this._tick);
         this._tick = 0;
         this._destroyPet();
+        this._updates?.destroy();
+        this._updates = null;
         hideUndo(false);
         clearTextures();
         this._settings = null;

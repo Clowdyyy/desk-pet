@@ -67,6 +67,7 @@ export const DEFAULTS = {
     onTop: false, wander: true, wanderFar: false, orbs: true, flameLeft: 'auto', flameRight: 'auto',
     mailNotify: true, appNotify: true, breakReminder: true, mealReminder: true, waterReminder: true, eyesReminder: true, nightReminder: true,
     wake: false, wakeVariants: [], brain: 'auto', ai: 'gemini', aiModels: {}, aiUrl: '',
+    updates: true, updateLater: 0, updateAsked: 0, lastVersion: '',
     lastMailUid: null, hiddenUntil: null, reminders: [],
 };
 

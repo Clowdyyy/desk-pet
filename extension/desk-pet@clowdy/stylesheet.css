@@ -66,6 +66,20 @@
 .desk-pet-confirm-row {
   spacing: 6px;
 }
+.desk-pet-notes {
+  color: #6c7d92;
+  font-size: 9.5pt;
+}
+.desk-pet-bar {
+  background-color: rgba(43, 52, 64, 0.22);
+  border-radius: 0;
+  height: 9px;
+}
+.desk-pet-bar-fill {
+  background-color: #2b3440;
+  border-radius: 0;
+  height: 9px;
+}
 .desk-pet-btn {
   background-color: transparent;
   border: 2px solid #a7b8cb;
