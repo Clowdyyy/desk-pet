@@ -150,4 +150,4 @@ PY
 say ""
 say "desk-pet is installed. Log out and back in: he will be waiting in the corner."
 say "Right-click him for the menu and settings."
-[ -z "$VOICE" ] || say "Voice: switch on “Call by voice” in his menu, then “Teach me my name”."
+[ -z "$VOICE" ] || say "Voice: switch on 'Call by voice' in his menu, then 'Teach me my name'."
