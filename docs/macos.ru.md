@@ -2,6 +2,8 @@
 
 # Призрачок для macOS
 
+<p align="center"><img src="macos.ru.png" width="560" alt="Окно настроек в macOS"></p>
+
 macOS 11 и новее, процессоры Apple и Intel.
 
 1. Скачай `Ghostling-…-macos.dmg` со [страницы выпусков](https://github.com/Clowdyyy/desk-pet/releases/latest), открой и перетащи **Ghostling** в «Программы».

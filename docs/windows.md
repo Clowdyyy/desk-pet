@@ -2,6 +2,8 @@
 
 # Ghostling for Windows
 
+<p align="center"><img src="windows.en.png" width="560" alt="The settings window on Windows"></p>
+
 Windows 10 and 11, 64-bit. No administrator rights needed: he is installed only for you.
 
 1. Download `Ghostling-…-windows-setup.exe` from the [releases page](https://github.com/Clowdyyy/desk-pet/releases/latest) and run it.

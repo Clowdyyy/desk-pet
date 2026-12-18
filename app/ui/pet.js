@@ -488,7 +488,10 @@ function openMenu() {
         return b;
     });
     refresh.forEach(f => f());
-    show(ghost, 'menu', rows, {closed: () => call('keyboard', {on: false})});
+    show(ghost, 'menu', rows, {closed: () => {
+        call('keyboard', {on: false});
+        log('menu closed');
+    }});
     call('keyboard', {on: true});
     log('menu open');
 }

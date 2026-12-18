@@ -2,6 +2,8 @@
 
 # Призрачок для Windows
 
+<p align="center"><img src="windows.ru.png" width="560" alt="Окно настроек в Windows"></p>
+
 Windows 10 и 11, 64 бита. Права администратора не нужны: он ставится только для тебя.
 
 1. Скачай `Ghostling-…-windows-setup.exe` со [страницы выпусков](https://github.com/Clowdyyy/desk-pet/releases/latest) и запусти.

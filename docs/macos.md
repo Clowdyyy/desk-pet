@@ -2,6 +2,8 @@
 
 # Ghostling for macOS
 
+<p align="center"><img src="macos.en.png" width="560" alt="The settings window on macOS"></p>
+
 macOS 11 and newer, Apple and Intel processors.
 
 1. Download `Ghostling-…-macos.dmg` from the [releases page](https://github.com/Clowdyyy/desk-pet/releases/latest), open it and drag **Ghostling** to Applications.

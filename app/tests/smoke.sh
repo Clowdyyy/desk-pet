@@ -37,7 +37,9 @@ for lang in en ru; do
   n=$(wc -l < "$GHOSTLING_LOG"); "$app/Contents/MacOS/ghostling" >> "$out/stderr.txt" 2>&1 &
   at=$(wait_for '^ready' 30 "$n"); [ -n "$at" ] || { check "starts in $lang" ""; continue; }
   xy=$(echo "$at" | cut -d' ' -f4)
-  cliclick m:"$xy" w:400 rc:"$xy"; check "a right click opens the menu" "$(wait_for '^menu open' 5 "$n")"; sleep 1; shot "p-menu-$lang"; cliclick kp:esc; sleep 0.5
+  cliclick m:"$xy" w:400 rc:"$xy"; check "a right click opens the menu" "$(wait_for '^menu open' 5 "$n")"; sleep 1; shot "p-menu-$lang"; cliclick kp:esc
+  [ -n "$(wait_for '^menu closed' 2 "$n")" ] || { echo 'NOTE the first Esc got lost'; cliclick w:300 kp:esc; }
+  check "Esc closes the menu" "$(wait_for '^menu closed' 3 "$n")"; sleep 0.5
   cliclick c:"$xy"; check "a click works after the menu" "$(wait_for '^ask open' 5 "$n")"; sleep 1; shot "p-ask-$lang"; cliclick kp:esc
   for page in look behaviour look flames assistant updates; do "$app/Contents/MacOS/ghostling" --settings=$page >> "$out/stderr.txt" 2>&1 & sleep 3; shot "p-$page-$lang"; done
 done
