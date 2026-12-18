@@ -121,6 +121,8 @@ export class PetActor {
             if (this._restackId)
                 global.display.disconnect(this._restackId);
             this._restackId = 0;
+            this._watch?.remove();
+            this._watch = null;
             this._bob.destroy();
             this._keepComposited(false);
         });

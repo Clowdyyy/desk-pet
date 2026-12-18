@@ -603,7 +603,7 @@ async function offer(now = true) {
     const tell = () => {
         ghost.hop();
         ghost.frame('happy', 2500);
-        const notes = firstLines(news.notes);
+        const notes = firstLines(news.notes, lang());
         show(ghost, 'update', [el('p', '', tr(`Вышла новая версия ${news.version}! Обновить меня?`, `Version ${news.version} is out! Update me?`)), notes && el('p', 'small', notes), buttons(
             [tr('Обновить', 'Update'), install, true],
             [tr('Позже', 'Later'), () => {

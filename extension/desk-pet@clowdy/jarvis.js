@@ -7,7 +7,7 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {showBubble, hideBubble, setBubbleText, cardStyle, textStyle} from './bubble.js';
+import {showBubble, hideBubble, setBubbleText, cardStyle, cardY, textStyle} from './bubble.js';
 import {summon, release, peekOrLocal} from './peek.js';
 import {dbg} from './pet.js';
 import {serviceName, serviceOfKey} from './options.js';
@@ -87,7 +87,7 @@ export class Jarvis {
         const [, h] = card.get_preferred_height(card.width);
         card.set_position(
             Math.round(Math.min(Math.max(ax - card.width / 2, mon.x + 8), mon.x + mon.width - card.width - 8)),
-            Math.round(Math.max(ay - h - 10, mon.y + Main.panel.height + 8)));
+            cardY(ay, h, mon, pet.actor.y + pet.size));
         card.translation_y = 8;
         card.ease({opacity: 255, translation_y: 0, duration: 160, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
         this._box = back;
@@ -324,7 +324,7 @@ export class Jarvis {
         const [, h] = card.get_preferred_height(card.width);
         card.set_position(
             Math.round(Math.min(Math.max(ax - card.width / 2, mon.x + 8), mon.x + mon.width - card.width - 8)),
-            Math.round(Math.max(ay - h - 10, mon.y + Main.panel.height + 8)));
+            cardY(ay, h, mon, pet.actor.y + pet.size));
         card.translation_y = 8;
         card.ease({opacity: 255, translation_y: 0, duration: 180, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
         pet.setFrame('blink', 1500);

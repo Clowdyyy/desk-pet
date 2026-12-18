@@ -5,7 +5,7 @@ import GLib from 'gi://GLib';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import {cardStyle, textStyle, follow, hideBubble, monitorAt} from './bubble.js';
+import {cardStyle, textStyle, cardY, follow, hideBubble, monitorAt} from './bubble.js';
 import {summon, release} from './peek.js';
 import {KEY_URL, LOOK_KEY, cleanName, randomLook} from './options.js';
 import {STEPS, words} from './meeting.js';
@@ -143,7 +143,7 @@ export class Meeting {
         const [, h] = card.get_preferred_height(WIDTH * sf);
         follow(card, pet.actor, () => {
             const [x, y] = pet.anchorPoint(), m = monitorAt(x, y), cw = WIDTH * sf;
-            card.set_position(Math.round(Math.min(Math.max(x - cw / 2, m.x + 8), m.x + m.width - cw - 8)), Math.round(Math.max(y - h - 10, m.y + Main.panel.height + 8)));
+            card.set_position(Math.round(Math.min(Math.max(x - cw / 2, m.x + 8), m.x + m.width - cw - 8)), cardY(y, h, m, pet.actor.y + pet.size));
         });
     }
 

@@ -5,6 +5,7 @@ import {quickCommand, quickSay, wordsToNumber} from '../extension/desk-pet@clowd
 import {tr, setLang, pickLang} from '../extension/desk-pet@clowdy/i18n.js';
 import {watchFile} from '../extension/desk-pet@clowdy/filewatch.js';
 import {STEPS, isNew, words} from '../extension/desk-pet@clowdy/meeting.js';
+import * as L from '../extension/desk-pet@clowdy/logic.js';
 import * as O from '../extension/desk-pet@clowdy/options.js';
 import * as S from '../extension/desk-pet@clowdy/sprites.js';
 
@@ -465,6 +466,13 @@ eq([O.serviceOfKey('sk-ant-x'), O.serviceOfKey('sk-or-v1-x'), O.serviceOfKey('sk
             GLib.unlink(path);
             ok(calls > 0, JSON.stringify(Object.keys(opts)));
         }
+    },
+    release_notes_in_his_card() {
+        const notes = '## First release: hello\nПервый **выпуск**: [привет](https://a.b)\n\n| | File | |\n|---|---|---|\n| a | b | c |';
+        eq(L.firstLines(notes, 'ru'), 'Первый выпуск: привет');
+        eq(L.firstLines(notes, 'en'), 'First release: hello');
+        eq(L.firstLines('- only English', 'ru'), 'only English');
+        eq(L.firstLines(null), '');
     },
     the_first_meeting_is_for_new_people_only() {
         const fresh = O.normalize(null, 'en');

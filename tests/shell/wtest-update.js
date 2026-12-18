@@ -1,5 +1,5 @@
 // Headless scenario: he flies up with the news; the first try is refused (a damaged file), the second one works without logging out.
-// PREPARE=tests/shell/update-server.py SHELL_SECS=40 tests/shell/run-headless.sh tests/shell/wtest-update.js /tmp/pet
+// PREPARE=tests/shell/update-server.py SHELL_SECS=45 tests/shell/run-headless.sh tests/shell/wtest-update.js /tmp/pet
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -62,6 +62,16 @@ async function go() {
     check('close to the pointer', Math.hypot(ax - 400, ay - 500) < 300, `${Math.round(ax)},${Math.round(ay)}`);
     await wait(600);
     await shot('u-offer');
+
+    ptr.notify_absolute_motion(now(), 800, 40);
+    old._updates.close();
+    old._pet.flyTo(700, 40, null, true);
+    await wait(2500);
+    old._updates._showOffer();
+    await wait(600);
+    const c = card(), feet = old._pet.actor.y + old._pet.size;
+    check('near the top the card is below him', c.y >= feet - 2 && c.y < feet + 40, `${c.y} ${feet}`);
+    await shot('u-top');
 
     await click(button('Later'));
     check('"Later" closes it for a day', await until(() => !card(), 1000) && ext()._settings.updateLater > Date.now() + 23 * 3600e3);

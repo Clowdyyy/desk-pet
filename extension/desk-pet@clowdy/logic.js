@@ -234,5 +234,9 @@ export function eyesDue(activeSinceMs, nowMs, lastEyesMs) {
     return nowMs - from >= 40 * 60000;
 }
 
-// the beginning of the release notes, without the marks of their layout
-export const firstLines = text => String(text ?? '').split('\n').map(l => l.replace(/^[#*\s-]+/, '').trim()).filter(Boolean).slice(0, 4).join('\n');
+// the beginning of the release notes in his language, without tables and the marks of their layout
+export function firstLines(text, language = 'ru') {
+    const all = String(text ?? '').split('\n').map(l => l.replace(/^[#*\s-]+/, '').replace(/\*\*|`/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').trim()).filter(l => l && !l.startsWith('|'));
+    const own = all.filter(l => /[а-яё]/i.test(l) === (language === 'ru'));
+    return (own.length ? own : all).slice(0, 4).join('\n');
+}

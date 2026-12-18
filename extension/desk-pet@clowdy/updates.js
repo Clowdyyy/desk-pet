@@ -5,11 +5,11 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import {cardStyle, textStyle, follow, hideBubble, monitorAt} from './bubble.js';
+import {cardStyle, textStyle, cardY, follow, hideBubble, monitorAt} from './bubble.js';
 import {summon, release} from './peek.js';
 import {firstLines} from './logic.js';
 import {dbg} from './pet.js';
-import {tr} from './i18n.js';
+import {lang, tr} from './i18n.js';
 
 const FIRST_S = 60, EVERY_S = 6 * 3600, AGAIN_S = 30, DAY = 24 * 3600 * 1000, BAR = 78, CELL = 3; // the bar fills in whole pixels of the picture
 
@@ -150,7 +150,7 @@ export class Updates {
         const [, w] = card.get_preferred_width(-1), [, h] = card.get_preferred_height(w);
         follow(card, pet.actor, () => {
             const [x, y] = pet.anchorPoint(), m = monitorAt(x, y);
-            card.set_position(Math.round(Math.min(Math.max(x - w / 2, m.x + 8), m.x + m.width - w - 8)), Math.round(Math.max(y - h - 10, m.y + Main.panel.height + 8)));
+            card.set_position(Math.round(Math.min(Math.max(x - w / 2, m.x + 8), m.x + m.width - w - 8)), cardY(y, h, m, pet.actor.y + pet.size));
         });
         this._card = card;
         return card;
@@ -173,7 +173,7 @@ export class Updates {
             return b;
         };
         const title = new St.Label({style_class: 'desk-pet-confirm-title', text: tr(`Вышла новая версия ${n.version}! Обновить меня?`, `Version ${n.version} is out! Update me?`), style: textStyle()});
-        const text = firstLines(n.notes), notes = text && new St.Label({style_class: 'desk-pet-notes', text, style: textStyle(true)});
+        const text = firstLines(n.notes, lang()), notes = text && new St.Label({style_class: 'desk-pet-notes', text, style: textStyle(true)});
         const row = new St.BoxLayout({style_class: 'desk-pet-confirm-row', x_align: Clutter.ActorAlign.END});
         row.add_child(button(tr('Позже', 'Later'), false, () => {
             this._on.change({updateLater: Date.now() + DAY});

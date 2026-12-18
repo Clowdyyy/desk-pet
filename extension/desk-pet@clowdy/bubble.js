@@ -21,6 +21,12 @@ export const textStyle = (dim = false) => `color: ${bubbleColors(_skin)[dim ? 'd
 export const monitorAt = (x, y) => Main.layoutManager.monitors.find(m => x >= m.x && x < m.x + m.width && y >= m.y && y < m.y + m.height) ??
     Main.layoutManager.primaryMonitor;
 
+// above his head (y); near the top of the monitor, where there is no room, below his feet: never over him
+export function cardY(y, h, mon, feet, gap = 8) {
+    const top = mon.y + Main.panel.height + 4;
+    return Math.round(y - h - gap >= top ? y - h - gap : feet + h + gap <= mon.y + mon.height ? feet + gap : top);
+}
+
 // keeps a card where place() puts it while he moves: in flight, or when he is carried
 export function follow(card, pet, place) {
     place();
@@ -57,8 +63,7 @@ export function showBubble(parent, above, anchor, text, ms = 4000, quote = null)
     follow(b, above, () => {
         const ax = (above?.x ?? 0) + dx, ay = (above?.y ?? 0) + dy, mon = monitorAt(ax, ay);
         const x = Math.min(Math.max(ax - w / 2, mon.x + 4), mon.x + mon.width - w - 4);
-        const y = Math.max(ay - h - 8, mon.y + Main.panel.height + 4);
-        b.set_position(Math.round(x), Math.round(y));
+        b.set_position(Math.round(x), cardY(ay, h, mon, above ? above.y + above.height : ay));
     });
     b.translation_y = 6;
     b.ease({opacity: 255, translation_y: 0, duration: 200, mode: Clutter.AnimationMode.EASE_OUT_QUAD});

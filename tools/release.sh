@@ -40,7 +40,7 @@ import datetime, json, pathlib, sys
 out, v, notes, url, win, mac, linux = sys.argv[1:]
 one = lambda f: {'signature': pathlib.Path(out, f + '.sig').read_text().strip(), 'url': f'{url}/{f}'}
 pathlib.Path(out, 'latest.json').write_text(json.dumps({
-    'version': v, 'notes': pathlib.Path(notes).read_text(),
+    'version': v, 'notes': pathlib.Path(notes).read_text().split('\n|')[0].strip(), # he shows the beginning in his card: no tables there
     'pub_date': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
     'platforms': {'windows-x86_64': one(win), 'darwin-aarch64': one(mac), 'darwin-x86_64': one(mac),
                   'linux-gnome': {**one(linux), 'shell': json.load(open('extension/desk-pet@clowdy/metadata.json'))['shell-version']}},
