@@ -1,0 +1,6 @@
+{
+  "identifier": "settings",
+  "description": "The settings window has no system title bar: its own one moves it",
+  "windows": ["settings"],
+  "permissions": ["core:window:allow-start-dragging", "core:window:allow-internal-toggle-maximize"]
+}

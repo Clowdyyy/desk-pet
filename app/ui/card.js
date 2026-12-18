@@ -3,7 +3,7 @@ import {bubbleColors, glowColor} from './shared/sprites.js';
 import {W, H} from './ghost.js';
 
 const card = document.getElementById('card');
-let timer = 0, onClose = null, kind = '';
+let timer = 0, onClose = null, kind = '', beside = null; // beside: decided once, when the menu opens
 
 export const cardKind = () => kind;
 
@@ -23,17 +23,30 @@ export function el(tag, cls = '', text = '') {
     return e;
 }
 
-// above him, or below when there is no room; always on the monitor
+// above him, or below when there is no room; the menu is tall, so it may also stand beside him; always on the monitor
 export function position(ghost) {
     if (card.hidden)
         return;
     const r = ghost.room(), top = H / 2 - ghost.size / 2 + (ghost.s.hat === 'none' ? 2 * ghost.cell : 0);
     const under = H / 2 + ghost.size / 2, above = top - 8 - Math.max(r.top, 0), below = Math.min(r.bottom, H) - under - 4;
-    card.style.setProperty('--max', '330px');
+    const left = Math.max(r.left, 0) + 4, right = Math.min(r.right, W) - 4;
+    if (kind === 'menu') {
+        card.style.setProperty('--max', 'none');
+        const h = card.offsetHeight, w = card.offsetWidth, reach = ghost.size / 2 + 30; // past the flames
+        beside ??= h > Math.max(above, below);
+        if (beside) {
+            const lo = Math.max(r.top, 0) + 4, hi = Math.min(r.bottom, H) - 4, x = W / 2 - reach - w >= left ? W / 2 - reach - w : Math.min(W / 2 + reach, right - w);
+            card.style.setProperty('--max', `${hi - lo}px`);
+            card.style.transform = `translate(${Math.round(x)}px,${Math.round(Math.max(lo, Math.min(H / 2 - h / 2, hi - h)))}px)`;
+            return;
+        }
+    }
+    const most = kind === 'menu' ? 600 : 330;
+    card.style.setProperty('--max', `${most}px`);
     const up = card.offsetHeight <= above || above >= below;
-    card.style.setProperty('--max', `${Math.max(60, Math.min(330, up ? above : below))}px`); // a long answer scrolls
+    card.style.setProperty('--max', `${Math.max(60, Math.min(most, up ? above : below))}px`); // a long answer scrolls
     const w = card.offsetWidth, y = up ? top - 8 - card.offsetHeight : under;
-    const x = Math.min(Math.max(W / 2 - w / 2, r.left + 4, 4), Math.min(r.right, W) - w - 4);
+    const x = Math.min(Math.max(W / 2 - w / 2, left), right - w);
     card.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
 }
 
@@ -41,6 +54,8 @@ export function show(ghost, name, parts, {ms = 0, closed = null} = {}) {
     close();
     kind = name;
     onClose = closed;
+    beside = null;
+    card.classList.toggle('menu', name === 'menu');
     const box = el('div');
     box.append(...parts.filter(Boolean));
     card.replaceChildren(box);

@@ -150,7 +150,7 @@ function drawFlames() {
     syncHits();
 }
 [0, 1].forEach(i => {
-    $(`flame${i}`).onpointerenter = () => views[i] && !['ask', 'update', 'think'].includes(cardKind()) && show(ghost, 'hint', [el('p', '', views[i].label)]);
+    $(`flame${i}`).onpointerenter = () => views[i] && !['ask', 'update', 'think', 'menu'].includes(cardKind()) && show(ghost, 'hint', [el('p', '', views[i].label)]);
     $(`flame${i}`).onpointerleave = () => cardKind() === 'hint' && close();
 });
 
@@ -171,9 +171,7 @@ let press = null, lastClick = 0, swing = 0;
 on('over', over => document.body.classList.toggle('over', over));
 // plain mouse events: a system menu swallows the release of the right button, and after that
 // a page may get no "pointerdown" for the next press
-body.addEventListener('pointerdown', e => log(`pointerdown ${e.button}`));
 body.onmousedown = e => {
-    log(`mousedown ${e.button}`);
     if (e.button !== 0 || e.ctrlKey && MAC)
         return;
     press = [e.clientX, e.clientY];
@@ -245,13 +243,13 @@ async function release(click) {
     lastClick = now;
     ghost.hop();
     ghost.frame('boo', 600);
-    ghost.later('click', 420, () => cardKind() === 'ask' ? close() : n < 4 && openAsk());
+    ghost.later('click', 420, () => ['ask', 'menu'].includes(cardKind()) ? close() : n < 4 && openAsk());
 }
 addEventListener('mouseup', e => e.button === 0 && press && release(true));
 addEventListener('contextmenu', e => {
     e.preventDefault();
     if (e.target === body)
-        call('popup_menu', {items: menuItems()}).catch(err => log(`menu: ${err}`));
+        cardKind() === 'menu' ? close() : openMenu();
 });
 
 function info() {
@@ -285,7 +283,8 @@ function openAsk() {
     call('keyboard', {on: true}).then(() => setTimeout(() => input.focus(), 30));
     log('ask open');
 }
-addEventListener('blur', () => cardKind() === 'ask' && setTimeout(() => !document.hasFocus() && cardKind() === 'ask' && close(), 200));
+const typing = () => ['ask', 'menu'].includes(cardKind()); // while these are open he has the keyboard
+addEventListener('blur', () => typing() && setTimeout(() => !document.hasFocus() && typing() && close(), 200));
 
 const context = () => ({
     [tr('Время', 'Time')]: new Date().toLocaleString(tr('ru-RU', 'en-GB'), {weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'}),
@@ -427,7 +426,7 @@ function trayMenu() {
         call('tray_menu', {items, tooltip: `${s.name} · ${tr('Призрачок', 'Ghostling')}`}).catch(e => log(`tray: ${e}`));
     }
 }
-on('menu', id => {
+function pick(id) {
     log(`menu ${id}`);
     const [what, key, value] = id.split(' ');
     ({
@@ -435,6 +434,75 @@ on('menu', id => {
         look: () => change({[key]: value, ...key === 'tint' && {dayGlow: false}}), toggle: () => change({[key]: !s[key]}),
         settings: () => call('open_settings', {page: id.split(' ')[1], title: tr('Призрачок', 'Ghostling')}), update: () => news ? offer() : checkUpdate(true),
     })[what]?.();
+}
+on('menu', pick); // from the tray
+
+// the same menu beside him, drawn like the one on Linux: switches and looks change without closing it
+function openMenu() {
+    const refresh = [], arrow = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), path = document.createElementNS(arrow.namespaceURI, 'path');
+    arrow.setAttribute('viewBox', '0 0 16 16');
+    path.setAttribute('d', 'M6 3.5 10.5 8 6 12.5');
+    arrow.append(path);
+    const item = (text, fn, role = 'menuitem') => {
+        const b = el('button', 'item');
+        b.setAttribute('role', role);
+        b.append(el('span', '', text));
+        b.onclick = fn;
+        return b;
+    };
+    const leave = id => () => {
+        close();
+        pick(id);
+    };
+    const stay = id => () => {
+        pick(id);
+        refresh.forEach(f => f());
+    };
+    const look = item(tr('Внешность', 'Look'), () => {
+        sub.hidden = !sub.hidden;
+        look.setAttribute('aria-expanded', !sub.hidden);
+        position(ghost);
+    });
+    look.setAttribute('aria-expanded', false);
+    look.append(arrow);
+    const sub = el('div', 'sub');
+    sub.hidden = true;
+    sub.append(item(tr('Удиви меня!', 'Surprise me!'), stay('random')), ...PARTS.map(([part, ru, en]) => {
+        const list = LOOK[part], key = LOOK_KEY[part];
+        const b = item(' ', () => stay(`look ${key} ${list[(list.findIndex(([v]) => v === s[key]) + 1) % list.length][0]}`)()); // every click tries the next one
+        refresh.push(() => {
+            b.firstChild.textContent = `${tr(ru, en)}: ${label(list, s[key], lang()).toLowerCase()}`;
+        });
+        return b;
+    }));
+    const rows = menuItems().flatMap(i => {
+        if (!i.text)
+            return el('hr');
+        if (i.items)
+            return [look, sub];
+        if (i.checked === undefined)
+            return item(i.id === 'ask' ? tr('Спросить…  (или просто щёлкни по мне)', 'Ask…  (or just click me)') : i.text, leave(i.id));
+        const b = item(i.text, stay(i.id), 'menuitemcheckbox'), key = i.id.split(' ')[1];
+        b.append(el('i'));
+        refresh.push(() => b.setAttribute('aria-checked', !!s[key]));
+        return b;
+    });
+    refresh.forEach(f => f());
+    show(ghost, 'menu', rows, {closed: () => call('keyboard', {on: false})});
+    call('keyboard', {on: true});
+    log('menu open');
+}
+addEventListener('keydown', e => {
+    if (cardKind() !== 'menu')
+        return;
+    if (e.key === 'Escape')
+        close();
+    const step = {ArrowDown: 1, ArrowUp: -1}[e.key];
+    if (step) {
+        e.preventDefault();
+        const all = [...document.querySelectorAll('.item')].filter(b => b.offsetParent), i = all.indexOf(document.activeElement);
+        all[i < 0 ? step > 0 ? 0 : all.length - 1 : (i + step + all.length) % all.length].focus();
+    }
 });
 on('call', () => { // the app was started a second time
     if (hidden)

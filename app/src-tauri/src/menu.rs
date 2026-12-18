@@ -1,9 +1,9 @@
-//! His menu: the page says what is in it, the system draws it. The tray shows the same one.
+//! The menu of the tray icon: the page says what is in it, the system draws it. The one beside him is drawn by the page.
 use serde::Deserialize;
 use tauri::{
     menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu},
     tray::TrayIconBuilder,
-    AppHandle, Emitter, Manager, Wry,
+    AppHandle, Emitter, Wry,
 };
 
 #[derive(Deserialize)]
@@ -40,13 +40,6 @@ fn make(app: &AppHandle, items: &[Item]) -> tauri::Result<Vec<Made>> {
 
 fn refs(items: &[Made]) -> Vec<&dyn IsMenuItem<Wry>> {
     items.iter().map(AsRef::as_ref).collect()
-}
-
-#[tauri::command]
-pub fn popup_menu(app: AppHandle, items: Vec<Item>) -> Result<(), String> {
-    let w = app.get_webview_window("pet").ok_or("no window")?;
-    let menu = make(&app, &items).and_then(|m| Menu::with_items(&app, &refs(&m))).map_err(|e| e.to_string())?;
-    w.popup_menu(&menu).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
