@@ -5,6 +5,7 @@ if (-not $env:GITHUB_ACTIONS) { throw 'Only for the throw-away machines of GitHu
 New-Item -ItemType Directory -Force $Out | Out-Null
 $log = Join-Path (Resolve-Path $Out) 'pet.log'
 $env:GHOSTLING_LOG = $log
+[Environment]::SetEnvironmentVariable('GHOSTLING_LOG', $log, 'User') # the installer starts him through the Explorer, which has its own copy
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @'
 using System; using System.Runtime.InteropServices;

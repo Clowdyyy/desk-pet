@@ -14,7 +14,8 @@ ready=$(wait_for '^ready' 60); check started "$ready"; sleep 2; shot 1-hello
 first=$(echo "$ready" | cut -d' ' -f2); xy=$(echo "$ready" | cut -d' ' -f4); x=${xy%,*} y=${xy#*,}
 cliclick m:"$x,$y" w:400 c:"$x,$y"
 check "a click opens the question" "$(wait_for '^ask open' 5)"; sleep 0.6
-cliclick t:'what time is it'; sleep 0.3; shot 2-ask; cliclick kp:return
+cliclick t:'what time is it'; sleep 0.3; shot 2-ask; cliclick w:300 kp:return
+[ -n "$(wait_for '^ask what' 2)" ] || { echo 'NOTE the first Enter got lost'; cliclick w:300 kp:return; }
 check "answers by himself" "$(wait_for '^say It is' 5)"; sleep 0.4; shot 3-answer
 cliclick -e 200 m:"$x,$y" dd:"$x,$y" dm:$((x - 60)),$((y - 40)) dm:$((x - 200)),$((y - 100)) w:300 du:$((x - 200)),$((y - 100))
 drop=$(wait_for '^dropped' 5); to=${drop#dropped }; dx=$((${to%,*} - x + 200)) dy=$((${to#*,} - y + 100))
