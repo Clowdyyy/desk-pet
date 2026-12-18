@@ -121,11 +121,12 @@ const POWER_WORDS = {shutdown: ['выключу компьютер', 'I will shu
 export const PLACES = ['here', 'bottom_right', 'bottom_left', 'top_right', 'top_left', 'center', 'left', 'right', 'top', 'bottom', 'other_monitor'];
 // model name -> key in ~/.config/desk-pet.json, and the word for the reply
 export const SETTING_KEYS = {
-    on_top: 'onTop', wander: 'wander', mail: 'mailNotify', app_notifications: 'appNotify', limit_flames: 'orbs', trail: 'trail',
+    on_top: 'onTop', wander: 'wander', all_monitors: 'wanderFar', mail: 'mailNotify', app_notifications: 'appNotify', limit_flames: 'orbs', trail: 'trail',
     break: 'breakReminder', meals: 'mealReminder', water: 'waterReminder', eyes: 'eyesReminder', night: 'nightReminder',
 };
 export const SETTING_WORDS = {
-    onTop: ['Поверх окон', 'Above windows'], wander: ['Полёты по экрану', 'Flying around'], trail: ['Искры в полёте', 'Sparkles in flight'],
+    onTop: ['Поверх окон', 'Above windows'], wander: ['Полёты по экрану', 'Flying around'], wanderFar: ['Полёты по всем мониторам', 'Flying to all monitors'],
+    trail: ['Искры в полёте', 'Sparkles in flight'],
     mailNotify: ['Новые письма', 'New mail'], appNotify: ['Уведомления приложений', 'App notifications'],
     orbs: ['Огоньки', 'Flames'], breakReminder: ['Перерывы', 'Breaks'], mealReminder: ['Обед и ужин', 'Lunch and dinner'], waterReminder: ['Вода', 'Water'],
     eyesReminder: ['Отдых для глаз', 'Eye rest'], nightReminder: ['Ночное напоминание', 'Night reminder'],

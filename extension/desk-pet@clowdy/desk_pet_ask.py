@@ -100,10 +100,10 @@ TOOLS = [{'functionDeclarations': [
     {'name': 'fly_around', 'description': 'Take a short flight around the screen now and come back.',
      'parameters': {'type': 'object', 'properties': {}}},
     {'name': 'pet_setting', 'description': 'Turn one of your own settings on or off: on_top = stay above windows; '
-     'wander = fly around by yourself from time to time; trail = leave sparkles while flying; mail = announce new e-mails; app_notifications = announce app notifications; '
+     'wander = fly around by yourself from time to time; all_monitors = visit the other monitors on these flights; trail = leave sparkles while flying; mail = announce new e-mails; app_notifications = announce app notifications; '
      'limit_flames = the little flames beside you (AI limits, battery, memory...); break, meals, water, eyes, night = those reminders.',
      'parameters': {'type': 'object', 'properties': {'name': {'type': 'string', 'enum': [
-         'on_top', 'wander', 'trail', 'mail', 'app_notifications', 'limit_flames', 'break', 'meals', 'water', 'eyes', 'night']},
+         'on_top', 'wander', 'all_monitors', 'trail', 'mail', 'app_notifications', 'limit_flames', 'break', 'meals', 'water', 'eyes', 'night']},
          'on': {'type': 'boolean'}}, 'required': ['name', 'on']}},
     {'name': 'set_look', 'description': 'Change how you look. part=random surprises the user with a new look. Values: '
      'glow: blue mint lavender pink gold coral lime cyan white violet; '

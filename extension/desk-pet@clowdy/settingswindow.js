@@ -250,6 +250,7 @@ export class SettingsPages {
         const move = this._group(page, tr('Движение', 'Movement'));
         this._switch(move, 'onTop', tr('Поверх окон', 'Above windows'), tr('Иначе он живёт на рабочем столе, под окнами', 'Otherwise he lives on the desktop, under the windows'));
         this._switch(move, 'wander', tr('Летать по экрану', 'Fly around'), tr('Время от времени облетает экран и возвращается домой', 'From time to time he tours the screen and comes back home'));
+        this._switch(move, 'wanderFar', tr('По всем мониторам', 'On all monitors'), tr('В полётах заглядывает и на другие экраны', 'On his flights he looks in on the other screens too'));
         this._switch(move, 'trail', tr('Искры в полёте', 'Sparkles in flight'));
         this._switch(move, 'gaze', tr('Следить глазами за мышкой', 'Eyes follow the pointer'));
         this._combo(move, 'liveliness', BEHAVIOUR.liveliness, tr('Характер', 'Temper'), tr('Как часто он потягивается, зевает и летает', 'How often he stretches, yawns and flies'));
