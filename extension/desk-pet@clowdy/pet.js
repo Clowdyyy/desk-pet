@@ -11,7 +11,7 @@ import {getPointerWatcher} from 'resource:///org/gnome/shell/ui/pointerWatcher.j
 import {PetGesture, ClickBurst, flightPath, flightEase, bezier} from './logic.js';
 import {Bob} from './bob.js';
 import {SIZE_PX, OPACITY, GLOW_OPACITY, seasonalHat} from './options.js';
-import {petSprite, glowSprite, glowColor, icon} from './sprites.js';
+import {TURNS, petSprite, glowSprite, glowColor, icon} from './sprites.js';
 
 const DEBUG = !!GLib.getenv('DESK_PET_DEBUG');
 export const dbg = m => DEBUG && console.log(`desk-pet ${m}`);
@@ -84,7 +84,7 @@ export class PetActor {
         this.clock = sprite(texture('clock', () => icon('clock')), 5 * c, 5 * c);
         this.clock.set_position(19 * c, 16 * c);
         this.clock.visible = false;
-        // rig: gentle hover + sway; inner: hops, squash, dizzy spin
+        // rig: gentle hover + sway; inner: hops, squash
         this.rig = new St.Widget({width: this.size, height: this.size});
         this.rig.set_pivot_point(0.5, 0.85);
         this.inner = new St.Widget({width: this.size, height: this.size});
@@ -248,12 +248,27 @@ export class PetActor {
         a.ease({scale_x: 1, scale_y: 1, duration: 520, mode: Clutter.AnimationMode.EASE_OUT_ELASTIC});
     }
 
-    spin() {
-        const a = this.inner;
-        a.remove_transition('rotation-angle-y');
-        a.ease({rotation_angle_y: 360, duration: 800, mode: Clutter.AnimationMode.EASE_IN_OUT_QUAD, onComplete: () => {
-            a.rotation_angle_y = 0;
-        }});
+    // turns around himself in drawn frames: tilting the flat picture in 3D pulled him out of shape
+    spin(turns = 1, then = null) {
+        if (!St.Settings.get().enable_animations) { // "reduce animation" in the system settings
+            then?.();
+            return;
+        }
+        let n = 0;
+        const step = () => {
+            if (n && this._temp !== `turn${n % TURNS}`) // something else took over: a drag, a click
+                return;
+            if (++n >= TURNS * turns) {
+                this._temp = null;
+                this._show(this._resting());
+                then?.();
+                return;
+            }
+            this._temp = `turn${n % TURNS}`;
+            this._show(this._temp);
+            this._later(65, step, 'temp');
+        };
+        step();
     }
 
     _tilt(deg, ms = 0) {
@@ -498,9 +513,10 @@ export class PetActor {
             }
             this._lastClick = now;
             if (n >= 5) {
-                this.setFrame('dizzy', 2000);
-                this.inner.ease({rotation_angle_z: 360, duration: 700, mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-                    onComplete: () => this.inner.set_rotation_angle(Clutter.RotateAxis.Z_AXIS, 0)});
+                this.spin(2, () => {
+                    this.setFrame('dizzy', 2000);
+                    this.sway();
+                });
             } else {
                 this.hop();
                 this.setFrame('boo', 600);

@@ -397,6 +397,21 @@ eq([O.serviceOfKey('sk-ant-x'), O.serviceOfKey('sk-or-v1-x'), O.serviceOfKey('sk
         ok(Object.keys(O.SIZE_PX).join() === O.LOOK.size.map(([v]) => v).join());
         ok(Object.keys(O.OPACITY).join() === O.LOOK.opacity.map(([v]) => v).join());
     },
+    he_turns_without_changing_shape() {
+        const outline = s => s.data.filter((v, i) => i % 4 === 3).join(), look = O.normalize({});
+        const at = f => S.petSprite(look, f), dark = s => { // the eyes
+            let n = 0;
+            for (let i = 0; i < s.data.length; i += 4)
+                n += s.data[i + 3] && s.data[i] < 0x50 ? 1 : 0;
+            return n;
+        };
+        eq(at('turn0').data.join(), at('idle').data.join());
+        for (let i = 0; i < S.TURNS; i++)
+            eq(outline(at(`turn${i}`)), outline(at('idle')), `turn${i}`);
+        eq(dark(at(`turn${S.TURNS / 2}`)), 0, 'no face on the back');
+        for (const f of ['stretch', 'squash'])
+            eq(dark(at(f)), dark(at('idle')), `${f}: the eyes keep their size`);
+    },
     the_assistant_knows_every_option() {
         const dir = GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]);
         const py = new TextDecoder().decode(GLib.file_get_contents(`${dir}/../extension/desk-pet@clowdy/desk_pet_ask.py`)[1]);

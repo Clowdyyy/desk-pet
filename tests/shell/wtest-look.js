@@ -142,7 +142,7 @@ at(18500, 'gaze', () => {
 });
 at(21500, 'gaze right', () => {
     check('follows it', pet()._gaze === 1, pet()._gaze);
-    check('spin ended', pet().inner.rotation_angle_y === 0);
+    check('spin ended', !pet()._temp?.startsWith('turn') && pet().inner.rotation_angle_y === 0, pet()._temp);
     pet().flyTo(800, 300);
     GLib.timeout_add(GLib.PRIORITY_DEFAULT, 300, () => {
         ext()._change({onTop: true}); // another layer in the middle of a flight

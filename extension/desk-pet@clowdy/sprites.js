@@ -159,42 +159,80 @@ export const FRAMES = {
     dizzy: ['dizzy', 'wavy', 0], shh: ['open', 'dot', 0], yawn: ['mid', 'yawn', 0], stretch: ['open', 'smile', 0], squash: ['open', 'smile', 0],
 };
 
+export const TURNS = 12; // frames of one turn around himself: 'turn0' (facing you) ... 'turn11'
+
+// body size, and how far the face and the things on the head move with it (the feet stay on the ground)
+const SQUEEZE = {stretch: {w: 14, h: 17, face: -1, top: -1}, squash: {w: 18, h: 14, face: 1, top: 2}};
+
 // the whole pet in one frame; look: {skin, shape, eyes, hat, face, neck}; extra: {headphones}
 export function petSprite(look, frame = 'idle', extra = {}) {
     const shape = SHAPES[look.shape] ?? SHAPES.ghost;
     const [B, S, H, P, E, M] = SKINS[look.skin] ?? SKINS.classic;
-    const c = canvas();
-    const bodyTop = OY + 16 - shape.rows.length;
-    stamp(c, shape.rows, OX, bodyTop, {B, S, H, I: P});
+    const squeeze = SQUEEZE[frame], up = squeeze?.top ?? 0, turn = /^turn(\d+)$/.exec(frame);
+    let c = canvas();
+    stamp(c, shape.rows, OX, OY + 16 - shape.rows.length, {B, S, H, I: P});
+    if (squeeze)
+        c = rescale(c, squeeze.w, squeeze.h);
+
+    // the face is a layer of its own: it slides around the round body when he turns
+    const front = canvas(), dy = squeeze?.face ?? 0;
     const [eyes, mouth, dx] = FRAMES[frame] ?? FRAMES.idle;
-    const px = (x, y, rgb = E) => put(c, OX + x, OY + y, rgb);
+    const px = (x, y, rgb = E) => put(front, OX + x, OY + y + dy, rgb);
     for (const x of [2, 12]) {
         px(x, 10, P);
         px(x + 1, 10, P);
     }
     drawEyes(px, eyes, look.eyes, dx, look.skin === 'midnight' ? 0x8F8A55 : 0xFFFFFF);
     drawMouth(px, mouth, E, M, P);
-    const neck = NECKS[look.neck];
-    if (neck)
-        stamp(c, neck.rows, OX + neck.x, OY + neck.y, PAINT, true);
     const face = FACES[look.face];
-    if (face)
-        stamp(c, face.rows, OX + face.x, OY + face.y, PAINT);
+    const wear = () => face && stamp(front, face.rows, OX + face.x, OY + face.y + dy, PAINT);
+    const neck = NECKS[look.neck];
+    if (turn) {
+        wear();
+        lay(c, around(front, Number(turn[1]) / TURNS * 2 * Math.PI));
+        if (neck)
+            stamp(c, neck.rows, OX + neck.x, OY + neck.y, PAINT, true);
+    } else {
+        lay(c, front);
+        if (neck)
+            stamp(c, neck.rows, OX + neck.x, OY + neck.y, PAINT, true);
+        front.data.fill(0);
+        wear();
+        lay(c, front);
+    }
     if (extra.headphones)
-        stamp(c, HEADPHONES, 0, 2, {K: 0x39404F, L: 0x8C97B0, C: 0x39404F, R: 0xFF8FAB, Q: 0xFFC7D6});
+        stamp(c, HEADPHONES, 0, 2 + up, {K: 0x39404F, L: 0x8C97B0, C: 0x39404F, R: 0xFF8FAB, Q: 0xFFC7D6});
     const hat = HATS[look.hat];
     if (hat) {
         const w = Math.max(...hat.rows.map(r => r.length));
-        stamp(c, hat.rows, Math.round((N - w) / 2) + (hat.dx ?? 0), Math.max(0, shape.top + hat.dy - hat.rows.length), PAINT);
+        stamp(c, hat.rows, Math.round((N - w) / 2) + (hat.dx ?? 0), Math.max(0, shape.top + hat.dy - hat.rows.length + up), PAINT);
     }
-    if (frame === 'stretch')
-        return rescale(c, 14, 16);
-    if (frame === 'squash')
-        return rescale(c, 16, 13);
     return c;
 }
 
-// the 16x16 body squeezed to w x h, feet stay on the ground; the hat and the rest follow
+function lay(c, layer) {
+    for (let i = 0; i < layer.data.length; i += 4) {
+        if (layer.data[i + 3])
+            c.data.set(layer.data.subarray(i, i + 4), i);
+    }
+}
+
+// a layer painted on a round body that has turned by this angle; what is behind is not seen
+function around(src, angle) {
+    const c = canvas(), mid = (N - 1) / 2, r = 8;
+    for (let x = OX + 1; x < OX + 15; x++) {
+        let a = Math.asin((x - mid) / r) - angle;
+        a = Math.atan2(Math.sin(a), Math.cos(a));
+        if (Math.abs(a) >= Math.PI / 2)
+            continue;
+        const from = Math.round(mid + r * Math.sin(a));
+        for (let y = 0; y < N; y++)
+            c.data.set(src.data.subarray((y * N + from) * 4, (y * N + from) * 4 + 4), (y * N + x) * 4);
+    }
+    return c;
+}
+
+// the 16x16 body squeezed to w x h, feet stay on the ground
 function rescale(src, w, h) {
     const c = canvas(), x0 = OX + (16 - w) / 2, y0 = OY + 16 - h;
     for (let y = 0; y < N; y++) {
