@@ -208,6 +208,11 @@ pub trait Ears {
         self.reset();
         words
     }
+    fn replay(&mut self, chunks: &VecDeque<Vec<i16>>) {
+        for c in chunks {
+            self.feed(c);
+        }
+    }
 }
 
 #[derive(Debug, PartialEq, Clone)]
@@ -331,7 +336,11 @@ impl<E: Ears> Listener<E> {
         self.phrase.push((chunk.into(), level));
         if self.ears.feed(chunk) || self.quiet >= 1.0 - 1e-9 {
             let words = self.ears.finish();
-            return self.phrase_end(words);
+            let heard = self.phrase_end(words);
+            if !self.asleep || self.state == State::Request {
+                self.ears.replay(&self.before); // somebody may have begun to speak in this very moment
+            }
+            return heard;
         }
         if self.state == State::Idle {
             let before = self.calling();
@@ -402,10 +411,7 @@ impl<E: Ears> Listener<E> {
         } else {
             self.quiet += STEP_S;
         }
-        if self.ears.feed(chunk) {
-            let words = self.ears.finish();
-            self.heard.extend(words);
-        }
+        self.ears.feed(chunk); // in one piece: a new start at a pause would swallow the first words after it
         if self.quiet >= END_SILENCE_S - 1e-9 || self.time >= MAX_S - 1e-9 {
             let so_far = [self.heard.clone(), self.ears.words()].concat();
             let spoke = self.speech >= 0.6 - 1e-9 || so_far.len() > self.find(&so_far, false).unwrap_or(so_far.len());
@@ -497,6 +503,7 @@ mod tests {
         fn finish(&mut self) -> Vec<String> {
             self.last.clone()
         }
+        fn replay(&mut self, _: &VecDeque<Vec<i16>>) {}
     }
     fn ear(name: &str, finals: &[(u32, &'static str)]) -> Listener<Fake> {
         Listener::new(Fake { finals: finals.iter().copied().collect(), n: 0, last: vec![] }, name, "ru", vec![])

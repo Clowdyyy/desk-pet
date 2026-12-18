@@ -94,6 +94,9 @@ class FakeRec:
     def finish(self):
         return self.last
 
+    def replay(self, chunks):
+        pass
+
     def reset(self):
         self.last = []
 

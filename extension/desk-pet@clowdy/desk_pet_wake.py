@@ -215,6 +215,10 @@ class Recogniser:
         self.reset()
         return words
 
+    def replay(self, chunks):
+        for c in chunks:
+            self.feed(c)
+
 
 # ---------------------------------------------------------------- the listener
 class Listener:
@@ -268,7 +272,10 @@ class Listener:
             return []
         self.phrase.append((chunk, level))
         if self.rec.feed(chunk) or self.quiet >= 1.0:
-            return self._phrase(self.rec.finish())
+            out = self._phrase(self.rec.finish())
+            if not self.asleep or self.state == 'request':
+                self.rec.replay(self.before)  # somebody may have begun to speak in this very moment
+            return out
         if self.state == 'idle':
             words = self.calling() + self.rec.words()
             after = self.find(words, True) if len(words) > len(self.calling()) else None
@@ -322,8 +329,7 @@ class Listener:
             self.quiet = 0.0
         else:
             self.quiet += STEP_S
-        if self.rec.feed(chunk):
-            self.heard += self.rec.finish()
+        self.rec.feed(chunk)  # in one piece: a new start at a pause would swallow the first words after it
         if self.quiet >= END_SILENCE_S or self.time >= MAX_S:
             so_far = self.heard + self.rec.words()
             spoke = self.speech >= 0.6 or len(so_far) > (self.find(so_far) or len(so_far))
