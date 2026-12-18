@@ -318,7 +318,7 @@ export default class DeskPetPrefs extends ExtensionPreferences {
 }
 
 function setup() {
-    const l = pickLang(readRaw().lang, GLib.get_language_names());
+    const raw = readRaw(), l = pickLang(raw.lang, GLib.get_language_names(), raw.name);
     setLang(l);
     return l;
 }

@@ -113,9 +113,10 @@ if [ -n "$VOICE" ]; then
     need pw-record "sudo apt install pipewire-bin"
     if [ "$VOICE" = auto ]; then
         # the language chosen in his settings, otherwise the language of the system
-        VOICE=$(python3 -I -c 'import json, sys
+        VOICE=$(python3 -I -c 'import json, re, sys
 try:
-    print(json.load(open(sys.argv[1])).get("lang", ""))
+    s = json.load(open(sys.argv[1]))
+    print(s["lang"] if s.get("lang") in ("ru", "en") else "ru" if re.search("[а-яё]", s.get("name", ""), re.I) else "")
 except Exception:
     pass' "$CONF/desk-pet.json")
         case $VOICE in

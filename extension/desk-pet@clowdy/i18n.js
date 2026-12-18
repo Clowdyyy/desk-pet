@@ -4,9 +4,12 @@
 let LANG = 'ru';
 
 // setting: 'auto' | 'ru' | 'en'; locales: e.g. ['ru_RU.UTF-8', 'ru', 'C']
-export function pickLang(setting, locales = []) {
+// not chosen: a pet with a Russian name speaks Russian, even when the system is in English
+export function pickLang(setting, locales = [], name = '') {
     if (setting === 'ru' || setting === 'en')
         return setting;
+    if (/[а-яё]/i.test(String(name ?? '')))
+        return 'ru';
     const first = String(locales.find(l => l && !/^(c|posix)\b/i.test(l)) ?? 'en').toLowerCase();
     return /^(ru|be|uk|kk|ky|uz|tg)/.test(first) ? 'ru' : 'en'; // where Russian is likelier to be read than English
 }

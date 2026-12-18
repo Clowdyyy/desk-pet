@@ -313,6 +313,9 @@ export const tests = {
         eq(pickLang('auto', ['de_DE.UTF-8']), 'en');
         eq(pickLang('auto', ['C']), 'en');
         eq(pickLang('en', ['ru_RU']), 'en');
+        eq(pickLang('auto', ['en_US'], 'Асми'), 'ru');
+        eq(pickLang(undefined, ['en_US'], 'Boo'), 'en');
+        eq(pickLang('en', ['en_US'], 'Бу'), 'en');
         setLang('en');
         try {
             eq(tr('да', 'yes'), 'yes');

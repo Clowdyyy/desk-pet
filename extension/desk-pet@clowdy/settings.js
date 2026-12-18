@@ -18,7 +18,7 @@ function readRaw() {
 }
 
 function finish(raw) {
-    const l = pickLang(raw?.lang, GLib.get_language_names());
+    const l = pickLang(raw?.lang, GLib.get_language_names(), raw?.name);
     setLang(l);
     return normalize(raw, l);
 }
