@@ -41,8 +41,12 @@ fn quit(app: tauri::AppHandle) {
 
 fn main() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            let _ = app.emit("call", ()); // started a second time: he shows where he is
+        .plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            // started a second time: "--settings=look" opens that page, otherwise he shows where he is
+            let _ = match args.iter().find_map(|a| a.strip_prefix("--settings")) {
+                Some(page) => app.emit_to("pet", "menu", format!("settings {}", page.trim_start_matches('='))),
+                None => app.emit("call", ()),
+            };
         }))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::Builder::new().build())

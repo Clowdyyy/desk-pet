@@ -89,5 +89,22 @@ if ($offer) {
   Check 'says so' (WaitFor '^say I am updated' 10 $n); Start-Sleep -Milliseconds 600; Shot '6-updated'
 }
 Check 'keeps his settings' ((Get-Content (Join-Path $env:APPDATA 'io.github.clowdyyy.ghostling\settings.json') -Raw) -match '"pos"')
+
+# pictures of the real windows, for the project page
+$conf = Join-Path $env:APPDATA 'io.github.clowdyyy.ghostling\settings.json'
+foreach ($lang in 'en', 'ru') {
+  Get-Process ghostling -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
+  (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1
+  [IO.File]::WriteAllText($conf, "{`"lang`":`"$lang`",`"lastVersion`":`"0.9.1`",`"updates`":false}")
+  $n = (Lines).Count; Start-Process $exe
+  $at = WaitFor '^ready' 30 $n
+  if (-not $at) { Check "starts in $lang" $false; continue }
+  $null = $at -match ' at (-?\d+),(-?\d+)'; $x = [int]$Matches[1]; $y = [int]$Matches[2]
+  Go $x $y; [U]::mouse_event(8, 0, 0, 0, [UIntPtr]::Zero); [U]::mouse_event(16, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 1; Shot "p-menu-$lang"
+  [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep -Milliseconds 500
+  Press $true; Press $false; $null = WaitFor '^ask open' 5 $n; Start-Sleep 1; Shot "p-ask-$lang"
+  [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+  foreach ($page in 'look', 'behaviour', 'flames', 'assistant', 'updates') { Start-Process $exe "--settings=$page"; Start-Sleep 3; Shot "p-$page-$lang" }
+}
 Write-Host '--- log'; Lines | Where-Object { $_ -notmatch '^frame' } | Write-Host
 exit $failed

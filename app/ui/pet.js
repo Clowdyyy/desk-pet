@@ -265,6 +265,9 @@ function openAsk() {
     input.placeholder = tr(`Спроси меня, я ${s.name}`, `Ask me, I am ${s.name}`);
     input.maxLength = 2000;
     input.spellcheck = false;
+    for (const a of ['autocomplete', 'autocorrect', 'autocapitalize'])
+        input.setAttribute(a, 'off');
+    input.setAttribute('writingsuggestions', 'false'); // macOS would finish the sentence, and Enter would only accept it
     input.onkeydown = e => {
         if (e.key === 'Escape')
             close();
@@ -426,7 +429,7 @@ on('menu', id => {
     ({
         ask: openAsk, back: () => change({hiddenUntil: null}), random: () => change(randomLook()), hide, quit: () => call('quit'), key: pasteKey,
         look: () => change({[key]: value, ...key === 'tint' && {dayGlow: false}}), toggle: () => change({[key]: !s[key]}),
-        settings: () => call('open_settings', {title: tr('Призрачок', 'Ghostling')}), update: () => news ? offer() : checkUpdate(true),
+        settings: () => call('open_settings', {page: id.split(' ')[1], title: tr('Призрачок', 'Ghostling')}), update: () => news ? offer() : checkUpdate(true),
     })[what]?.();
 });
 on('call', () => { // the app was started a second time
