@@ -101,6 +101,8 @@ fn main() {
                 .focusable(false)
                 .visible(false)
                 .build()?;
+            #[cfg(target_os = "macos")]
+            screen::let_out(&w);
             w.set_ignore_cursor_events(true)?;
             menu::tray(app.handle())?;
             screen::watch(app.handle().clone());

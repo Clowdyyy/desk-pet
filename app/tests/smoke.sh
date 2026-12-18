@@ -17,7 +17,8 @@ check "a click opens the question" "$(wait_for '^ask open' 5)"; sleep 0.6
 cliclick t:'what time is it'; sleep 0.3; shot 2-ask; cliclick kp:return
 check "answers by himself" "$(wait_for '^say It is' 5)"; sleep 0.4; shot 3-answer
 cliclick -e 200 m:"$x,$y" dd:"$x,$y" dm:$((x - 60)),$((y - 40)) dm:$((x - 200)),$((y - 100)) w:300 du:$((x - 200)),$((y - 100))
-check "carried by the mouse" "$(wait_for '^dropped' 5)"
+drop=$(wait_for '^dropped' 5); to=${drop#dropped }; dx=$((${to%,*} - x + 200)) dy=$((${to#*,} - y + 100))
+check "carried by the mouse" "$([ -n "$drop" ] && [ ${dx#-} -lt 14 ] && [ ${dy#-} -lt 14 ] && echo "$drop from $x,$y")"
 cliclick m:300,300; sleep 1; ps -axo %cpu,rss,comm | grep -iE 'ghostling|WebKit' | head -5
 offer=$(wait_for '^offer' 45); check "flies up with the news" "$offer"; sleep 0.4; shot 4-offer
 if [ -n "$offer" ]; then

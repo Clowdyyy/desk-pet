@@ -18,7 +18,11 @@ struct Inner {
     solid: bool,
     side: i8,
     fullscreen: bool,
+    away: bool,
 }
+
+/// the same five minutes as AWAY_MS in pet.js
+const AWAY_MS: u64 = 300_000;
 
 #[derive(Default)]
 pub struct Pet {
@@ -46,6 +50,25 @@ fn put(w: &WebviewWindow, centre: (f64, f64)) {
         let x = (centre.0 - f64::from(size.width) / 2.0).round() as i32;
         let y = (centre.1 - f64::from(size.height) / 2.0).round() as i32;
         let _ = w.set_position(PhysicalPosition::new(x, y));
+    }
+}
+
+/// macOS keeps the bottom of a tall window on the screen, so he could not go up. His window is mostly
+/// empty and may stick out on every side: its class answers "this place is fine" to every question.
+#[cfg(target_os = "macos")]
+pub fn let_out(w: &WebviewWindow) {
+    use objc2::{ffi, runtime::{AnyObject, Imp, Sel}, sel};
+    use objc2_foundation::NSRect;
+    unsafe extern "C-unwind" fn anywhere(_: *mut AnyObject, _: Sel, frame: NSRect, _: *mut AnyObject) -> NSRect {
+        frame
+    }
+    let Ok(window) = w.ns_window() else { return };
+    // SAFETY: a live NSWindow on the main thread; the function has the arguments this selector has
+    unsafe {
+        let class = ffi::object_getClass(window.cast::<AnyObject>());
+        let same = std::mem::transmute::<unsafe extern "C-unwind" fn(*mut AnyObject, Sel, NSRect, *mut AnyObject) -> NSRect, Imp>(anywhere);
+        let types = c"{CGRect={CGPoint=dd}{CGSize=dd}}56@0:8{CGRect={CGPoint=dd}{CGSize=dd}}16@48";
+        ffi::class_replaceMethod(class.cast_mut(), sel!(constrainFrameRect:toScreen:), same, types.as_ptr());
     }
 }
 
@@ -93,10 +116,12 @@ pub fn set_hits(state: State<Pet>, rects: Vec<[f64; 4]>) {
 }
 
 #[tauri::command]
-pub fn drag_start(app: AppHandle, state: State<Pet>) {
+pub fn drag_start(app: AppHandle, state: State<Pet>, dx: f64, dy: f64) {
     if let Ok(c) = app.cursor_position() {
+        // how far the pointer went before this counted as carrying; he catches up
+        let k = pet(&app).and_then(|w| w.scale_factor().ok()).unwrap_or(1.0);
         let mut s = state.inner.lock().unwrap();
-        s.drag = Some((s.centre.0 - c.x, s.centre.1 - c.y));
+        s.drag = Some((s.centre.0 - c.x + dx * k, s.centre.1 - c.y + dy * k));
         state.dragging.store(true, Ordering::Relaxed);
     }
 }
@@ -184,12 +209,16 @@ pub fn watch(app: AppHandle) {
             let _ = wait.recv_timeout(Duration::from_secs(10)); // an open menu may hold the main thread
             n = n.wrapping_add(1);
             if n % 50 == 0 && !dragging {
-                let full = crate::system::fullscreen();
+                let (full, away) = (crate::system::fullscreen(), crate::system::idle() > AWAY_MS);
                 let state = app.state::<Pet>();
                 let mut s = state.inner.lock().unwrap();
                 if full != s.fullscreen {
                     s.fullscreen = full;
                     let _ = app.emit_to("pet", "fullscreen", full);
+                }
+                if away != s.away {
+                    s.away = away;
+                    let _ = app.emit_to("pet", "away", away);
                 }
             }
         }

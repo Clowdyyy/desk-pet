@@ -1,0 +1,37 @@
+# Builds the files of a release and leaves them as artifacts. Signing and the release itself: tools/release.sh
+name: release files
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { os: windows-latest, args: '--bundles nsis' }
+          - { os: macos-latest, args: '--bundles app,dmg --target universal-apple-darwin' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults: { run: { shell: bash, working-directory: app } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - if: runner.os == 'macOS'
+        run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+      - run: npm ci && npm test
+      - run: | # Tauri wants a key to pack updates; this one is thrown away, the real signature is made later
+          npx tauri signer generate --ci -p "" -w try.key > /dev/null
+          export TAURI_SIGNING_PRIVATE_KEY="$(cat try.key)" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
+          npx tauri build ${{ matrix.args }}
+          mkdir ../out; v=$(node -p "require('fs').readFileSync('src-tauri/Cargo.toml','utf8').match(/^version = \"(.+)\"/m)[1]")
+          if [ "$RUNNER_OS" = Windows ]; then
+            mv src-tauri/target/release/bundle/nsis/*-setup.exe ../out/Ghostling-$v-windows-setup.exe
+          else
+            B=src-tauri/target/universal-apple-darwin/release/bundle
+            mv $B/dmg/*.dmg ../out/Ghostling-$v-macos.dmg
+            mv $B/macos/*.app.tar.gz ../out/Ghostling-$v-macos-update.tar.gz
+          fi
+      - uses: actions/upload-artifact@v4
+        with: { name: 'files-${{ runner.os }}', path: out, if-no-files-found: error }

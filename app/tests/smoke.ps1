@@ -60,6 +60,7 @@ Go $x $y
 Check 'the pointer is on him' ((Owner $x $y) -match 'ghostling|msedgewebview2') (Owner $x $y)
 Press $true; Press $false
 Check 'a click opens the question' (WaitFor '^ask open' 5)
+Check 'wakes up when somebody is here' (-not (Lines | Where-Object { $_ -match '^frame sleep' }) -or (WaitFor '^awake' 5))
 Start-Sleep -Milliseconds 500
 [System.Windows.Forms.SendKeys]::SendWait('what time is it'); Start-Sleep -Milliseconds 300; Shot '2-ask'
 [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')

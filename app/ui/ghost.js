@@ -5,7 +5,12 @@ import {GLOW_OPACITY, OPACITY} from './shared/options.js';
 import {call, log} from './bridge.js';
 import {cellOf, lookOf, paint} from './draw.js';
 
-export const W = 820, H = 860; // the window, see PET_W and PET_H in main.rs
+// the window: 820 x 860 (PET_W and PET_H in main.rs), but Windows makes it smaller on a small screen
+export let W = innerWidth || 820, H = innerHeight || 860;
+addEventListener('resize', () => {
+    W = innerWidth || W;
+    H = innerHeight || H;
+});
 const STEP_MS = {smooth: 33, eco: 160};
 export const rnd = (a, b) => a + Math.random() * (b - a);
 const calm = matchMedia('(prefers-reduced-motion: reduce)');

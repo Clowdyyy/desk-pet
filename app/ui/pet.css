@@ -28,8 +28,8 @@ canvas { display: block; image-rendering: pixelated; }
   calc(100% - 2 * var(--p)) 0, calc(100% - 2 * var(--p)) var(--p), calc(100% - var(--p)) var(--p), calc(100% - var(--p)) calc(2 * var(--p)), 100% calc(2 * var(--p)),
   100% calc(100% - 2 * var(--p)), calc(100% - var(--p)) calc(100% - 2 * var(--p)), calc(100% - var(--p)) calc(100% - var(--p)), calc(100% - 2 * var(--p)) calc(100% - var(--p)), calc(100% - 2 * var(--p)) 100%,
   calc(2 * var(--p)) 100%, calc(2 * var(--p)) calc(100% - var(--p)), var(--p) calc(100% - var(--p)), var(--p) calc(100% - 2 * var(--p)), 0 calc(100% - 2 * var(--p))); }
-.card { position: absolute; left: 0; top: 0; width: max-content; max-width: 380px; max-height: 330px; background: var(--border); padding: 3px; }
-.card > div { position: relative; background: var(--bg); padding: 10px 14px; max-height: 324px; overflow: auto; --p: 3px;
+.card { position: absolute; left: 0; top: 0; width: max-content; max-width: 380px; max-height: var(--max, 330px); background: var(--border); padding: 3px; }
+.card > div { position: relative; background: var(--bg); padding: 10px 14px; max-height: calc(var(--max, 330px) - 6px); overflow: auto; --p: 3px;
   clip-path: polygon(0 3px, 3px 3px, 3px 0, calc(100% - 3px) 0, calc(100% - 3px) 3px, 100% 3px, 100% calc(100% - 3px), calc(100% - 3px) calc(100% - 3px), calc(100% - 3px) 100%, 3px 100%, 3px calc(100% - 3px), 0 calc(100% - 3px)); }
 .card p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .card .dim { color: var(--dim); font-size: 12.5px; margin-bottom: 4px; }

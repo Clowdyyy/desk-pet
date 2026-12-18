@@ -109,12 +109,20 @@ function mood() {
         if (ghost._base === 'sleep') {
             ghost.base('idle');
             ghost.gesture('yawn');
+            log('awake');
+            if (ghost.waits('offer'))
+                ghost.later('offer', 3000, () => offer(false));
         }
         if (!ghost.waits('blink'))
             ghost.live();
     }
 }
 
+on('away', () => readStatus()); // went away or came back
+addEventListener('resize', () => {
+    position(ghost);
+    syncHits();
+});
 on('gaze', side => ghost.gaze(side));
 on('fullscreen', f => {
     full = f;
@@ -175,7 +183,7 @@ body.onpointermove = e => {
         ghost._temp = 'stretch';
         ghost._show('stretch');
         ghost.later('temp');
-        call('drag_start');
+        call('drag_start', {dx: e.clientX - press[0], dy: e.clientY - press[1]});
         log('drag');
     }
     if (!press && !asleep && petting.feed(e.clientX, Date.now())) {
@@ -467,7 +475,7 @@ async function checkUpdate(asked = false) {
 const firstLines = t => t.split('\n').map(l => l.replace(/^[#*\s-]+/, '').trim()).filter(Boolean).slice(0, 4).join('\n');
 async function offer(now = true) {
     if (!now && (hidden || asleep || busy || ghost.held || cardKind()))
-        return ghost.later('offer', 2 * MIN, () => offer(false)); // not a good moment
+        return ghost.later('offer', MIN / 2, () => offer(false)); // not a good moment
     const tell = () => {
         ghost.hop();
         ghost.frame('happy', 2500);

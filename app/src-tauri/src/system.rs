@@ -281,8 +281,7 @@ mod os {
     }
 }
 
-pub use os::fullscreen;
-use os::idle;
+pub use os::{fullscreen, idle};
 
 #[tauri::command]
 pub async fn media(action: String) -> bool {

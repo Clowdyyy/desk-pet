@@ -27,9 +27,13 @@ export function el(tag, cls = '', text = '') {
 export function position(ghost) {
     if (card.hidden)
         return;
-    const r = ghost.room(), w = card.offsetWidth, h = card.offsetHeight, top = H / 2 - ghost.size / 2 + (ghost.s.hat === 'none' ? 2 * ghost.cell : 0);
+    const r = ghost.room(), top = H / 2 - ghost.size / 2 + (ghost.s.hat === 'none' ? 2 * ghost.cell : 0);
+    const under = H / 2 + ghost.size / 2, above = top - 8 - Math.max(r.top, 0), below = Math.min(r.bottom, H) - under - 4;
+    card.style.setProperty('--max', '330px');
+    const up = card.offsetHeight <= above || above >= below;
+    card.style.setProperty('--max', `${Math.max(60, Math.min(330, up ? above : below))}px`); // a long answer scrolls
+    const w = card.offsetWidth, y = up ? top - 8 - card.offsetHeight : under;
     const x = Math.min(Math.max(W / 2 - w / 2, r.left + 4, 4), Math.min(r.right, W) - w - 4);
-    const y = top - h - 8 >= Math.max(r.top, 0) ? top - h - 8 : H / 2 + ghost.size / 2;
     card.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
 }
 
