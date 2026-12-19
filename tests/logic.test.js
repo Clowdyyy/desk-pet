@@ -366,6 +366,12 @@ eq([O.serviceOfKey('sk-ant-x'), O.serviceOfKey('sk-or-v1-x'), O.serviceOfKey('sk
         eq(names('корень из 144 и включи музыку'), 'say media');
         eq(names('сделай громче и посчитай 12 * 7'), 'volume say');
     },
+    he_dresses_for_the_winter() {
+        const worn = t => quickCommand(t)?.actions?.[0].args.value;
+        for (const [t, v] of [['надень ушанку', 'ushanka'], ['надень меховые наушники', 'earmuffs'], ['надень оленьи рога', 'antlers'], ['надень рожки', 'horns'], ['надень колпак эльфа', 'elf'], ['надень праздничный колпак', 'party'],
+            ['надень ёлочку', 'tree'], ['надень вязаный шарф', 'knitted'], ['надень шарф', 'scarf'], ['надень гирлянду', 'lights'], ['сними гирлянду', 'none']])
+            eq(worn(t), v, t);
+    },
     he_counts_by_himself() {
         const is = (t, v) => eq(A.calc(t), v, t);
         is('сколько будет семь на восемь', '56');

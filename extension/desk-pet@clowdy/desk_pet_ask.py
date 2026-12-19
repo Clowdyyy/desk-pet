@@ -128,8 +128,8 @@ TOOLS = [{'functionDeclarations': [
      'glow: blue mint lavender pink gold coral lime cyan white violet; '
      'skin (body colour): classic cream mint rose sky lilac ember midnight slime mono; '
      'shape: ghost cat drop jelly bunny; eyes: classic big dot star sleepy cool; '
-     'hat: none auto crown wizard party santa beanie tophat flower bow halo horns cap pumpkin; '
-     'face: none glasses shades monocle mustache mask; neck: none scarf bowtie medal bell; '
+     'hat: none auto crown wizard party santa beanie tophat flower bow halo horns cap pumpkin ushanka earmuffs antlers elf tree; '
+     'face: none glasses shades monocle mustache mask; neck: none scarf bowtie medal bell knitted lights; '
      'size: small normal large huge; opacity: ghostly normal solid.',
      'parameters': {'type': 'object', 'properties': {
          'part': {'type': 'string', 'enum': ['glow', 'skin', 'shape', 'eyes', 'hat', 'face', 'neck', 'size', 'opacity', 'random']},

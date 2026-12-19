@@ -49,9 +49,15 @@ const HATS = {
     horns: {rows: ['r..........r', 'rr........rr', '.rr......rr.', '..rr....rr..'], dy: 2},
     cap: {rows: ['....bbbbbb....', '...bbbbbbbb...', '..bbbbwwbbbb..', 'BBBBBBBBBBBB..'], dy: 2, dx: -1},
     pumpkin: {rows: ['.....ee.....', '...ooeeoo...', '..oOooooOo..', '..oOooooOo..', '...oooooo...'], dy: 2},
+    ushanka: {rows: ['....hhhhhhhh....', '...hhhhhhhhhh...', '..ffffffffffff..', '..fFfFfRRfFfFf..', '.ffffffffffffff.', '.ff..........ff.', '.fF..........Ff.', '.ff..........ff.', '..f..........f..'], dy: 7},
+    earmuffs: {rows: ['.....rrrrrrrr.....', '...rr........rr...', '..r............r..', '..r............r..', '.ww............ww.', 'wgww..........wwgw', 'wggw..........wggw', '.ww............ww.'], dy: 8},
+    antlers: {rows: ['h..h......h..h', 'h..h......h..h', 'hhhh......hhhh', '..hh......hh..', '...hh....hh...'], dy: 2},
+    elf: {rows: ['..YY........', '..eeee......', '...eeeee....', '...eeeeee...', '..eeeeeeee..', '.rwrwrwrwrw.', '.wrwrwrwrwr.'], dy: 3},
+    tree: {rows: ['.....YY.....', '.....ee.....', '....eree....', '...eeeeYe...', '....eeee....', '...ebeeee...', '..eeeereeee.', '.....hh.....'], dy: 2},
 };
 const PAINT = {Y: 0xFFD75E, y: 0xD9A534, r: 0xE5484D, R: 0xA82C35, b: 0x4C86F0, B: 0x2F5CB8, v: 0x6B4FD8, u: 0x4A35A0, p: 0xFF7FB2, t: 0x3CC7B4, T: 0x2BA394,
-    w: 0xFFFFFF, g: 0xE9F3F2, k: 0x474C60, e: 0x58A845, o: 0xF28A2E, O: 0xC9661A, G: 0x9AA4B2, a: 0x20242E, A: 0x59657C, n: 0x5B3A28, c: 0xCFEFFF, m: 0xA9D8EF, M: 0x74AFCF};
+    w: 0xFFFFFF, g: 0xE9F3F2, k: 0x474C60, e: 0x58A845, o: 0xF28A2E, O: 0xC9661A, G: 0x9AA4B2, a: 0x20242E, A: 0x59657C, n: 0x5B3A28, c: 0xCFEFFF, m: 0xA9D8EF, M: 0x74AFCF,
+    h: 0x8A5A3B, f: 0xC9A27E, F: 0xAD8560};
 
 // placed relative to the body (column, row inside the 16-pixel body)
 const FACES = {
@@ -66,6 +72,8 @@ const NECKS = {
     bowtie: {rows: ['bb..bb', 'bbBBbb', 'bb..bb'], x: 5, y: 12},
     medal: {rows: ['b....b', '.b..b.', '..YY..', '..YY..'], x: 5, y: 12},
     bell: {rows: ['rrrrrrrrrrrrrr', '......YY......', '.....YYYY.....', '......yy......'], x: 1, y: 12},
+    knitted: {rows: ['bbwwbbwwbbwwbb', 'bbwwbbwwbbwwbb', '..bww.........', '..bww.........', '..w.w.........'], x: 1, y: 12},
+    lights: {rows: ['Ge..........eG', '.rGe......eGb.', '...YGeeeeGp...', '.....t..r.....'], x: 1, y: 11},
 };
 
 const EYES = [4, 10], EYE_Y = 7, STAR = 0xE8A013;

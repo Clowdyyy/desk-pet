@@ -70,7 +70,9 @@ const GLOW = [['blue', /^(голуб|син)|^blue$/], ['mint', /^мятн|^mint
     ['coral', /^(коралл|красн|оранж)|^(coral|red|orange)$/], ['lime', /^(лайм|зелен|салат)|^(lime|green)$/], ['cyan', /^бирюз|^(cyan|turquoise)$/], ['white', /^бел|^white$/], ['violet', /^(фиолет|пурпур)|^(violet|purple)$/]];
 const SHAPE = [['cat', /^(кот|кош)|^(a )?cat$/], ['bunny', /^(зай|крол)|^(a )?(bunny|rabbit)$/], ['jelly', /^медуз|^(a )?jelly(fish)?$/], ['drop', /^капл|^(a )?drop$/], ['ghost', /^(призрак|привиден)|^(a )?ghost$/]];
 const SIZE = [['huge', /^(огромн|гигантск)|^huge$/], ['large', /^(больш|побольше)|^(big|large|bigger)$/], ['small', /^(маленьк|поменьше|меньше|крошечн)|^(small|smaller|tiny)$/], ['normal', /^обычн|^normal$/]];
-const WEAR = [['hat', 'crown', /корон|crown/], ['hat', 'wizard', /волшебн|колдун|wizard/], ['hat', 'party', /праздничн|колпак|party/], ['hat', 'santa', /новогодн|санта|деда мороза|santa/], ['hat', 'beanie', /^шапк|beanie/],
+const WEAR = [['hat', 'ushanka', /ушанк|ushanka/], ['hat', 'earmuffs', /мехов\S* наушник|earmuffs/], ['hat', 'antlers', /олен|antlers|reindeer/], ['hat', 'elf', /эльф|(^| )elf/], ['hat', 'tree', /^(новогодн\S+ )?елк|^елочк|^(a )?(christmas |little )?tree$/],
+    ['neck', 'knitted', /вязан\S* шарф|knitted/], ['neck', 'lights', /гирлянд|fairy lights|christmas lights/],
+    ['hat', 'crown', /корон|crown/], ['hat', 'wizard', /волшебн|колдун|wizard/], ['hat', 'party', /праздничн|колпак|party/], ['hat', 'santa', /новогодн|санта|деда мороза|santa/], ['hat', 'beanie', /^шапк|beanie/],
     ['hat', 'tophat', /цилиндр|top ?hat/], ['hat', 'flower', /цвет(ок|очек)|flower/], ['hat', 'bow', /^бант|^(a )?bow$/], ['hat', 'halo', /нимб|halo/], ['hat', 'horns', /рож?к|рога|horns/], ['hat', 'cap', /кепк|^(a )?cap$/],
     ['hat', 'pumpkin', /тыкв|pumpkin/], ['face', 'shades', /темные очки|солнечные очки|shades|sunglasses/], ['face', 'glasses', /^очки|glasses/], ['face', 'monocle', /монокл|monocle/], ['face', 'mustache', /^ус(ы|ики)|m(o)?ustache/],
     ['face', 'mask', /^маск|mask/], ['neck', 'scarf', /шарф|scarf/], ['neck', 'bowtie', /бабочк|bow ?tie/], ['neck', 'medal', /медаль|medal/], ['neck', 'bell', /колокольчик|bell/]];
@@ -182,7 +184,7 @@ const RULES = [
     [/^(?:сними|убери|take off)(?: с себя)? (?:все|шляпу|шапку|корону|кепку|everything|the hat|your hat|your crown)$/, m => /все|everything/.test(m[0])
         ? {actions: ['hat', 'face', 'neck'].map(part => ({name: 'set_look', args: {part, value: 'none'}}))} : act('set_look', {part: 'hat', value: 'none'})],
     [/^(?:сними|убери|take off)(?: с себя)? (?:(?:темные )?очки|маску|усы|монокль|your glasses|the glasses|the mask)$/, () => act('set_look', {part: 'face', value: 'none'})],
-    [/^(?:сними|убери|take off)(?: с себя)? (?:шарф|бабочку|медаль|колокольчик|the scarf|your scarf)$/, () => act('set_look', {part: 'neck', value: 'none'})],
+    [/^(?:сними|убери|take off)(?: с себя)? (?:(?:вязаный )?шарф|бабочку|медаль|колокольчик|гирлянду|the scarf|your scarf|the lights)$/, () => act('set_look', {part: 'neck', value: 'none'})],
     [/^(?:надень|примерь|нацепи|wear|put on)(?: the| a| some| your)? (.{2,30})$/, m => {
         const hit = find(WEAR, m[1]);
         return hit ? act('set_look', {part: hit[0], value: hit[1]}) : null;

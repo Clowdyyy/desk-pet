@@ -3,10 +3,10 @@
 [ -n "${GITHUB_ACTIONS:-}" ] || { echo 'Only for the throw-away machines of GitHub.'; exit 1; }
 cd "$(dirname "$0")/../.." || exit 1
 mkdir -p /run/dbus; dbus-daemon --system --fork 2>/dev/null
-useradd -m pet 2>/dev/null; chown -R pet . ; W=/home/pet/w; install -d -o pet "$W"; failed=0
+useradd -m -d /srv/pet pet 2>/dev/null; chown -R pet . ; W=/srv/pet/w; install -d -o pet "$W"; failed=0
 run() { # name of the run, scenario, settings
     local n=$1 s=$2; shift 2; install -d -o pet "$W/$n"
-    runuser -u pet -- env HOME=/home/pet "$@" tests/shell/run-headless.sh "tests/shell/wtest-$s.js" "$W/$n" > "$W/$n.log" 2>&1
+    runuser -u pet -- env HOME=/srv/pet "$@" tests/shell/run-headless.sh "tests/shell/wtest-$s.js" "$W/$n" > "$W/$n.log" 2>&1
 }
 run all all SHELL_SECS=80 & run deeds1 deeds PART=1 FAKES=1 PET_LANG=ru SHELL_SECS=70 & wait
 run deeds2 deeds PART=2 FAKES=1 PET_LANG=ru SHELL_SECS=70 & run meet meet FRESH=1 DESK_PET_WAKE_PY=/nonexistent SHELL_SECS=65 & wait
