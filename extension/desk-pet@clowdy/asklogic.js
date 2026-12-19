@@ -53,13 +53,46 @@ export function normalizeAction(a) {
     case 'set_reminder': {
         const minutes = clampInt(args.minutes, 1, 1440);
         const text = String(args.text ?? '').trim().slice(0, 120) || tr('Напоминание', 'Reminder');
-        return minutes ? {name: 'set_reminder', args: {minutes, text}} : null;
+        const at = /^\d\d:\d\d$/.test(args.at ?? '') ? {at: args.at} : {};
+        return minutes ? {name: 'set_reminder', args: {minutes, text, ...at, ...args.alarm && {alarm: true}}} : null;
+    }
+    case 'timer': {
+        const seconds = clampInt(args.seconds, 1, 86400);
+        return seconds ? {name: 'timer', args: {seconds}} : null;
+    }
+    case 'window_action': {
+        const target = String(args.target ?? '').trim().slice(0, 80);
+        return WINDOW_ACTIONS.includes(args.action) ? {name: 'window_action', args: {target, action: args.action}} : null;
+    }
+    case 'desktop':
+        return ['overview', 'apps', 'next', 'previous'].includes(args.action) ? {name: 'desktop', args: {action: args.action}} : null;
+    case 'theme':
+        return {name: 'theme', args: {dark: !!args.dark}};
+    case 'night_light':
+    case 'microphone':
+        return {name: a.name, args: {on: !!args.on}};
+    case 'audio_output': {
+        const device = String(args.device ?? '').trim().slice(0, 60);
+        return device ? {name: 'audio_output', args: {action: 'set', device}} : null;
+    }
+    case 'settings_panel':
+        return PANELS.includes(args.panel) ? {name: 'settings_panel', args: {panel: args.panel}} : null;
+    case 'stopwatch':
+        return ['start', 'read', 'stop'].includes(args.action) ? {name: 'stopwatch', args: {action: args.action}} : null;
+    case 'note': {
+        const text = String(args.text ?? '').trim().slice(0, 500);
+        return text ? {name: 'note', args: {text}} : null;
     }
     case 'cancel_reminders':
     case 'lock_screen':
+    case 'now_playing':
+    case 'screenshot':
+    case 'empty_trash':
+    case 'open_notes':
+    case 'password':
         return {name: a.name, args: {}};
     case 'media':
-        return ['play_pause', 'next', 'previous'].includes(args.action) ? {name: 'media', args: {action: args.action}} : null;
+        return ['play_pause', 'play', 'pause', 'music', 'next', 'previous'].includes(args.action) ? {name: 'media', args: {action: args.action}} : null;
     case 'volume': {
         if (!['up', 'down', 'set', 'mute', 'unmute'].includes(args.action))
             return null;
@@ -115,6 +148,10 @@ export function normalizeAction(a) {
     }
 }
 
+export const WINDOW_ACTIONS = ['focus', 'close', 'minimize', 'restore', 'maximize', 'unmaximize', 'fullscreen', 'left', 'right', 'other_monitor', 'quit'];
+export const PANELS = ['wifi', 'bluetooth', 'sound', 'display', 'power', 'keyboard', 'mouse', 'notifications', 'background'];
+// these answer by themselves a moment later, when the result is known
+export const ANSWERS_LATER = ['media', 'now_playing', 'screenshot', 'empty_trash', 'audio_output', 'find_file', 'play_music'];
 export const FOLDERS = ['home', 'downloads', 'documents', 'desktop', 'pictures', 'music', 'videos', 'trash'];
 const POWER_WORDS = {shutdown: ['выключу компьютер', 'I will shut down'], reboot: ['перезагружу компьютер', 'I will reboot'], suspend: ['усыплю компьютер', 'I will go to sleep']};
 
@@ -158,10 +195,25 @@ export function actionReply(a) {
     case 'open_url': return tr('Открываю страницу', 'Opening the page');
     case 'play_music': return tr(`Ищу в Spotify: ${g.query}`, `Looking in Spotify: ${g.query}`);
     case 'web_search': return tr(`Ищу: ${g.query}`, `Searching: ${g.query}`);
-    case 'set_reminder': return tr(`Напомню через ${fmtMinutes(g.minutes)}`, `I will remind you in ${fmtMinutes(g.minutes)}`);
+    case 'set_reminder': return g.at ? g.alarm ? tr(`Разбужу в ${g.at}`, `I will wake you at ${g.at}`) : tr(`Напомню в ${g.at}`, `I will remind you at ${g.at}`) : tr(`Напомню через ${fmtMinutes(g.minutes)}`, `I will remind you in ${fmtMinutes(g.minutes)}`);
     case 'cancel_reminders': return tr('Напоминания отменил', 'Reminders cancelled');
+    case 'timer': return tr(`Засёк ${fmtSeconds(g.seconds)}`, `Timer set: ${fmtSeconds(g.seconds)}`);
+    case 'window_action': return WINDOW_WORDS(g);
+    case 'desktop': return g.action === 'next' ? tr('Следующий стол', 'Next workspace') : g.action === 'previous' ? tr('Предыдущий стол', 'Previous workspace') : tr('Вот, смотри', 'Here you go');
+    case 'theme': return g.dark ? tr('Тёмная тема', 'Dark theme') : tr('Светлая тема', 'Light theme');
+    case 'night_light': return g.on ? tr('Ночной свет включён', 'Night light is on') : tr('Ночной свет выключен', 'Night light is off');
+    case 'microphone': return g.on ? tr('Микрофон включён', 'The microphone is on') : tr('Микрофон выключен. Голосом меня теперь не позвать', 'The microphone is off. You cannot call me by voice now');
+    case 'settings_panel': return tr('Открываю настройки', 'Opening the settings');
+    case 'stopwatch': return g.action === 'start' ? tr('Время пошло!', 'The clock is ticking!') : tr('Стоп', 'Stopped');
+    case 'note': return tr(`Записал: ${g.text}`, `Noted: ${g.text}`);
+    case 'open_notes': return tr('Твои заметки', 'Your notes');
+    case 'password': return tr('Новый пароль уже в буфере обмена. Вставь и сохрани', 'A new password is on the clipboard. Paste it and keep it');
+    case 'screenshot': return tr('Делаю снимок экрана', 'Taking a screenshot');
+    case 'now_playing': return tr('Сейчас посмотрю', 'Let me see');
+    case 'audio_output': return tr(`Переключаю звук: ${g.device}`, `Switching the sound: ${g.device}`);
+    case 'empty_trash': return tr('Подтверди, и очищу', 'Confirm and I will empty it');
     case 'lock_screen': return tr('Запираю экран', 'Locking the screen');
-    case 'media': return {play_pause: tr('Готово', 'Done'), next: tr('Следующий трек', 'Next track'), previous: tr('Предыдущий трек', 'Previous track')}[g.action];
+    case 'media': return {play: tr('Играет', 'Playing'), pause: tr('Пауза', 'Paused'), music: tr('Включаю музыку', 'Starting the music'), play_pause: tr('Готово', 'Done'), next: tr('Следующий трек', 'Next track'), previous: tr('Предыдущий трек', 'Previous track')}[g.action];
     case 'volume': return g.action === 'set' ? tr(`Громкость ${g.percent}%`, `Volume ${g.percent}%`)
         : {up: tr('Громче', 'Louder'), down: tr('Тише', 'Quieter'), mute: tr('Звук выключен', 'Muted'), unmute: tr('Звук включён', 'Sound is on')}[g.action];
     case 'do_not_disturb': return g.on ? tr('Не беспокоить: включено', 'Do not disturb: on') : tr('Не беспокоить: выключено', 'Do not disturb: off');
@@ -183,6 +235,20 @@ export function actionReply(a) {
         : tr(`Теперь так: ${label(LOOK[g.part], g.value, lang()).toLowerCase()}`, `Now: ${label(LOOK[g.part], g.value, lang()).toLowerCase()}`);
     }
     return tr('Готово', 'Done');
+}
+
+function WINDOW_WORDS({target, action}) {
+    const all = target === 'all';
+    return {
+        minimize: all ? tr('Свернул все окна', 'All windows are down') : tr('Свернул', 'Minimised'), restore: all ? tr('Вернул окна', 'The windows are back') : tr('Вернул окно', 'The window is back'),
+        maximize: tr('Развернул', 'Maximised'), unmaximize: tr('Вернул обычный размер', 'Normal size again'), close: tr('Закрываю', 'Closing'), quit: tr('Закрываю', 'Closing'), focus: tr('Вот', 'Here it is'),
+        fullscreen: tr('Полный экран', 'Full screen'), left: tr('Окно слева', 'On the left'), right: tr('Окно справа', 'On the right'), other_monitor: tr('Перенёс на другой экран', 'Moved to the other screen'),
+    }[action];
+}
+
+export function fmtSeconds(s) {
+    const m = Math.floor(s / 60), r = s % 60;
+    return s < 60 ? `${s} ${tr('с', 's')}` : r && m < 60 ? `${m} ${tr('мин', 'min')} ${r} ${tr('с', 's')}` : fmtMinutes(m);
 }
 
 export function fmtMinutes(m) {
@@ -212,7 +278,7 @@ export function errorReply(kind, ai = 'gemini') {
         nomodel: tr(`У ${n} нет такой модели. Проверь её имя в настройках`, `${n} does not have this model. Check its name in the settings`),
         badurl: tr('Адрес ИИ в настройках не подходит. Нужен https://… или адрес в домашней сети', 'The AI address in the settings does not work. It must be https://… or inside your home network'),
         noears: tr(`${n} не умеет слушать. Установи голос: ./install.sh --voice, или напиши мне`, `${n} cannot listen. Install the voice: ./install.sh --voice, or type to me`),
-        net: tr(`Не могу достучаться до ${n}. Есть интернет?`, `I cannot reach ${n}. Is there internet?`),
+        net: tr(`Не могу достучаться до ${n}. Есть интернет?\nОкна, музыка, таймер, счёт и заметки работают и без него`, `I cannot reach ${n}. Is there internet?\nWindows, music, timers, sums and notes work without it`),
         slow: tr(`${n} сейчас перегружен и молчит. Попробуй ещё раз чуть позже`, `${n} is overloaded and silent right now. Try again in a bit`),
         busy: tr('Секунду, ещё думаю над прошлым', 'One second, still thinking about the last one'),
     }[kind] ?? tr(`${n} ответил ошибкой, попробуй ещё раз`, `${n} answered with an error, try again`);

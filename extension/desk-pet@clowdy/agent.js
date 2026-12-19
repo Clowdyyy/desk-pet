@@ -4,9 +4,9 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
-const IDLE_TIMEOUT_S = 130; // longer than the slowest local model may take (desk_pet_services.py); // no message from the agent for this long -> give up
+const IDLE_TIMEOUT_S = 130; // no message for this long -> give up; longer than the slowest local model may take (desk_pet_services.py)
 
-// on: {status(text), heard(text, reply({handled, say})), call(name, args, reply), confirm(command, why, reply), done(out)}
+// on: {status(text), heard(text, reply({handled, say})), call(name, args, reply(text, failed)), confirm(command, why, reply), done(out)}
 export class AgentSession {
     constructor(dir, req, on) {
         this._on = on;
@@ -91,9 +91,9 @@ export class AgentSession {
             });
             break;
         case 'call':
-            this._on.call(msg.name, msg.args ?? {}, result => {
+            this._on.call(msg.name, msg.args ?? {}, (result, failed = false) => {
                 if (!this._ended)
-                    this._write({id: msg.id, result: String(result ?? 'ok')});
+                    this._write({id: msg.id, result: String(result ?? 'ok'), failed: !!failed});
             });
             break;
         case 'confirm':

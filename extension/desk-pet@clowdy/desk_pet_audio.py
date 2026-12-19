@@ -2,6 +2,7 @@
 import json
 import re
 import subprocess
+import sys
 
 
 def dump():
@@ -153,3 +154,10 @@ def audio_output(args, tr, objs=None, run=_run):
         if not run('wpctl', 'set-default', str(target['id'])):
             return tr('Не получилось переключить звук.', 'Could not switch the sound.')
     return tr('Звук: ', 'Sound: ') + ', '.join([target['title']] + said)
+
+
+# the shell switches by itself ("звук на наушники"): python3 desk_pet_audio.py <ru|en> <device> -> "ok" or "bad", then the text
+if __name__ == '__main__' and len(sys.argv) == 3:
+    text = audio_output({'action': 'set', 'device': sys.argv[2]}, lambda ru, en: en if sys.argv[1] == 'en' else ru)
+    print('ok' if text.startswith(('Звук: ', 'Sound: ')) else 'bad')
+    print(text)

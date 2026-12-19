@@ -1,7 +1,8 @@
 import GLib from 'gi://GLib';
 import {limitView, detectedAgents, pickFlames, metricView, memoryLeft, cpuTimes, cpuLeft, flightPath, flightEase, bezier, PetGesture, ClickBurst, Nagger, breakDue, nightDue, mealDue, waterDue, eyesDue} from '../extension/desk-pet@clowdy/logic.js';
 import {wantsClipboard, bubbleMs, normalizeAction, actionReply, errorReply, looksLikeKey, keyProblem, splitReminders, pushHistory, fmtMinutes, placeXY, wantsScreen} from '../extension/desk-pet@clowdy/asklogic.js';
-import {quickCommand, quickSay, wordsToNumber} from '../extension/desk-pet@clowdy/quick.js';
+import {quickCommand, quickSay, quickSteps, wordsToNumber} from '../extension/desk-pet@clowdy/quick.js';
+import * as A from '../extension/desk-pet@clowdy/answers.js';
 import {tr, setLang, pickLang} from '../extension/desk-pet@clowdy/i18n.js';
 import {watchFile} from '../extension/desk-pet@clowdy/filewatch.js';
 import {STEPS, isNew, words} from '../extension/desk-pet@clowdy/meeting.js';
@@ -280,7 +281,48 @@ eq([O.serviceOfKey('sk-ant-x'), O.serviceOfKey('sk-or-v1-x'), O.serviceOfKey('sk
         is('set volume to twenty', 'volume', {percent: 20});
         is('яркость 70', 'brightness', {percent: 70});
         is('Сделай темнее', 'brightness', {action: 'down'});
-        is('пауза', 'media', {action: 'play_pause'});
+        is('пауза', 'media', {action: 'pause'});
+        is('включи музыку', 'media', {action: 'music'});
+        is('можешь включить музыку?', 'media', {action: 'music'});
+        is('продолжи музыку', 'media', {action: 'play'});
+        is('что играет', 'now_playing');
+        is('сверни все окна', 'window_action', {action: 'minimize', target: 'all'});
+        is('Асми, свернуть все окна', 'window_action', {action: 'minimize', target: 'all'});
+        is('сверни все окно', 'window_action', {action: 'minimize', target: 'all'});
+        is('покажи рабочий стол', 'window_action', {action: 'minimize', target: 'all'});
+        is('верни окна обратно', 'window_action', {action: 'restore', target: 'all'});
+        is('minimize all windows', 'window_action', {action: 'minimize', target: 'all'});
+        is('закрой это окно', 'window_action', {action: 'close', target: ''});
+        is('окно вправо', 'window_action', {action: 'right'});
+        is('перенеси окно на другой экран', 'window_action', {action: 'other_monitor'});
+        is('следующий рабочий стол', 'desktop', {action: 'next'});
+        is('поставь таймер на пять минут', 'timer', {seconds: 300});
+        is('таймер на полторы минуты', 'timer', {seconds: 90});
+        is('set a timer for 30 seconds', 'timer', {seconds: 30});
+        is('сделай скриншот', 'screenshot');
+        is('включи тёмную тему', 'theme', {dark: true});
+        is('light mode', 'theme', {dark: false});
+        is('ночной свет', 'night_light', {on: true});
+        is('выключи микрофон', 'microphone', {on: false});
+        is('переключи звук на наушники', 'audio_output', {device: 'наушники'});
+        is('открой настройки блютуз', 'settings_panel', {panel: 'bluetooth'});
+        is('выключи компьютер через полчаса', 'power', {action: 'shutdown', minutes: 30});
+        is('перезагрузи компьютер', 'power', {action: 'reboot', minutes: 0});
+        is('отмени выключение', 'power', {action: 'cancel'});
+        is('очисти корзину', 'empty_trash');
+        is('Асми, запиши: Купить молоко, и Хлеб', 'note', {text: 'Купить молоко, и Хлеб'});
+        is('покажи заметки', 'open_notes');
+        is('засеки время', 'stopwatch', {action: 'start'});
+        is('сколько прошло', 'stopwatch', {action: 'read'});
+        is('придумай пароль', 'password');
+        is('загугли рецепт борща', 'web_search', {query: 'рецепт борща'});
+        is('найди файл отчет', 'find_file', {query: 'отчет', kind: 'any'});
+        is('лети в левый верхний угол', 'move_pet', {place: 'top_left'});
+        is('не летай', 'pet_setting', {name: 'wander', on: false});
+        is('спрячься', 'hide_pet');
+        is('напомни позвонить маме через 10 минут', 'set_reminder', {minutes: 10, text: 'Позвонить маме'});
+        is('разбуди меня в 7 утра', 'set_reminder', {at: '07:00', alarm: true});
+        is('напомни в 18:30 забрать посылку', 'set_reminder', {at: '18:30', text: 'Забрать посылку'});
         is('next song', 'media', {action: 'next'});
         is('следующий трек', 'media', {action: 'next'});
         is('Заблокируй экран', 'lock_screen');
@@ -303,10 +345,90 @@ eq([O.serviceOfKey('sk-ant-x'), O.serviceOfKey('sk-or-v1-x'), O.serviceOfKey('sk
         eq(quickCommand('который час?').ask, 'time');
     },
     quick_leaves_the_rest_to_gemini() {
-        for (const t of ['открой ютуб и включи музыку', 'открой чат с мамой в телеграме', 'почему стало тише', 'сделай громче и потом выключи свет', 'как сделать экран ярче',
-            'включи imagine dragons believer в спотифай', 'напомни через 20 минут', 'напомни через минуту попить чай и не беспокоить', 'напомни завтра позвонить', 'громкость побольше чем была', 'привет, как дела?', 'поставь громкость на 300',
+        for (const t of ['открой чат с мамой в телеграме', 'почему стало тише', 'сделай громче и потом выключи свет', 'как сделать экран ярче',
+            'включи imagine dragons believer в спотифай', 'напомни через 20 минут', 'напомни через минуту попить чай и не беспокоить', 'напомни завтра позвонить', 'громкость побольше чем была', 'поставь громкость на 300', 'закрой все окна', 'закрой дверь', 'удали все файлы',
+            'выключи', 'перезагрузи роутер', 'выключи компьютер брата', 'напомни через час купить хлеб и молоко', 'убери со стола', 'найди мне хороший фильм', 'расскажи сказку',
+            'сколько стоит хлеб', 'сколько будет стоить билет', 'почему не открываются окна', 'как поставить таймер на плите', 'что сделать со скриншотом', 'переведи окно на английский',
             'что такое пауза в музыке', 'стань моим другом', 'время летит', ''])
             eq(quickCommand(t, 'Асми'), null, t);
+    },
+    quick_does_several_things_in_a_row() {
+        const names = t => quickSteps(quickCommand(t, 'Асми')).map(q => q.actions?.[0].name ?? q.app ?? q.window ?? q.ask).join(' ');
+        eq(names('сверни все окна и включи музыку'), 'window_action media'); // the request that was promised and not done
+        eq(names('Асми, сверни все окна и включи музыку, пожалуйста'), 'window_action media');
+        eq(names('сверни окна включи музыку'), 'window_action media');
+        eq(names('minimize all windows and play music'), 'window_action media');
+        eq(names('открой телеграм и спотифай'), 'Telegram Spotify');
+        eq(names('сделай громче, потом открой загрузки и поставь таймер на 10 минут'), 'volume open_folder timer');
+        eq(names('Привет, Асми, сделай скриншот'), 'screenshot');
+        eq(names('привет, как дела?'), 'mood');
+        eq(names('сверни телеграм'), 'Telegram');
+    },
+    he_counts_by_himself() {
+        const is = (t, v) => eq(A.calc(t), v, t);
+        is('сколько будет семь на восемь', '56');
+        is('сколько будет 15 процентов от 3000', '450');
+        is('двести сорок пять умножить на три', '735');
+        is('2+2*2', '6');
+        is('(2+3)*4', '20');
+        is('-2^2', '-4');
+        is('корень из 144', '12');
+        is('200 + 10%', '220');
+        is('1,5 * 4', '6');
+        is('0.1+0.2', '0,3');
+        is('100 000 / 7', '14\u00a0285,7143'.replace('\u00a0', A.number(10000)[2]));
+        is('две тысячи двадцать шесть минус тысяча девятьсот девяносто', '36');
+        is('дважды два', '4');
+        is('сколько будет 10 разделить на 0', 'На ноль делить нельзя');
+        for (const t of ['24/7', 'пять семь', 'сколько стоит хлеб', '2026-12-19', '8-800', 'alert(1)', '2+', '1/2/', 'сколько будет', 'на', ''])
+            is(t, null);
+        eq(A.convert('5 миль в километрах'), '5 миль = 8,0467 км');
+        eq(A.convert('сколько минут в 3 часах'), '3 ч = 180 мин');
+        eq(A.convert('100 градусов фаренгейта в градусы цельсия'), '100 °F = 37,7778 °C');
+        eq(A.convert('5 рублей в долларах'), null);
+        eq(A.convert('5 километров в килограммах'), null);
+    },
+    he_knows_the_calendar() {
+        const now = new Date(2026, 11, 18, 23, 20);
+        eq(A.daysUntil('нового года', now), '14 дней. Пятница, 1 января');
+        eq(A.daysUntil('восьмого марта', now), '80 дней. Понедельник, 8 марта');
+        eq(A.daysUntil('18 декабря', now), 'Это сегодня!');
+        eq(A.daysUntil('31 февраля', now), null);
+        eq(A.daysUntil('зарплаты', now), null);
+        const at = (q, d = now) => A.minutesUntil(q, d);
+        eq(at({h: 7, alarm: true}), 460);
+        eq(at({h: 7}, new Date(2026, 11, 18, 15, 0)), 240); // "в 7" in the afternoon is the evening
+        eq(at({h: 7, alarm: true}, new Date(2026, 11, 18, 15, 0)), 960);
+        eq(at({h: 12, part: 'ночи'}), 40);
+        eq(at({h: 23, m: 20}), 1440);
+        eq(at({h: 25}), null);
+        eq(at({h: 23, m: 50, tomorrow: true}), null); // more than a day away: the AI explains
+    },
+    he_talks_by_himself() {
+        for (const k of ['joke', 'coin', 'dice', 'mood', 'who', 'skills', 'night', 'bye', 'love', 'praise', 'tomorrow'])
+            for (const l of ['ru', 'en']) {
+                setLang(l);
+                for (const r of [0, 0.5, 0.999])
+                    ok(quickSay(k, {rnd: () => r}), `${k} ${l}`);
+            }
+        setLang('ru');
+        eq(quickSay('random', {arg: [5, 10], rnd: () => 0.999}), '10');
+        ok(quickSay('choose', {arg: ['чай', 'кофе'], rnd: () => 0}).includes('чай'));
+        const pass = A.password(Array.from({length: 64}, (_, i) => i * 4));
+        eq(pass.length, 16);
+        ok(!/[0O1lI]/.test(pass));
+    },
+    every_simple_deed_has_words() {
+        for (const a of [{name: 'window_action', args: {target: 'all', action: 'minimize'}}, {name: 'desktop', args: {action: 'overview'}}, {name: 'theme', args: {dark: true}}, {name: 'night_light', args: {on: true}},
+            {name: 'microphone', args: {on: false}}, {name: 'settings_panel', args: {panel: 'wifi'}}, {name: 'stopwatch', args: {action: 'start'}}, {name: 'note', args: {text: 'а'}}, {name: 'timer', args: {seconds: 90}},
+            {name: 'audio_output', args: {device: 'колонки'}}, {name: 'screenshot'}, {name: 'now_playing'}, {name: 'empty_trash'}, {name: 'open_notes'}, {name: 'password'}, {name: 'media', args: {action: 'music'}}]) {
+            const n = normalizeAction(a);
+            ok(n, a.name);
+            ok(actionReply(n) && actionReply(n) !== 'Готово', a.name);
+        }
+        eq(normalizeAction({name: 'window_action', args: {target: 'all', action: 'explode'}}), null);
+        eq(normalizeAction({name: 'settings_panel', args: {panel: '--version'}}), null);
+        eq(actionReply(normalizeAction({name: 'timer', args: {seconds: 90}})), 'Засёк 1 мин 30 с');
     },
     quick_answers() {
         eq(wordsToNumber('сорок два'), 42);

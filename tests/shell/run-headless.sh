@@ -12,6 +12,7 @@ rm -rf "${EXT:?}/desk-pet@clowdy" "${EXT:?}/wtest@clowdy" "${T:?}/config/desk-pe
 cp -a "$REPO/extension/desk-pet@clowdy" "$EXT/"
 # as somebody who already knows him; FRESH=1: the very first start
 [ -n "${FRESH:-}" ] || python3 -I -c 'import json, sys; print(json.dumps({"lastVersion": json.load(open(sys.argv[1]))["version-name"]}))' "$REPO/extension/desk-pet@clowdy/metadata.json" > "$T/config/desk-pet.json"
+[ -n "${PET_LANG:-}" ] && python3 -I -c 'import json, sys; p, l = sys.argv[1:]; s = json.load(open(p)); json.dump({**s, "lang": l}, open(p, "w"))' "$T/config/desk-pet.json" "$PET_LANG"
 [ -n "${SEED_SETTINGS:-}" ] && cp "$SEED_SETTINGS" "$T/config/desk-pet.json"
 # his settings app, unless NO_APP=1 (then GNOME's Extensions shows the window)
 mkdir -p "$T/data/applications"
@@ -24,6 +25,10 @@ fi
 mkdir -p "$EXT/wtest@clowdy"
 cp "$SCEN" "$EXT/wtest@clowdy/extension.js"
 echo '{"uuid":"wtest@clowdy","name":"wtest","description":"test driver","shell-version":["50"]}' > "$EXT/wtest@clowdy/metadata.json"
+if [ -n "${FAKES:-}" ]; then # no real sound, network, power or player
+    python3 -I "$REPO/tests/shell/fakes.py" "$T"
+    PATH="$T/bin:$PATH"
+fi
 if [ -n "${PREPARE:-}" ]; then # a helper that stays for the whole test
     mkdir -p "$T/bin"; printf '#!/bin/sh\n' > "$T/bin/systemctl"; chmod +x "$T/bin/systemctl" # install.sh must not reach the real one
     PATH="$T/bin:$PATH"

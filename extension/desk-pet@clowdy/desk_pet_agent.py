@@ -141,11 +141,14 @@ def tool_system_status():
     parts.append('Больше всего памяти:\n' + run_shell('ps -eo comm,%mem,%cpu --sort=-%mem | head -9', 10).split('\n', 1)[-1])
     parts.append('Больше всего CPU:\n' + run_shell('ps -eo comm,%cpu,%mem --sort=-%cpu | head -7', 10).split('\n', 1)[-1])
     temps = []
-    for z in sorted(Path('/sys/class/thermal').glob('thermal_zone*')):
-        try:
-            t = int((z / 'temp').read_text()) / 1000
+    for z in sorted(Path('/sys/class/hwmon').glob('hwmon*')):
+        try:  # not the ACPI sensors: when the firmware hangs, reading them never ends
+            chip = (z / 'name').read_text().strip()
+            if chip not in ('coretemp', 'k10temp', 'zenpower', 'cpu_thermal', 'nvme', 'amdgpu'):
+                continue
+            t = int((z / 'temp1_input').read_text()) / 1000
             if 0 < t < 130:
-                temps.append(f"{(z / 'type').read_text().strip()} {t:.0f}°C")
+                temps.append(f'{chip} {t:.0f}°C')
         except (OSError, ValueError):
             pass
     if temps:

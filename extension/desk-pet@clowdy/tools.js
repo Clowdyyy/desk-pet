@@ -6,6 +6,7 @@ import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {actionReply} from './asklogic.js';
 import {tr} from './i18n.js';
 
 const appOf = w => Shell.WindowTracker.get_default().get_window_app(w);
@@ -26,63 +27,127 @@ export function listWindows() {
 }
 
 // windows whose app name/id or title contains target (case-insensitive)
-function matching(target) {
+// certain: only an app really called so, a page with this word in its title does not count
+function matching(target, certain = false) {
     const t = String(target ?? '').toLowerCase().trim();
     if (!t)
         return [];
     return windows().filter(w => {
-        const app = appOf(w);
-        return [app?.get_name(), app?.get_id(), w.get_wm_class(), w.get_title()]
-            .some(s => (s ?? '').toLowerCase().includes(t));
+        const app = appOf(w), names = [app?.get_name(), app?.get_id(), w.get_wm_class()].map(s => (s ?? '').toLowerCase());
+        return certain ? names.some(n => n === t || n.split(/[\s.\-_]+/).includes(t)) : [...names, (w.get_title() ?? '').toLowerCase()].some(n => n.includes(t));
     });
 }
 
+let _swept = []; // the windows he has put away together: "верни окна" brings back these
+
+const onDesk = () => global.display.get_tab_list(Meta.TabList.NORMAL_ALL, global.workspace_manager.get_active_workspace());
+const current = () => {
+    const f = global.display.focus_window;
+    return f && !f.minimized && f.get_window_type() === Meta.WindowType.NORMAL ? f : onDesk().find(w => !w.minimized) ?? null;
+};
+// an app that is certainly meant and has a window
+export const hasWindow = target => matching(target, true).length > 0;
+
+// target: an app, a part of a title, "all" (the windows of this desktop) or "" (the current window) -> {text, bad?}
 export function windowAction(target, action) {
-    const ws = matching(target);
-    if (!ws.length)
-        return tr(`Не нашёл окно «${target}». Открытые: ${listWindows()}`, `No window “${target}”. Open ones: ${listWindows()}`);
-    const name = appOf(ws[0])?.get_name() ?? target;
+    const bad = text => ({text, bad: true}), all = target === 'all';
+    let ws;
+    if (all) {
+        if (action === 'minimize') {
+            ws = onDesk().filter(w => !w.minimized && w.can_minimize());
+            if (ws.length)
+                _swept = ws;
+        } else if (action === 'restore') {
+            const alive = new Set(windows());
+            ws = _swept.filter(w => alive.has(w) && w.minimized);
+            if (!ws.length)
+                ws = onDesk().filter(w => w.minimized);
+            _swept = [];
+        } else {
+            return bad(tr('Со всеми окнами сразу я умею только «сверни» и «верни»', 'With all windows at once I can only minimise and restore'));
+        }
+        if (!ws.length)
+            return bad(action === 'minimize' ? tr('Открытых окон и так нет', 'There are no open windows') : tr('Свёрнутых окон нет', 'There are no minimised windows'));
+    } else if (target) {
+        ws = matching(target);
+        if (!ws.length)
+            return bad(tr(`Не нашёл окно «${target}». Открытые: ${listWindows()}`, `No window “${target}”. Open ones: ${listWindows()}`));
+    } else {
+        ws = [current()].filter(Boolean);
+        if (!ws.length)
+            return bad(tr('Не вижу открытого окна', 'I see no open window'));
+    }
+    const done = act(ws, action);
+    if (done)
+        return bad(done);
+    const name = all ? '' : appOf(ws[0])?.get_name() ?? target;
+    return {text: actionReply({name: 'window_action', args: {target, action}}) + (name ? `: ${name}` : '')};
+}
+
+// -> null or what went wrong
+function act(ws, action) {
     const now = global.get_current_time();
     switch (action) {
     case 'focus':
         Main.activateWindow(ws[0]);
-        return tr(`Переключил на ${name}`, `Switched to ${name}`);
+        return null;
     case 'quit': {
         const app = appOf(ws[0]);
         if (app)
             app.request_quit();
         else
             ws.forEach(w => w.delete(now));
-        return tr(`Закрываю ${name}`, `Closing ${name}`);
+        return null;
     }
     case 'close':
         ws.forEach(w => w.delete(now));
-        return tr(`Закрыл окон: ${ws.length} (${name})`, `Closed windows: ${ws.length} (${name})`);
+        return null;
     case 'minimize':
         ws.forEach(w => w.minimize());
-        return tr(`Свернул ${name}`, `Minimised ${name}`);
+        return null;
+    case 'restore':
+        [...ws].reverse().forEach(w => w.unminimize()); // the front one comes last
+        Main.activateWindow(ws[0]);
+        return null;
     case 'maximize':
     case 'unmaximize':
         for (const w of ws) {
-            try {
-                action === 'maximize' ? w.maximize(Meta.MaximizeFlags.BOTH) : w.unmaximize(Meta.MaximizeFlags.BOTH);
-            } catch (e) { // newer mutter: no flags
-                action === 'maximize' ? w.maximize() : w.unmaximize();
-            }
+            if (w.minimized)
+                w.unminimize();
+            resize(w, action === 'maximize');
         }
-        return action === 'maximize' ? tr(`Развернул ${name}`, `Maximised ${name}`) : tr(`Вернул обычный размер ${name}`, `Restored ${name}`);
+        Main.activateWindow(ws[0]);
+        return null;
     case 'fullscreen':
         ws[0].is_fullscreen() ? ws[0].unmake_fullscreen() : ws[0].make_fullscreen();
-        return tr(`Полный экран: ${name}`, `Full screen: ${name}`);
+        return null;
+    case 'left':
+    case 'right': {
+        const w = ws[0], area = w.get_work_area_current_monitor(), half = Math.floor(area.width / 2);
+        resize(w, false); // a maximised window says it cannot be resized
+        if (!w.resizeable)
+            return tr('Размер этого окна не меняется', 'This window cannot be resized');
+        w.move_resize_frame(true, area.x + (action === 'right' ? area.width - half : 0), area.y, half, area.height);
+        Main.activateWindow(w);
+        return null;
+    }
     case 'other_monitor': {
         const n = global.display.get_n_monitors();
         if (n < 2)
             return tr('Монитор только один', 'There is only one monitor');
         ws.forEach(w => w.move_to_monitor((w.get_monitor() + 1) % n));
-        return tr(`Перенёс ${name} на другой экран`, `Moved ${name} to the other screen`);
+        return null;
     }
     }
     return tr(`Не умею «${action}»`, `I cannot do “${action}”`);
+}
+
+function resize(w, full) {
+    try {
+        full ? w.maximize(Meta.MaximizeFlags.BOTH) : w.unmaximize(Meta.MaximizeFlags.BOTH);
+    } catch (e) { // newer mutter: no flags
+        full ? w.maximize() : w.unmaximize();
+    }
 }
 
 // ---------- typing: put the text on the clipboard and paste it into the focused window ----------
