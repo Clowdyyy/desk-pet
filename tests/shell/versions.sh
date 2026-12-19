@@ -23,7 +23,7 @@ for e in all:0 deeds1:23 deeds2:38 meet:29 jarvis:0 update:20; do n=${e%:*} leas
     bad=$(grep -E 'wtest: (FAIL|ERR)|Extension (desk-pet|wtest)@clowdy' "$W/$n.log" "$W/$n/shell.log" -h | grep -v 'Main.screenShield is null' | sort -u); ended=$(grep -cE 'step (disable|done)|all done' "$W/$n.log") passed=$(grep -c 'wtest: PASS' "$W/$n.log")
     # errors of the shell itself while it closes are not ours
     bad+=$(grep -A6 'JS ERROR' "$W/$n/shell.log" | grep 'desk-pet@clowdy')
-    if [ -z "$bad" ] && { [ "$least" = 0 ] && [ "$ended" -gt 0 ] || [ "$least" -gt 0 ] && [ "$passed" -ge "$least" ]; }; then echo "PASS $n: $passed checks"; else
-        failed=1; echo "FAIL $n (ended: $ended, passed: $passed)"; echo "$bad" | head -20; grep -h 'desk-pet@clowdy' "$W/$n/shell.log" | head -8; tail -n 5 "$W/$n/shell.log"; fi
+    if [ -z "$bad" ] && { [ "$least" = 0 ] && [ "$ended" -gt 0 ] || [ "$least" -gt 0 ] && [ "$passed" -ge "$least" ]; }; then echo "PASS $n: $passed checks $(grep -oh 'modal before.*' "$W/$n.log")"; else
+        failed=1; grep -h 'wtest: modal' "$W/$n.log"; echo "FAIL $n (ended: $ended, passed: $passed)"; echo "$bad" | head -20; grep -h 'desk-pet@clowdy' "$W/$n/shell.log" | head -8; tail -n 5 "$W/$n/shell.log"; fi
 done
 exit $failed

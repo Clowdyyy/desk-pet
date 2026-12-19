@@ -63,7 +63,7 @@ async function go() {
     old._updates.check(false); // as by itself, after a minute
     check('offers the new version', await until(card, 8000));
     const [ax, ay] = old._pet.anchorPoint();
-    check('close to the pointer', Math.hypot(ax - 400, ay - 500) < 300, `${Math.round(ax)},${Math.round(ay)}`);
+    check('close to the pointer', Math.hypot(ax - 400, ay - 500) < 300, `${Math.round(ax)},${Math.round(ay)} the pointer ${global.get_pointer().slice(0, 2)}`);
     await wait(600);
     await shot('u-offer');
 
