@@ -3,6 +3,9 @@
 [ -n "${GITHUB_ACTIONS:-}" ] || { echo 'Only for the throw-away machines of GitHub.'; exit 1; }
 cd "$(dirname "$0")/../.." || exit 1
 mkdir -p /run/dbus; dbus-daemon --system --fork 2>/dev/null
+# the shell asks logind about the session; here a stand-in answers
+python3 -m dbusmock --system --template logind > /tmp/logind.log 2>&1 &
+for _ in $(seq 50); do busctl --system status org.freedesktop.login1 > /dev/null 2>&1 && break; sleep 0.2; done
 useradd -m -d /srv/pet pet 2>/dev/null; chown -R pet . ; W=/srv/pet/w; install -d -o pet "$W"; failed=0
 run() { # name of the run, scenario, settings
     local n=$1 s=$2; shift 2; install -d -o pet "$W/$n"
@@ -16,6 +19,7 @@ for n in all deeds1 deeds2 meet jarvis update; do
     # errors of the shell itself while it closes are not ours
     bad+=$(grep -A6 'JS ERROR' "$W/$n/shell.log" | grep 'desk-pet@clowdy')
     if [ -z "$bad" ] && [ "$ended" -gt 0 ]; then echo "PASS $n: $(grep -c PASS "$W/$n.log") checks"; else
-        failed=1; echo "FAIL $n (ended: $ended)"; echo "$bad" | head -20; grep -hE 'JS ERROR|CRITICAL|ERROR' -A4 "$W/$n/shell.log" | head -30; tail -5 "$W/$n/shell.log" "$W/$n/session.log"; fi
+        failed=1; echo "FAIL $n (ended: $ended)"; echo "$bad" | head -20; grep -hE 'JS ERROR|CRITICAL|ERROR' -A4 "$W/$n/shell.log" | head -30; tail -n 8 "$W/$n/shell.log"; tail -n 5 "$W/$n/session.log"; fi
 done
+[ $failed = 0 ] || tail -n 20 /tmp/logind.log
 exit $failed

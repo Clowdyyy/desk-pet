@@ -21,5 +21,5 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
-      - run: dnf -y -q install gnome-shell gjs python3 python3-gobject dbus-daemon mesa-dri-drivers gtk4 libadwaita procps-ng >/dev/null && gnome-shell --version
+      - run: dnf -y -q install gnome-shell gjs python3 python3-gobject python3-dbusmock dbus-daemon mesa-dri-drivers gtk4 libadwaita procps-ng >/dev/null && gnome-shell --version
       - run: bash tests/shell/versions.sh
