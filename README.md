@@ -13,7 +13,7 @@
 |---|---|---|
 | **Windows** | Windows 10 and 11, 64-bit | [download the installer](https://github.com/Clowdyyy/desk-pet/releases/latest) · [more](docs/windows.md) |
 | **macOS** | macOS 11 and newer, Apple and Intel | [download the .dmg](https://github.com/Clowdyyy/desk-pet/releases/latest) · [more](docs/macos.md) |
-| **Linux** | GNOME Shell 50, Wayland | `./install.sh` · [more](docs/linux.md) |
+| **Linux** | GNOME Shell 48 to 51, Wayland | `./install.sh` · [more](docs/linux.md) |
 
 The ghost, his looks and the simple commands are the same everywhere. What he can do on the computer differs:
 
@@ -22,6 +22,10 @@ The ghost, his looks and the simple commands are the same everywhere. What he ca
 | Flying, outfits, flames, reminders | yes | yes | yes |
 | Typed questions to an AI | yes | yes | yes |
 | Opens apps, folders and sites; music, volume, lock | yes | yes | yes |
+| Sums, units, dates, timers, alarms, notes, passwords, the state of the computer | yes | yes | yes |
+| Windows: minimise, bring back, switch, close | yes | yes | hides, brings back and quits apps |
+| Dark theme, screenshots, restart and shutdown | yes | yes | no screenshots |
+| Wi-Fi, Bluetooth, night light, do not disturb | yes | opens the settings | opens the settings |
 | Updates himself | yes, without logging out | yes | yes |
 | Voice and coming when called | yes | yes | yes |
 | Sees the screen, finds files, runs commands, reads mail | yes | not yet | not yet |
@@ -30,7 +34,8 @@ The ghost, his looks and the simple commands are the same everywhere. What he ca
 
 - **Introduces himself.** At the first start he flies in, says hello and helps you set him up: a name, a look, a key for the AI, the voice. Every question can be skipped.
 - **Lives on the desktop.** He hovers, blinks, looks at your pointer, flies around, falls asleep when you leave and puts on headphones when music plays. He can visit all your monitors. Drag him anywhere, pet him, poke him.
-- **Does simple things at once.** "Louder", "open downloads", "pause", "remind me in 20 minutes to drink tea": no internet, no key, no waiting.
+- **Does simple things at once.** "Louder", "open downloads", "pause", "remind me in 20 minutes to drink tea": no internet, no key, no waiting. Several things in one request work too: "minimize all windows and play music".
+- **Counts by himself.** Sums, percent, roots, powers, sines and logarithms, units and dates: "square root of 144", "sine of 30 degrees", "5 miles in kilometers". No AI is asked, so it costs nothing.
 - **Answers questions** with a free Gemini key, or through Claude, OpenAI, OpenRouter, Groq or Ollama. He opens apps and sites and plays music; on Linux he can also look at your screen and find files.
 - **Comes when called.** Say "Hey, Boo" (or any name you give him). The name is recognised on your computer, offline.
 - **Takes care of you.** Breaks, water, lunch, rest for your eyes, time to sleep. Each reminder can be switched off.
@@ -56,7 +61,7 @@ You can also choose each flame yourself (Claude, Codex, battery, CPU, memory, di
 
 ## Make him yours
 
-Out of the box he is the classic ghost. From there: 5 shapes, 10 body colours, 10 glows, 6 kinds of eyes, 12 hats, things for his face and neck, 4 sizes, his temper, how much he talks, sparkles in flight. Or press **Surprise me**.
+Out of the box he is the classic ghost. From there: 5 shapes, 10 body colours, 10 glows, 6 kinds of eyes, 17 hats, things for his face and neck, 4 sizes, his temper, how much he talks, sparkles in flight. Or press **Surprise me**.
 
 <p align="center"><img src="docs/looks.png" alt="All shapes, colours, hats and moods" width="800"></p>
 <p align="center"><img src="docs/settings.en.png" alt="The settings window with a live preview" width="440"> <img src="docs/menu.en.png" alt="The right-click menu" width="360"></p>
@@ -90,6 +95,8 @@ What was tested: Gemini and Ollama for real, the others against a test server th
 | "volume 30", "mute", "next song" | "open YouTube", "open downloads" |
 | "remind me in 10 minutes to call mum" | "turn off wifi", "lock the screen" |
 | "put on a crown", "become a cat" | "what time is it?", "how much battery is left?" |
+| "15 percent of 3000", "2 to the power of 10" | "set a timer for 10 minutes", "write down buy milk" |
+| "minimize all windows", "switch to Firefox" | "dark theme", "system status" |
 | "what does this error on the screen mean?" | "find my presentation" |
 
 Click him to type. On Linux you can also hold him and talk.

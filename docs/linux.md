@@ -4,7 +4,7 @@
 
 ## Install
 
-You need **GNOME Shell 50** on Wayland (made and tested on Ubuntu 26.04).
+You need **GNOME Shell 48, 49, 50 or 51** on Wayland (made on Ubuntu 26.04 with GNOME 50; the other versions are tried in a GNOME Shell without a screen on Fedora).
 
 ```bash
 git clone https://github.com/Clowdyyy/desk-pet.git
@@ -43,7 +43,7 @@ Right-click him, **Teach me my name**, and say "Hey, Boo" four times. He remembe
 
 Gemini's answer in everyday use: 1–3 s for a short typed question, 3–6 s by voice. Ollama with `qwen3:4b-instruct` on the same laptop, without a graphics card: 90 s for the first question, then 12–36 s. Simple commands ("louder", "open YouTube") are done on the spot, without an AI.
 
-**Tested on:** a laptop with an Intel Core i5-1335U (10 cores, 12 threads), Intel Iris Xe graphics, 16 GB of memory, Ubuntu 26.04.1, Linux 7.0, GNOME Shell 50.1, Wayland, Python 3.14. Other computers and GNOME versions have not been tested yet.
+**Tested on:** a laptop with an Intel Core i5-1335U (10 cores, 12 threads), Intel Iris Xe graphics, 16 GB of memory, Ubuntu 26.04.1, Linux 7.0, GNOME Shell 50.1, Wayland, Python 3.14. The numbers for other computers have not been measured yet.
 
 **How it was measured:** hovering and memory in a separate GNOME Shell with a 1920×1080 screen at 60 Hz, 7 seconds for each mode, next to the same GNOME without the ghost (0–0.3% by itself). Voice on an ordinary desktop. With several monitors hovering may cost more. To repeat: `tests/shell/run-headless.sh tests/shell/wtest-load.js /tmp/load`.
 

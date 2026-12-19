@@ -40,7 +40,7 @@ need gjs "sudo apt install gjs"
 need systemctl "desk-pet needs systemd"
 if command -v gnome-shell >/dev/null; then
     v=$(gnome-shell --version | grep -oE '[0-9]+' | head -1)
-    [ "$v" = 50 ] || say "Warning: written for GNOME Shell 50, you have $v. He may not start."
+    { [ "$v" -ge 48 ] && [ "$v" -le 51 ]; } || say "Warning: written for GNOME Shell 48 to 51, you have $v. He may not start."
 else
     say "Warning: GNOME Shell was not found. desk-pet works only in GNOME."
 fi
