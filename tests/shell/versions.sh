@@ -5,11 +5,13 @@ cd "$(dirname "$0")/../.." || exit 1
 mkdir -p /run/dbus; dbus-daemon --system --fork 2>/dev/null
 # the shell asks logind about the session; here a stand-in answers
 python3 -m dbusmock --system --template logind > /tmp/logind.log 2>&1 &
+disown # "wait" below is only for the scenarios
 for _ in $(seq 50); do busctl --system status org.freedesktop.login1 > /dev/null 2>&1 && break; sleep 0.2; done
 useradd -m -d /srv/pet pet 2>/dev/null; chown -R pet . ; W=/srv/pet/w; install -d -o pet "$W"; failed=0
 run() { # name of the run, scenario, settings
     local n=$1 s=$2; shift 2; install -d -o pet "$W/$n"
     runuser -u pet -- env HOME=/srv/pet "$@" tests/shell/run-headless.sh "tests/shell/wtest-$s.js" "$W/$n" > "$W/$n.log" 2>&1
+    echo "ran $n"
 }
 run all all SHELL_SECS=80 & run deeds1 deeds PART=1 FAKES=1 PET_LANG=ru SHELL_SECS=70 & wait
 run deeds2 deeds PART=2 FAKES=1 PET_LANG=ru SHELL_SECS=70 & run meet meet FRESH=1 DESK_PET_WAKE_PY=/nonexistent SHELL_SECS=65 & wait
