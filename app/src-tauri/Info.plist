@@ -4,5 +4,7 @@
 <dict>
   <key>NSMicrophoneUsageDescription</key>
   <string>So that you can call him by name. He listens on this Mac, without the internet.</string>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>So that he can do what you ask for: play music, change the theme, empty the Trash.</string>
 </dict>
 </plist>

@@ -309,6 +309,14 @@ export function splitReminders(list, nowMs) {
     return {due, rest};
 }
 
+// "мои напоминания" -> one line for each, the nearest first
+export function remindersText(list, nowMs) {
+    return [...Array.isArray(list) ? list : []].sort((a, b) => a.at - b.at).slice(0, 6).map(r => {
+        const left = Math.max(1, Math.round((r.at - nowMs) / 1000));
+        return `${r.text} · ${tr('через', 'in')} ${fmtSeconds(left < 3600 ? left : Math.round(left / 60) * 60)}`;
+    }).join('\n') || tr('Напоминаний нет', 'No reminders');
+}
+
 // conversation memory: forget after 10 minutes of silence, keep the last 8 turns
 export function pushHistory(hist, role, text, nowMs) {
     const fresh = hist.lastAt && nowMs - hist.lastAt > 10 * 60000 ? [] : hist.turns;

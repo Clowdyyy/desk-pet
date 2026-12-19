@@ -76,14 +76,43 @@ test('the clipboard can only be answered about', async () => {
     assert.ok(JSON.stringify(body).includes('evil.com'));
 });
 
-test('a command answered with words is asked once more', async () => {
-    const seen = [];
-    const a = await ask({...base, text: 'open Telegram for me now', ai: 'gemini', port: async (p, b) => {
-        seen.push(!!b.toolConfig);
-        return reply(b.toolConfig ? answers.gemini('', ['open_app', {name: 'Telegram'}]) : answers.gemini('Opening!'));
-    }});
-    assert.deepEqual(seen, [false, true]);
-    assert.equal(a.actions.length, 1);
+test('a promise without a deed is asked once more, and is never told as done', async () => {
+    const run = async (text, first, second) => {
+        const seen = [];
+        const a = await ask({...base, text, ai: 'gemini', port: async (p, b) => {
+            seen.push(b.tools[0].functionDeclarations.map(t => t.name));
+            assert.equal(b.toolConfig.functionCallingConfig.mode, 'ANY');
+            return seen.length === 1 ? reply(answers.gemini('', ['reply', {text: first}])) : second ? reply(answers.gemini('', second)) : reply('{}', 400);
+        }});
+        return {...a, n: seen.length, last: seen.at(-1)};
+    };
+    const a = await run('open Telegram for me now', 'Opening!', ['open_app', {name: 'Telegram'}]);
+    assert.ok(a.n === 2 && a.last.includes('cannot') && !a.last.includes('reply'));
+    assert.deepEqual([a.say, a.actions.length], ['', 1]);
+    assert.equal((await run('order me a pizza', 'Done!', ['cannot', {why: 'I cannot order food'}])).say, 'I cannot order food');
+    assert.match((await run('open the fridge', 'Opening the fridge!', null)).say, /did not work/);
+    assert.equal((await run('open the fridge', 'I cannot do that', null)).n, 1);
+    assert.equal((await run('how are you', 'Flying high!', null)).n, 1);
+});
+
+test('one request with the sound: what was heard, the words and the deed', async () => {
+    const two = (...calls) => ({candidates: [{content: {parts: calls.map(([name, args]) => ({functionCall: {name, args}}))}}]});
+    let body;
+    const voice = data => ask({...base, text: '', sound: 'UklG', ai: 'gemini', port: async (p, b) => (body = b, reply(data))});
+    const a = await voice(two(['reply', {heard: '«Louder please»', text: 'Sure'}], ['volume', {action: 'up'}]));
+    assert.deepEqual([a.heard, a.say, a.actions[0].name], ['Louder please', 'Sure', 'volume']);
+    assert.ok(body.tools[0].functionDeclarations.at(-1).parameters.required.includes('heard'));
+    await assert.rejects(voice(two(['reply', {heard: '', text: ''}])), {kind: 'silence'});
+});
+
+test('promises are recognised the same way as in the GNOME version', () => {
+    const py = readFileSync(new URL('../../extension/desk-pet@clowdy/desk_pet_ask.py', import.meta.url), 'utf8');
+    const js = readFileSync(new URL('../ui/brain.js', import.meta.url), 'utf8');
+    for (const [here, there] of [['COMMAND', 'COMMAND_RE'], ['PROMISE', 'PROMISE_RE'], ['REFUSAL', 'REFUSAL_RE']]) {
+        const a = new RegExp(`const ${here} = /(.*)/iu;`).exec(js)[1];
+        const b = [...new RegExp(`${there} = re\\.compile\\(([\\s\\S]*?), re\\.I\\)`).exec(py)[1].matchAll(/r'((?:[^'\\]|\\.)*)'/g)].map(m => m[1].replace(/\\'/g, "'")).join('');
+        assert.equal(a, b);
+    }
 });
 
 test('a busy model gives way to the next one, a wrong key does not', async () => {

@@ -12,7 +12,7 @@ import {summon, release, peekOrLocal} from './peek.js';
 import {dbg} from './pet.js';
 import {serviceName, serviceOfKey} from './options.js';
 import {wantsClipboard, wantsScreen, bubbleMs, normalizeAction, actionReply, errorReply, looksLikeKey, keyProblem,
-    splitReminders, pushHistory, fmtMinutes, fmtSeconds, ANSWERS_LATER} from './asklogic.js';
+    splitReminders, pushHistory, remindersText, fmtMinutes, fmtSeconds, ANSWERS_LATER} from './asklogic.js';
 import {AgentSession} from './agent.js';
 import {Deeds, computer, ring} from './deeds.js';
 import {quickCommand, quickSay, quickSteps} from './quick.js';
@@ -211,7 +211,7 @@ export class Jarvis {
     _step(q) {
         if (q.ask) {
             if (q.ask === 'reminders')
-                return [() => this._remindersText() || tr('Напоминаний нет', 'No reminders')];
+                return [() => remindersText(this._host.settings.reminders, Date.now())];
             if (['memory', 'disk', 'cpu', 'temperature', 'uptime', 'online', 'system'].includes(q.ask))
                 return [tell => void computer(q.ask, tell)];
             return [() => quickSay(q.ask, {battery: this._host.battery?.() ?? null, arg: q.arg, name: this._host.settings.name})];
@@ -1091,15 +1091,6 @@ export class Jarvis {
             }
         }
         this._scheduleReminders();
-    }
-
-    // "мои напоминания" -> one line for each, the nearest first
-    _remindersText() {
-        const now = Date.now(), list = [...this._host.settings.reminders ?? []].sort((a, b) => a.at - b.at);
-        return list.slice(0, 6).map(r => {
-            const left = Math.max(1, Math.round((r.at - now) / 1000));
-            return `${r.text} · ${tr('через', 'in')} ${fmtSeconds(left < 3600 ? left : Math.round(left / 60) * 60)}`;
-        }).join('\n');
     }
 
     pendingText() {

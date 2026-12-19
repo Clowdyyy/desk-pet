@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod ai;
+mod desk;
 mod engine;
 mod hear;
 mod limits;
@@ -98,13 +99,31 @@ fn main() {
             store::settings_patch,
             system::autostart,
             system::clipboard,
+            system::clipboard_set,
+            system::computer,
+            system::desktop,
+            system::empty_trash,
+            system::has_app,
+            system::has_window,
             system::lock_screen,
             system::media,
+            system::microphone,
+            system::note,
+            system::now_playing,
+            system::online,
             system::open_app,
             system::open_folder,
+            system::open_notes,
             system::open_web,
+            system::power,
+            system::ring,
+            system::screenshot,
+            system::settings_panel,
+            system::spotify,
             system::status,
+            system::theme,
             system::volume,
+            system::window_action,
             update::update_check,
             update::update_install,
             voice::voice_load,

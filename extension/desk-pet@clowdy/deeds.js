@@ -8,7 +8,7 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {tr} from './i18n.js';
-import {number, password} from './answers.js';
+import {computerText, password} from './answers.js';
 import {fmtSeconds} from './asklogic.js';
 import {hideBubble} from './bubble.js';
 import {openPath, windowAction} from './tools.js';
@@ -28,7 +28,6 @@ const setting = (schema, key) => {
     const s = Gio.SettingsSchemaSource.get_default().lookup(schema, true);
     return s?.has_key(key) ? new Gio.Settings({schema_id: schema}) : null;
 };
-const gb = bytes => number(Math.round(bytes / 1e8) / 10);
 
 // host: {confirm(command, why, reply), lines(argv, seconds, cb), spawn(argv), spotify(cb, fail) -> is there Spotify}
 export class Deeds {
@@ -247,7 +246,6 @@ export class Deeds {
 }
 
 // ---------- how the computer is ----------
-let _cpu = null;
 const cpuTimes = () => {
     const n = (read('/proc/stat') ?? '').split('\n')[0].split(/\s+/).slice(1).map(Number);
     return {all: n.reduce((a, b) => a + b, 0), idle: (n[3] ?? 0) + (n[4] ?? 0)};
@@ -268,35 +266,30 @@ function temperature() {
 
 // kind: memory, disk, cpu, temperature, uptime, online, system -> cb(text)
 export function computer(kind, cb) {
-    const mem = () => {
+    const tell = more => cb(computerText(kind, more));
+    const memory = () => {
         const info = read('/proc/meminfo') ?? '', kb = k => Number(new RegExp(`^${k}:\\s+(\\d+)`, 'm').exec(info)?.[1] ?? 0) * 1024;
-        const all = kb('MemTotal'), free = kb('MemAvailable');
-        return tr(`Памяти свободно ${gb(free)} из ${gb(all)} ГБ`, `Memory: ${gb(free)} of ${gb(all)} GB free`);
+        return {free: kb('MemAvailable'), all: kb('MemTotal')};
     };
     const disk = () => {
         const fs = Gio.File.new_for_path(GLib.get_home_dir()).query_filesystem_info('filesystem::free,filesystem::size', null);
-        return tr('На диске свободно ', 'Disk: ') + `${gb(fs.get_attribute_uint64('filesystem::free'))} ${tr('из', 'of')} ${gb(fs.get_attribute_uint64('filesystem::size'))} ${tr('ГБ', 'GB free')}`;
+        return {free: fs.get_attribute_uint64('filesystem::free'), all: fs.get_attribute_uint64('filesystem::size')};
     };
     const cpu = done => {
-        _cpu = cpuTimes();
+        const was = cpuTimes();
         later(400, () => {
-            const now = cpuTimes(), all = now.all - _cpu.all;
-            done(tr('Процессор занят на ', 'The processor is ') + `${all > 0 ? Math.round((1 - (now.idle - _cpu.idle) / all) * 100) : 0}%${tr('', ' busy')}`);
+            const now = cpuTimes(), all = now.all - was.all;
+            done(all > 0 ? (1 - (now.idle - was.idle) / all) * 100 : 0);
         });
     };
-    const temp = () => {
-        const t = temperature();
-        return t === null ? tr('Температуру здесь не узнать', 'I cannot read the temperature here') : tr(`Процессор ${Math.round(t)}°`, `The processor is at ${Math.round(t)}°`);
-    };
-    const up = () => tr('Компьютер работает ', 'The computer has been on for ') + fmtSeconds(Math.round(Number((read('/proc/uptime') ?? '0').split(' ')[0]) / 60) * 60);
     switch (kind) {
-    case 'memory': return cb(mem());
-    case 'disk': return cb(disk());
-    case 'cpu': return cpu(cb);
-    case 'temperature': return cb(temp());
-    case 'uptime': return cb(up());
-    case 'online': return cb(Gio.NetworkMonitor.get_default().get_connectivity() === Gio.NetworkConnectivity.FULL ? tr('Да, интернет есть', 'Yes, we are online') : tr('Нет, интернета нет', 'No, there is no internet'));
-    case 'system': return cpu(c => cb([c, temperature() === null ? null : temp(), mem(), disk()].filter(Boolean).join('\n')));
+    case 'memory': return tell({memory: memory()});
+    case 'disk': return tell({disk: disk()});
+    case 'cpu': return cpu(v => tell({cpu: v}));
+    case 'temperature': return tell({temperature: temperature()});
+    case 'uptime': return tell({uptime: Number((read('/proc/uptime') ?? '0').split(' ')[0])});
+    case 'online': return tell({online: Gio.NetworkMonitor.get_default().get_connectivity() === Gio.NetworkConnectivity.FULL});
+    case 'system': return cpu(v => tell({cpu: v, temperature: temperature(), memory: memory(), disk: disk()}));
     }
     cb(null);
 }

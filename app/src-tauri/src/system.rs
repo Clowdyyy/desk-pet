@@ -1,5 +1,6 @@
 //! What he can do on the computer. Every command takes a fixed list of actions: nothing from a page or
 //! from an AI answer is ever run as a command line.
+use crate::desk;
 use serde_json::{json, Value};
 use std::{path::PathBuf, sync::Mutex, time::Duration};
 use sysinfo::{Disks, System};
@@ -121,30 +122,52 @@ fn fit(have: &str, want: &str) -> Option<(u8, usize)> {
     Some((rank, have.len()))
 }
 
-/// Opens a program from the Start menu or the Applications folder. -> false: there is no such program
-#[tauri::command]
-pub fn open_app(name: String) -> Result<bool, String> {
-    let want = name.trim().to_lowercase();
+enum Program {
+    Address(&'static str),
+    File(PathBuf),
+}
+
+fn find_program(name: &str) -> Option<Program> {
+    let want = desk::here(name);
     if want.is_empty() {
-        return Ok(false);
+        return None;
     }
-    let builtin: &[(&str, &str)] = if cfg!(windows) {
-        &[("calculator", "calculator:"), ("settings", "ms-settings:")]
-    } else {
-        &[]
-    };
-    if let Some((_, uri)) = builtin.iter().find(|(n, _)| *n == want) {
-        return tauri_plugin_opener::open_url(uri, None::<&str>).map(|()| true).map_err(|e| e.to_string());
+    if cfg!(windows) {
+        match want.as_str() {
+            "calculator" => return Some(Program::Address("calculator:")),
+            "settings" => return Some(Program::Address("ms-settings:")),
+            _ => {}
+        }
     }
     let mut all = Vec::new();
     for d in app_folders() {
         installed(&d, 3, &mut all);
     }
-    let best = all.iter().filter_map(|(n, p)| fit(n, &want).map(|f| (f, p))).min();
-    match best {
-        Some((_, p)) => tauri_plugin_opener::open_path(p, None::<&str>).map(|()| true).map_err(|e| e.to_string()),
-        None => Ok(false),
+    let best = all.iter().filter_map(|(n, p)| fit(n, &want).map(|f| (f, p))).min().map(|(_, p)| p.clone());
+    if best.is_none() && cfg!(windows) {
+        // they come with Windows, but not always with a shortcut
+        if let Some(exe) = ["notepad", "explorer"].into_iter().find(|n| *n == want) {
+            return std::env::var_os("SystemRoot").map(|r| Program::File(PathBuf::from(r).join(format!("{exe}.exe"))));
+        }
     }
+    best.map(Program::File)
+}
+
+#[tauri::command]
+pub async fn has_app(name: String) -> bool {
+    aside(move || find_program(&name).is_some()).await
+}
+
+/// Opens a program from the Start menu or the Applications folder. -> false: there is no such program
+#[tauri::command]
+pub fn open_app(name: String) -> Result<bool, String> {
+    match find_program(&name) {
+        Some(Program::Address(uri)) => tauri_plugin_opener::open_url(uri, None::<&str>),
+        Some(Program::File(p)) => tauri_plugin_opener::open_path(p, None::<&str>),
+        None => return Ok(false),
+    }
+    .map(|()| true)
+    .map_err(|e| e.to_string())
 }
 
 // ---------------------------------------------------------------- Windows
@@ -158,10 +181,7 @@ mod os {
             SystemInformation::GetTickCount,
         },
         UI::{
-            Input::KeyboardAndMouse::{
-                GetLastInputInfo, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, LASTINPUTINFO, VIRTUAL_KEY, VK_MEDIA_NEXT_TRACK,
-                VK_MEDIA_PLAY_PAUSE, VK_MEDIA_PREV_TRACK,
-            },
+            Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO},
             Shell::{SHQueryUserNotificationState, QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN},
         },
     };
@@ -174,20 +194,6 @@ mod os {
     /// A game, a film or a presentation fills the screen.
     pub fn fullscreen() -> bool {
         unsafe { SHQueryUserNotificationState() }.is_ok_and(|s| [QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN, QUNS_PRESENTATION_MODE].contains(&s))
-    }
-
-    pub fn media(action: &str) -> bool {
-        let key = match action {
-            "play_pause" => VK_MEDIA_PLAY_PAUSE,
-            "next" => VK_MEDIA_NEXT_TRACK,
-            "previous" => VK_MEDIA_PREV_TRACK,
-            _ => return false,
-        };
-        let press = |k: VIRTUAL_KEY, up: bool| INPUT {
-            r#type: INPUT_KEYBOARD,
-            Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: k, dwFlags: if up { KEYEVENTF_KEYUP } else { Default::default() }, ..Default::default() } },
-        };
-        unsafe { SendInput(&[press(key, false), press(key, true)], std::mem::size_of::<INPUT>() as i32) == 2 }
     }
 
     pub fn lock() -> bool {
@@ -235,18 +241,6 @@ mod os {
         Command::new("/usr/bin/osascript").args(["-e", text]).status().is_ok_and(|s| s.success())
     }
 
-    pub fn media(action: &str) -> bool {
-        let verb = match action {
-            "play_pause" => "playpause",
-            "next" => "next track",
-            "previous" => "previous track",
-            _ => return false,
-        };
-        ["Spotify", "Music"].iter().any(|app| {
-            script(&format!("if application \"{app}\" is running then\ntell application \"{app}\" to {verb}\nelse\nerror \"off\"\nend if"))
-        })
-    }
-
     pub fn lock() -> bool {
         Command::new("/usr/bin/pmset").arg("displaysleepnow").status().is_ok_and(|s| s.success())
     }
@@ -270,9 +264,6 @@ mod os {
     pub fn fullscreen() -> bool {
         false
     }
-    pub fn media(_: &str) -> bool {
-        false
-    }
     pub fn lock() -> bool {
         false
     }
@@ -283,9 +274,130 @@ mod os {
 
 pub use os::{fullscreen, idle};
 
+/// The parts of desk.rs may wait for another program, so they get a thread of their own.
+async fn aside<T: Send + Default + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+    tauri::async_runtime::spawn_blocking(f).await.unwrap_or_default()
+}
+
 #[tauri::command]
 pub async fn media(action: String) -> bool {
-    os::media(&action)
+    aside(move || desk::media(&action)).await
+}
+
+/// Spotify is open already or has just been started: waits until it plays.
+#[tauri::command]
+pub async fn spotify() -> bool {
+    aside(|| desk::spotify(14)).await
+}
+
+#[tauri::command]
+pub async fn now_playing() -> Option<desk::Song> {
+    aside(desk::now).await
+}
+
+#[tauri::command]
+pub async fn has_window(name: String) -> bool {
+    aside(move || desk::has_window(&desk::here(&name))).await
+}
+
+/// -> how many windows it was done to; null: this system does not let him do that
+#[tauri::command]
+pub async fn window_action(target: String, action: String) -> Option<usize> {
+    aside(move || desk::window(&desk::here(&target), &action)).await
+}
+
+#[tauri::command]
+pub async fn desktop(action: String) -> bool {
+    aside(move || desk::desktop(&action)).await
+}
+
+#[tauri::command]
+pub async fn screenshot() -> bool {
+    aside(desk::screenshot).await
+}
+
+#[tauri::command]
+pub async fn theme(dark: bool) -> bool {
+    aside(move || desk::theme(dark)).await
+}
+
+#[tauri::command]
+pub async fn microphone(on: bool) -> bool {
+    aside(move || desk::microphone(on)).await
+}
+
+#[tauri::command]
+pub async fn power(action: String) -> bool {
+    aside(move || desk::power(&action)).await
+}
+
+#[tauri::command]
+pub async fn empty_trash() -> bool {
+    aside(desk::empty_trash).await
+}
+
+#[tauri::command]
+pub async fn ring() {
+    aside(desk::ring).await
+}
+
+#[tauri::command]
+pub fn settings_panel(panel: String) -> bool {
+    desk::settings(&panel).is_some_and(|uri| tauri_plugin_opener::open_url(uri, None::<&str>).is_ok())
+}
+
+#[tauri::command]
+pub fn clipboard_set(text: String) -> bool {
+    arboard::Clipboard::new().and_then(|mut c| c.set_text(text)).is_ok()
+}
+
+/// Memory and disk in bytes, the processor in percent, the uptime in seconds.
+#[tauri::command]
+pub async fn computer() -> Value {
+    aside(|| {
+        let mut s = System::new();
+        s.refresh_memory();
+        s.refresh_cpu_usage();
+        std::thread::sleep(sysinfo::MINIMUM_CPU_UPDATE_INTERVAL + Duration::from_millis(200));
+        s.refresh_cpu_usage();
+        let disks = Disks::new_with_refreshed_list();
+        let root = std::path::Path::new(if cfg!(windows) { "C:\\" } else { "/" });
+        let disk = disks.iter().find(|d| d.mount_point() == root).map(|d| json!({"free": d.available_space(), "all": d.total_space()}));
+        json!({"memory": {"free": s.available_memory(), "all": s.total_memory()}, "disk": disk, "cpu": s.global_cpu_usage(), "uptime": System::uptime()})
+    })
+    .await
+}
+
+/// Only whether a connection opens; nothing is sent.
+#[tauri::command]
+pub async fn online() -> bool {
+    aside(|| [[1, 1, 1, 1], [8, 8, 8, 8]].iter().any(|ip| std::net::TcpStream::connect_timeout(&(*ip, 443).into(), Duration::from_millis(1500)).is_ok())).await
+}
+
+// ---------------------------------------------------------------- notes: one plain text file
+fn notes(app: &AppHandle, file: &str) -> Option<PathBuf> {
+    let name = ["Заметки призрачка.txt", "Ghostling notes.txt"].into_iter().find(|n| *n == file)?;
+    // a Mac would ask for a permission to write into Documents
+    let dir = if cfg!(windows) { app.path().document_dir() } else { app.path().home_dir() };
+    dir.ok().map(|d| d.join(name))
+}
+
+#[tauri::command]
+pub fn note(app: AppHandle, file: String, line: String) -> Result<(), String> {
+    use std::io::Write;
+    let path = notes(&app, &file).ok_or("no such file")?;
+    let mut f = std::fs::OpenOptions::new().create(true).append(true).open(path).map_err(|e| e.to_string())?;
+    let end = if cfg!(windows) { "\r\n" } else { "\n" };
+    f.write_all(format!("{}{end}", line.replace(['\r', '\n'], " ")).as_bytes()).map_err(|e| e.to_string())
+}
+
+/// -> false: there are no notes yet
+#[tauri::command]
+pub fn open_notes(app: AppHandle, file: String) -> Result<bool, String> {
+    match notes(&app, &file).filter(|p| p.exists()) {
+        Some(p) => tauri_plugin_opener::open_path(p, None::<&str>).map(|()| true).map_err(|e| e.to_string()),
+        None => Ok(false),
+    }
 }
 
 #[tauri::command]

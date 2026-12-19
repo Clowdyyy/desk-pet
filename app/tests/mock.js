@@ -17,7 +17,13 @@
         limits: () => ({detected: {claude: true, codex: true}, claude: {five_hour: {used: 30, resets_at: Date.now() / 1000 + 6000}}, codex: {five_hour: {used: 85, resets_at: Date.now() / 1000 + 3000}}}),
         key_has: () => !!M.key, key_set: ({key}) => {
             M.key = key;
-        }, clipboard: () => M.clip ?? '', autostart: () => false, open_app: ({name}) => name === 'Telegram', volume: () => true, media: () => true, lock_screen: () => true,
+        }, clipboard: () => M.clip ?? '', autostart: () => false, open_app: ({name}) => name === 'Telegram', volume: () => true, media: () => !!M.song, lock_screen: () => true,
+        has_app: ({name}) => ['Telegram', 'Spotify'].includes(name), has_window: ({name}) => name === 'Chrome', window_action: ({target}) => target === 'Chrome' ? 1 : target === 'all' ? 3 : 0,
+        now_playing: () => M.song ?? null, spotify: () => {
+            M.song = {title: 'Queen — Bohemian Rhapsody', playing: true};
+            return true;
+        }, theme: () => true, settings_panel: () => true, desktop: () => true, screenshot: () => true, clipboard_set: () => true, empty_trash: () => true, power: () => true, online: () => true, open_notes: () => false,
+        computer: () => ({memory: {free: 6.2e9, all: 16e9}, disk: {free: 120e9, all: 500e9}, cpu: 12, uptime: 7300}),
         update_check: () => M.news, update_install: async () => {
             for (let i = 0; i <= 10; i++) {
                 await new Promise(r => setTimeout(r, M.step ?? 150));

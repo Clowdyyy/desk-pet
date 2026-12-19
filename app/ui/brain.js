@@ -1,7 +1,7 @@
 // Questions to the AI: the request for each service, the answer, and what he is asked to do.
 // Pure apart from send(path, body, beta) -> {status, body}, so the tests can play the service.
 import {LOOK} from './shared/options.js';
-import {FOLDERS, PLACES, SETTING_KEYS, normalizeAction, pushHistory} from './shared/asklogic.js';
+import {FOLDERS, PANELS, PLACES, SETTING_KEYS, normalizeAction, pushHistory} from './shared/asklogic.js';
 import {tr} from './shared/i18n.js';
 
 // The models are the same as in desk_pet_services.py and desk_pet_ask.py (a test compares them).
@@ -21,12 +21,24 @@ const values = part => LOOK[part].map(([v]) => v).join(' ');
 export const TOOLS = [
     fn('open_app', 'Open an installed desktop application by its name (e.g. "Firefox", "Telegram", "Calculator", "Settings").', {name: str()}),
     fn('open_url', 'Open a web page (http/https URL) in the browser.', {url: str()}),
-    fn('web_search', 'Search the web in the browser. Use for fresh facts, news, prices, anything you are not sure about.', {query: str()}),
+    fn('web_search', 'Open a web search in the browser. Only when the user asks to search, or needs fresh facts (news, prices, weather). Never for general knowledge, which you answer yourself.', {query: str()}),
     fn('open_folder', 'Open a standard folder in the file manager.', {folder: str({enum: FOLDERS})}),
     fn('set_reminder', 'Remind the user after some minutes (1..1440). For a clock time, convert it to minutes from now using the current time.',
         {minutes: {type: 'integer'}, text: str({description: 'short reminder text in the user language'})}),
     fn('cancel_reminders', 'Cancel all pending reminders.'),
-    fn('media', 'Control the music/video player.', {action: str({enum: ['play_pause', 'next', 'previous']})}),
+    fn('timer', 'A timer that rings after some seconds (1..86400).', {seconds: {type: 'integer'}}),
+    fn('media', 'Control the music/video player. music = just put on some music (opens Spotify if it is closed); play = go on after a pause.', {action: str({enum: ['music', 'play', 'pause', 'next', 'previous']})}),
+    fn('play_music', 'Look for a certain song, artist, album or playlist in Spotify.', {query: str()}),
+    fn('now_playing', 'Show which song is playing.'),
+    fn('window_action', 'Do something with open windows. target: "all" = every window (only minimize and restore), "" = the window the user is in now, or an app name like "Chrome". '
+        + 'restore brings minimized windows back; left/right = half of the screen; other_monitor moves to the other screen; quit closes the whole app.',
+    {target: str(), action: str({enum: ['focus', 'close', 'minimize', 'restore', 'maximize', 'unmaximize', 'left', 'right', 'other_monitor', 'quit']})}),
+    fn('screenshot', 'Save a picture of the screen for the user.'),
+    fn('theme', 'Dark or light look of the whole system.', {dark: {type: 'boolean'}}),
+    fn('note', 'Add a line to the notes of the user ("запиши ...", "запомни ...").', {text: str()}),
+    fn('settings_panel', 'Open a page of the system settings. Wi-Fi, Bluetooth, brightness and do not disturb you cannot switch yourself: open their page.', {panel: str({enum: PANELS})}),
+    fn('power', 'Shut down, reboot or suspend the computer now (minutes=0) or after some minutes; "cancel" cancels a planned one. The user is asked to confirm.',
+        {action: str({enum: ['shutdown', 'reboot', 'suspend', 'cancel']}), minutes: {type: 'integer'}}, ['action']),
     fn('volume', 'Change the sound volume. percent is used only with action "set".', {action: str({enum: ['up', 'down', 'set', 'mute', 'unmute']}), percent: {type: 'integer'}}, ['action']),
     fn('lock_screen', 'Lock the screen.'),
     fn('move_pet', 'Move yourself (the ghost) and stay there as your new home. "here" = next to the mouse pointer; "other_monitor" = the same corner on the other screen.', {place: str({enum: PLACES})}),
@@ -39,10 +51,22 @@ export const TOOLS = [
     fn('hide_pet', 'Hide yourself until tomorrow (only when the user clearly asks you to go away or hide).'),
 ];
 export const CAN = new Set(TOOLS.map(t => t.name));
+// Gemini answers with functions only (mode ANY), so it cannot say that something is done instead of doing it
+const REPLY = fn('reply', 'Your words for the human. Call it once. For a question or a chat it is the whole answer: geography, science, history, words, advice you know yourself. '
+    + 'When something has to be done, call the functions that do it as well, in the same turn; reply alone does nothing.', {text: str({description: 'what you say'})});
+const REPLY_HEARD = fn('reply', REPLY.description, {heard: str({description: 'word for word what the person says in the recording, in their language; empty if there is no speech'}), ...REPLY.parameters.properties});
+const CANNOT = fn('cannot', 'None of the functions can do what is asked.', {why: str({description: 'one short friendly sentence to the human: what you cannot do'})});
 
 const HARD = /почему|зачем|объясни|расскажи|сравни|реши|посчитай|придумай|напиши|составь|переведи|проанализируй|разбер|найди и|потом|а затем|после этого|summar|explain|why|compare|solve|write|translate|plan|analy[sz]e|and then/i;
 export const isHard = (text, brain = 'auto') => brain !== 'fast' && (brain === 'smart' || HARD.test(text) || text.length > 140);
-const COMMAND = /^\W*(?:(?:ну|а|пожалуйста|можешь|можно|давай|please|can you|could you)[\s,]+)*(сделай|поставь|включи|выключи|отключи|убавь|прибавь|открой|запусти|увеличь|уменьши|понизь|повысь|переключи|заблокируй|переместись|лети|стань|надень|сними|open|launch|play|pause|mute|unmute|lock|turn|set|increase|decrease|switch|wear)(?![а-яёa-z])/iu;
+// The same three rules as in desk_pet_ask.py (a test compares them): a request that starts as a command must end in a function call,
+// and words like "открываю" without a call would be a lie.
+const COMMAND = /^\W*(?:(?:ну|а|пожалуйста|можешь|можно|давай|please|can you|could you)[\s,]+)*(сделай|поставь|включи|выключи|отключи|убавь|прибавь|открой|запусти|закрой|увеличь|уменьши|сверни|разверни|убери|спрячь|верни|останови|перенеси|передвинь|запиши|напомни(?: мне)? (?:через|в|завтра)|очисти|понизь|повысь|переключи|заблокируй|перезагрузи|усыпи|переместись|лети|стань|надень|сними|потише|погромче|ярче|темнее|тише|громче|open|launch|close|play|pause|mute|unmute|lock|turn|set|increase|decrease|switch|wear|minimi[sz]e|maximi[sz]e|restore|remind|stop|move)(?![а-яёa-z])/iu;
+const PROMISE = /(?<![а-яёa-z])(открываю|включаю|выключаю|запускаю|сворачиваю|разворачиваю|закрываю|ставлю|убираю|переключаю|перемещаю|напомню|записываю|свернул|открыл|включил|выключил|запустил|закрыл|поставил|переключил|убрал|записал|готово|сделано|уже делаю|сейчас (?:сделаю|включу|открою|сверну|поставлю)|opening|launching|turning o|minimi[sz]ing|closing|switching|done|i have (?:opened|turned|closed|set))(?![а-яё])/iu;
+const REFUSAL = /не умею|не могу|не получ|не знаю|нет такой|cannot|can't|can’t|don't know/iu;
+export const emptyPromise = (asked, say) => !REFUSAL.test(say ?? '') && (COMMAND.test(asked ?? '') || PROMISE.test(say ?? ''));
+// asked to do, says that it does, and nothing was called even the second time
+const lie = (asked, say) => !REFUSAL.test(say) && COMMAND.test(asked) && PROMISE.test(say);
 
 export function prompt(name, context, tools, os = 'Windows') {
     const ctx = Object.entries(context ?? {}).filter(([, v]) => v !== null && v !== '').map(([k, v]) => `- ${k}: ${v}`).join('\n');
@@ -52,7 +76,7 @@ export function prompt(name, context, tools, os = 'Windows') {
         `Отвечай на языке вопроса${tr(' (обычно по-русски)', ' (usually English)')}. Обращайся к человеку на «ты». Коротко: 1–2 предложения, до 200 знаков. `
             + 'Если просят объяснить или рассказать подробно — до 600 знаков. Только простой текст: без markdown, звёздочек, заголовков и списков. Дружелюбно и чуть озорно, без сюсюканья.',
         `Не выдумывай: свежих новостей, курсов и погоды за окном ты не знаешь — так и скажи${tools ? ' и предложи поиск (web_search).' : '.'}`,
-        tools && 'Если просят что-то сделать на компьютере, вызови подходящую функцию и одной фразой скажи, что делаешь. Делай ровно то, что просят: ничего лишнего не открывай. '
+        tools && 'Если просят что-то сделать на компьютере, вызови подходящую функцию и одной фразой скажи, что делаешь. Никогда не говори, что сделал или делаешь, если не вызвал функцию. Делай ровно то, что просят: ничего лишнего не открывай. '
             + 'Просят несколько дел — вызови несколько функций. Файлы читать, команды выполнять и видеть экран ты здесь не умеешь: если просят об этом, честно скажи. '
             + 'Фраза могла прийти голосом: слова бывают искажены, названия программ и песен пойми по смыслу.',
         ctx && `Что ты знаешь прямо сейчас:\n${ctx}`,
@@ -175,34 +199,54 @@ export async function modelsFor(port, ai, hard, own) {
     return [have[0].id];
 }
 
+const HEDGE = 3000; // a free model that is silent for so long gets a rival
 async function once(port, ai, models, q) {
-    let error = {kind: 'http'};
-    for (const model of models) {
-        const r = request(ai, model, q);
-        try {
-            let data;
-            try {
-                data = await send(port, r.path, r.body, r.beta);
-            } catch (e) { // a small local model that can only talk
-                if (!r.body.tools || ![400, 404].includes(e.status) || !/support\w* (tool|function)|tool use/i.test(e.text))
-                    throw e;
-                const {tools, tool_choice, ...plain} = r.body;
-                data = await send(port, r.path, plain, r.beta);
-            }
-            resting.delete(model);
-            return {...parse(ai, data), model};
-        } catch (e) {
-            if (!e?.kind)
-                throw e;
-            if (!['quota', 'nomodel', 'http', 'slow', 'nocredit'].includes(e.kind))
-                throw e; // a wrong key or no internet: another model will not help
-            if (REST[e.kind])
-                resting.set(model, Date.now() + REST[e.kind]);
-            if (!['quota', 'slow', 'nocredit'].includes(error.kind) || e.kind === 'quota')
-                error = e;
-        }
+    let error = {kind: 'http'}, i = 0, live = 0, over = false;
+    return new Promise((yes, no) => {
+        const end = (f, v) => {
+            over = true;
+            f(v);
+        };
+        const next = () => {
+            if (over)
+                return;
+            if (i >= models.length)
+                return live || end(no, error);
+            const model = models[i++];
+            const rival = ai === 'gemini' && i < models.length ? setTimeout(next, HEDGE) : 0;
+            live++;
+            one(port, ai, model, q).then(a => {
+                clearTimeout(rival);
+                end(yes, a);
+            }, e => {
+                clearTimeout(rival);
+                live--;
+                if (!['quota', 'nomodel', 'http', 'slow', 'nocredit'].includes(e?.kind))
+                    return end(no, e); // a wrong key or no internet: another model will not help
+                if (REST[e.kind])
+                    resting.set(model, Date.now() + REST[e.kind]);
+                if (!['quota', 'slow', 'nocredit'].includes(error.kind) || e.kind === 'quota')
+                    error = e;
+                next();
+            });
+        };
+        next();
+    });
+}
+
+async function one(port, ai, model, q) {
+    const r = request(ai, model, q);
+    let data;
+    try {
+        data = await send(port, r.path, r.body, r.beta);
+    } catch (e) { // a small local model that can only talk
+        if (!r.body.tools || ![400, 404].includes(e.status) || !/support\w* (tool|function)|tool use/i.test(e.text))
+            throw e;
+        const {tools, tool_choice, ...plain} = r.body;
+        data = await send(port, r.path, plain, r.beta);
     }
-    throw error;
+    resting.delete(model);
+    return {...parse(ai, data), model};
 }
 
 // -> {say, actions, model} or throws {kind}
@@ -216,16 +260,29 @@ export async function ask({port, ai, model = '', brain = 'auto', name, os, conte
         last = `Просьба сказана голосом, запись приложена.${last && ` Компьютер расслышал её так, возможны ошибки: «${last}»`}`;
     if (small && now) // the beginning stays the same, so a local model does not read it again
         last += `\n\n(Сейчас: ${now})`;
-    const q = {system: prompt(name, small ? null : context, !!tools, os), turns: [...history, {role: 'user', text: last, sound}], tools, hard};
+    const strict = ai === 'gemini' && !!tools, own = os === 'macOS' ? tools?.filter(t => t.name !== 'screenshot') : tools;
+    const q = {system: prompt(name, small ? null : context, !!tools, os), turns: [...history, {role: 'user', text: last, sound}], tools: strict ? [...own, sound ? REPLY_HEARD : REPLY] : own, hard, force: strict};
     const models = await modelsFor(port, ai, hard, model);
-    let a = await once(port, ai, models, q);
-    if (!a.calls.length && tools && COMMAND.test(text) && !(ai === 'claude' && !models[0].includes('haiku'))) {
-        // a command answered with words only: ask once more, now a function is required
-        const b = await once(port, ai, models, {...q, force: true}).catch(() => null);
-        if (b?.calls.length)
-            a = b;
+    const read = a => {
+        const told = a.calls.find(c => c.name === 'reply')?.args, work = a.calls.filter(c => !['reply', 'cannot'].includes(c.name));
+        return {...a, work, say: String(told?.text ?? '').replace(/\*\*/g, '').trim() || a.say, heard: String(told?.heard ?? '').replace(/^[«"\s]+|[»"\s]+$/g, '')};
+    };
+    let a = read(await once(port, ai, models, q));
+    const heard = a.heard || text;
+    if (sound && !heard && !a.work.length && !a.say)
+        throw {kind: 'silence'};
+    if (!a.work.length && tools && emptyPromise(heard, a.say) && !(ai === 'claude' && !models[0].includes('haiku'))) {
+        // a command answered with words only: ask once more, now only deeds count, or an honest "I cannot"
+        const turns = [...history, {role: 'user', text: sound && a.heard ? a.heard : last, sound: a.heard ? '' : sound}];
+        const b = await once(port, ai, models, {...q, turns, tools: [...own, CANNOT], force: true}).then(read, () => null), no = b?.calls.find(c => c.name === 'cannot');
+        if (b?.work.length)
+            a = {...b, say: b.say};
+        else if (no)
+            a = {...a, say: String(no.args.why ?? '').trim() || tr('Этого я пока не умею', 'I cannot do that yet')};
+        else if (lie(heard, a.say))
+            a = {...a, say: tr('Не вышло: я не понял, что нажать. Скажи иначе', 'That did not work: I am not sure what to do. Say it another way')};
     }
-    return {say: a.say, model: a.model, actions: a.calls.filter(c => CAN.has(c.name)).map(normalizeAction).filter(Boolean).slice(0, 8)};
+    return {say: a.say, heard: a.heard, model: a.model, actions: a.work.filter(c => CAN.has(c.name)).map(normalizeAction).filter(Boolean).slice(0, 8)};
 }
 
 export async function check(port, ai, model = '') {

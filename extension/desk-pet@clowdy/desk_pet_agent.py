@@ -75,7 +75,7 @@ SHELL_TOOLS = A.ACTION_NAMES | {'open_path', 'list_windows', 'type_text'}
 
 # Gemini answers with functions only (mode ANY): then it cannot say that something is done instead of doing it, and one
 # request with the sound is enough. The words for the human are a function too.
-REPLY = {'name': 'reply', 'description': 'Your words for the human. Call it once. For a question or a chat it is the whole answer. '
+REPLY = {'name': 'reply', 'description': 'Your words for the human. Call it once. For a question or a chat it is the whole answer: geography, science, history, words, advice you know yourself. '
          'When something has to be done, call the functions that do it as well, in the same turn; reply alone does nothing. '
          'When you first need data (files, windows, the system), call only the data functions and reply after their results.',
          'parameters': {'type': 'object', 'properties': {'text': {'type': 'string', 'description': 'what you say'}}, 'required': ['text']}}
@@ -440,6 +440,9 @@ def run(req, io, poster=A.post):
                 elif no is not None:
                     say, model = str(no.get('why') or '').strip() or tr('Этого я пока не умею', 'I cannot do that yet'), model2
                     trouble.append(say)
+            if not work and not trouble and A.is_lie(asked, say):
+                say = tr('Не вышло: я не понял, что нажать. Скажи иначе', 'That did not work: I am not sure what to do. Say it another way')
+                trouble.append(say)
         if not work:
             break
         body['contents'].append(content)

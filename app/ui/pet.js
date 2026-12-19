@@ -3,10 +3,11 @@ import {flameGlow, flameSprite, icon} from './shared/sprites.js';
 import {lang, tr} from './shared/i18n.js';
 import {LOOK, LOOK_KEY, dayGlow, label, randomLook, serviceName, serviceOfKey} from './shared/options.js';
 import {ClickBurst, Nagger, PetGesture, breakDue, detectedAgents, eyesDue, limitView, mealDue, metricView, nightDue, pickFlames, waterDue, firstLines} from './shared/logic.js';
-import {actionReply, bubbleMs, errorReply, fmtMinutes, keyProblem, looksLikeKey, normalizeAction, placeXY, pushHistory, splitReminders, wantsClipboard} from './shared/asklogic.js';
-import {quickCommand, quickSay} from './shared/quick.js';
+import {actionReply, bubbleMs, errorReply, fmtMinutes, fmtSeconds, keyProblem, looksLikeKey, normalizeAction, placeXY, pushHistory, remindersText, splitReminders, wantsClipboard} from './shared/asklogic.js';
+import {quickCommand, quickSay, quickSteps} from './shared/quick.js';
+import {computerText, password} from './shared/answers.js';
 import {MAC, call, load, log, on, patch, ready, version} from './bridge.js';
-import {CAN, ask as askAI} from './brain.js';
+import {ask as askAI} from './brain.js';
 import {W, H, Ghost, rnd} from './ghost.js';
 import {buttons, cardKind, close, colours, el, position, show} from './card.js';
 import {paint} from './draw.js';
@@ -326,89 +327,253 @@ const context = () => ({
 
 async function ask(text, sound = '') {
     log(`ask ${text}`);
-    const q = text && quickCommand(text, s.name);
-    if (q) {
-        const done = await quick(q);
-        if (done)
-            return say(done, {quote: text});
-    }
     busy = true;
+    let n = 1, beat = 0;
     const dots = el('p', '', '.');
-    let n = 1;
-    ghost.base('look_l');
-    const wait = setInterval(() => {
-        dots.textContent = '.'.repeat(n = n % 3 + 1);
-        ghost.base(n === 1 ? 'look_r' : 'look_l');
-    }, 450);
-    show(ghost, 'think', [el('p', 'dim', text || '…'), dots]);
-    try {
-        const port = (path, body, beta) => call('ai_send', {ai: s.ai, path, body, beta});
-        const clipboard = wantsClipboard(text) ? await call('clipboard') : null, fresh = Date.now() - history.lastAt < 10 * MIN ? history.turns : [];
-        const a = await askAI({port, ai: s.ai, model: s.aiModels[s.ai] ?? '', brain: s.brain, name: s.name, os: MAC ? 'macOS' : 'Windows', context: context(), history: fresh, text, sound, clipboard});
-        const replies = [];
-        for (const act of a.actions)
-            replies.push(await run(act));
-        const failed = replies.filter(r => r.bad).map(r => r.text), answer = failed.join('\n') || a.say || replies.map(r => r.text).join('\n') || tr('Хм, не знаю', 'Hm, I do not know');
-        history = pushHistory(pushHistory(history, 'user', text || tr('(сказано голосом)', '(said aloud)'), Date.now()), 'model', answer, Date.now());
-        log(`answer ${a.model}: ${a.actions.map(x => x.name).join() || 'no actions'}`);
-        done();
-        say(answer, {quote: text, frame: failed.length ? 'boo' : 'happy'});
-    } catch (e) {
-        log(`answer failed: ${e?.kind ?? e}`);
-        done();
-        say(errorReply(e?.kind ?? 'http', s.ai), {frame: 'boo', ms: 9000});
-    }
-    function done() {
-        clearInterval(wait);
+    const think = setTimeout(() => { // most things are done before anybody sees this
+        ghost.base('look_l');
+        beat = setInterval(() => {
+            dots.textContent = '.'.repeat(n = n % 3 + 1);
+            ghost.base(n === 1 ? 'look_r' : 'look_l');
+        }, 450);
+        show(ghost, 'think', [el('p', 'dim', text || '…'), dots]);
+    }, text ? 150 : 0);
+    const done = () => {
+        clearTimeout(think);
+        clearInterval(beat);
         busy = false;
         ghost.base('idle');
         close();
+    };
+    try {
+        let heard = text, out = text && await quick(text), said = '';
+        if (!out) {
+            const port = (path, body, beta) => call('ai_send', {ai: s.ai, path, body, beta});
+            const clipboard = wantsClipboard(text) ? await call('clipboard') : null, fresh = Date.now() - history.lastAt < 10 * MIN ? history.turns : [];
+            const a = await askAI({port, ai: s.ai, model: s.aiModels[s.ai] ?? '', brain: s.brain, name: s.name, os: MAC ? 'macOS' : 'Windows', context: context(), history: fresh, text, sound, clipboard});
+            log(`answer ${a.model}: ${a.actions.map(x => x.name).join() || 'no actions'}`);
+            heard = a.heard || text;
+            said = a.say;
+            out = [];
+            for (const act of a.actions)
+                out.push(await run(act));
+        }
+        const failed = out.filter(r => r.bad), own = out.filter(r => r.own); // what went wrong, and what only the deed itself knows (the song, the time)
+        const words = failed.length || own.length || !said ? out.map(r => r.text) : [said];
+        const answer = [...new Set(words)].filter(Boolean).join('\n') || tr('Хм, не знаю', 'Hm, I do not know');
+        history = pushHistory(pushHistory(history, 'user', heard || tr('(сказано голосом)', '(said aloud)'), Date.now()), 'model', answer, Date.now());
+        done();
+        const card = out.find(r => r.confirm);
+        if (card)
+            return confirm(answer, card.confirm);
+        say(answer, {quote: heard, frame: failed.length ? 'boo' : 'happy'});
+        out.forEach(r => r.then?.());
+    } catch (e) {
+        done();
+        if (e?.kind === 'silence')
+            return missed();
+        log(`answer failed: ${e?.kind ?? e}`);
+        say(errorReply(e?.kind ?? 'http', s.ai), {frame: 'boo', ms: 9000});
     }
 }
 
-async function quick(q) {
-    if (q.ask)
-        return quickSay(q.ask, {battery: status.battery});
-    if ('app' in q) {
-        const browser = q.app === '@browser';
-        if (!browser && await call('open_app', {name: q.app}).catch(() => false))
-            return actionReply({name: 'open_app', args: {name: q.app}});
-        if (browser || q.url)
-            return call('open_web', {url: q.url ?? 'https://www.google.com'}).then(() => actionReply({name: 'open_url', args: {}}), () => null);
-        return null; // maybe the AI understands what is meant
+// yes or no, for what cannot be taken back
+function confirm(text, deed) {
+    log(`confirm ${text}`);
+    ghost.frame('look_r', 2000);
+    show(ghost, 'confirm', [el('p', '', text), buttons([tr('Да', 'Yes'), async () => {
+        close();
+        const r = await deed();
+        say(r.text, {frame: r.bad ? 'boo' : 'happy'});
+    }, true], [tr('Нет', 'No'), () => close()])], {ms: 20000});
+}
+
+// What he does himself, without the AI, one thing or several in a row -> results of run() or null: not certain, so ask the AI.
+// Nothing is done until every part is clear.
+async function quick(text) {
+    const todo = [];
+    for (const q of quickSteps(quickCommand(text, s.name))) {
+        const step = await quickStep(q);
+        if (!step)
+            return null;
+        todo.push(...step);
     }
-    const acts = q.actions.map(normalizeAction).filter(Boolean), out = [];
-    for (const a of acts)
-        out.push((await run(a)).text);
-    return [...new Set(out)].join('\n') || null;
+    const out = [];
+    for (const x of todo)
+        out.push(typeof x === 'function' ? {text: await x(), own: true} : await run(x));
+    return out.length ? out : null;
+}
+
+const COMPUTER = ['memory', 'disk', 'cpu', 'temperature', 'uptime', 'system'];
+async function quickStep(q) {
+    if (q.ask) {
+        return [async () => q.ask === 'reminders' ? remindersText(s.reminders, Date.now())
+            : q.ask === 'online' ? computerText('online', {online: await call('online')})
+                : COMPUTER.includes(q.ask) ? computerText(q.ask, await call('computer'))
+                    : quickSay(q.ask, {battery: status.battery, arg: q.arg, name: s.name})];
+    }
+    let acts = q.actions;
+    if (q.window) { // "сверни телеграм"
+        if (await call('has_window', {name: q.window}))
+            acts = [{name: 'window_action', args: {target: q.window, action: q.action}}];
+        else if (!await call('has_app', {name: q.window}))
+            return null;
+        else if (q.action === 'focus')
+            acts = [{name: 'open_app', args: {name: q.window}}];
+        else
+            return [() => tr(`У ${q.window} нет открытых окон`, `${q.window} has no open windows`)];
+    } else if (q.app) {
+        if (q.app === '@browser')
+            acts = [{name: 'open_url', args: {url: 'https://www.google.com'}}];
+        else if (await call('has_app', {name: q.app}))
+            acts = [{name: 'open_app', args: {name: q.app}}];
+        else if (q.url)
+            acts = [{name: 'open_url', args: {url: q.url}}];
+        else
+            return null; // maybe the AI understands what is meant
+    }
+    const ready = acts.map(normalizeAction);
+    return ready.every(a => a && !['find_file', 'look_at_screen'].includes(a.name)) ? ready : null;
 }
 
 const CANNOT = () => tr('Этого на этом компьютере я пока не умею', 'I cannot do that on this computer yet');
-// -> {text, bad}
+const NOTES = () => tr('Заметки призрачка.txt', 'Ghostling notes.txt');
+let started = 0, planned = 0; // the stopwatch, a shutdown with a delay
+// -> {text, bad: it did not happen, own: the words are the result itself, confirm: ask first, then: after the answer}
 async function run(a) {
-    const g = a.args, ok = () => ({text: actionReply(a)}), bad = text => ({text, bad: true});
+    const g = a.args, ok = () => ({text: actionReply(a)}), bad = (text = CANNOT()) => ({text, bad: true}), own = text => ({text, own: true});
+    const does = async (name, args) => await call(name, args) ? ok() : bad();
+    const page = async panel => await call('settings_panel', {panel}) ? own(tr('Сам переключить не могу, открыл настройки', 'I cannot switch it myself, so I opened the settings')) : bad();
+    const remind = (seconds, text, alarm) => change({reminders: [...s.reminders, {at: Date.now() + seconds * 1000, text, ...alarm && {alarm}}]}).then(ok);
     log(`do ${a.name} ${JSON.stringify(g)}`);
-    if (!CAN.has(a.name))
-        return bad(CANNOT());
     try {
         switch (a.name) {
         case 'open_app': return await call('open_app', g) ? ok() : bad(tr(`Не нашёл программу «${g.name}»`, `I could not find “${g.name}”`));
         case 'open_url': await call('open_web', {url: g.url}); return ok();
         case 'web_search': await call('open_web', {url: `https://www.google.com/search?q=${encodeURIComponent(g.query)}`}); return ok();
+        case 'play_music': await call('open_web', {url: `https://open.spotify.com/search/${encodeURIComponent(g.query)}`}); return own(tr(`Нашёл в Spotify: ${g.query}. Нажми ▶`, `Found in Spotify: ${g.query}. Press ▶`));
         case 'open_folder': await call('open_folder', g); return ok();
-        case 'media': case 'volume': case 'lock_screen': return await call(a.name, g) ? ok() : bad(CANNOT());
-        case 'set_reminder': await change({reminders: [...s.reminders, {at: Date.now() + g.minutes * MIN, text: g.text}]}); return ok();
-        case 'cancel_reminders': await change({reminders: []}); return ok();
+        case 'volume': case 'lock_screen': case 'theme': case 'microphone': return await does(a.name, g);
+        case 'desktop': return await does('desktop', g);
+        case 'settings_panel': return await does('settings_panel', g);
+        case 'wifi': case 'bluetooth': return await page(a.name);
+        case 'audio_output': return await page('sound');
+        case 'brightness': return await page('display');
+        case 'night_light': return await page('night');
+        case 'do_not_disturb': return await page('notifications');
+        case 'screenshot':
+            if (MAC)
+                return bad();
+            close(); // he has nothing to say on the picture
+            await new Promise(r => setTimeout(r, 200));
+            return await call('screenshot') ? own(tr('Снимок в «Изображения → Снимки экрана»', 'Saved to Pictures → Screenshots')) : bad();
+        case 'window_action': return await windows(g, {ok, bad});
+        case 'media': return await media(g.action, {ok, bad, own});
+        case 'now_playing': {
+            const song = await call('now_playing');
+            return own(!song ? tr('Сейчас ничего не играет', 'Nothing is playing now') : song.title + (song.playing ? '' : tr(' (на паузе)', ' (paused)')));
+        }
+        case 'timer': return await remind(g.seconds, tr(`Таймер: ${fmtSeconds(g.seconds)} прошло!`, `Timer: ${fmtSeconds(g.seconds)} are up!`), true);
+        case 'set_reminder': return await remind(g.minutes * 60, g.text, g.alarm);
+        case 'cancel_reminders':
+            if (!s.reminders.length)
+                return own(tr('Напоминаний и так нет', 'There are no reminders'));
+            await change({reminders: []});
+            return ok();
+        case 'stopwatch': {
+            if (g.action === 'start') {
+                started = Date.now();
+                return ok();
+            }
+            if (!started)
+                return bad(tr('Секундомер не запущен. Скажи «засеки время»', 'The stopwatch is off. Say “start the stopwatch”'));
+            const passed = Math.round((Date.now() - started) / 1000);
+            if (g.action === 'stop')
+                started = 0;
+            return own(tr('Прошло ', 'It has been ') + fmtSeconds(passed));
+        }
+        case 'note': {
+            const d = new Date(), two = n => String(n).padStart(2, '0');
+            await call('note', {file: NOTES(), line: `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}  ${g.text}`});
+            return ok();
+        }
+        case 'open_notes': return await call('open_notes', {file: NOTES()}) ? ok() : bad(tr('Заметок пока нет. Скажи: «запиши…»', 'No notes yet. Say “write down…”'));
+        case 'password': return await call('clipboard_set', {text: password(crypto.getRandomValues(new Uint8Array(64)))}) ? ok() : bad(tr('Буфер обмена занят, попробуй ещё раз', 'The clipboard is busy, try again'));
+        case 'empty_trash': return {text: tr('Очистить корзину насовсем?', 'Empty the trash for good?'), confirm: async () => await call('empty_trash') ? own(tr('Корзина пуста', 'The trash is empty')) : bad(tr('Не получилось', 'That did not work'))};
+        case 'power': return power(g, {ok, bad, own});
         case 'pet_setting': await change({[g.key]: g.on}); return ok();
         case 'set_look': await change(g.part === 'random' ? randomLook() : {[LOOK_KEY[g.part]]: g.value, ...g.part === 'glow' && {dayGlow: false}}); return ok();
         case 'fly_around': ghost.wander(null, 2); return ok();
-        case 'hide_pet': setTimeout(hide, 2500); return ok();
+        case 'hide_pet': return {...ok(), then: () => setTimeout(hide, 2500)};
         case 'move_pet': await move(g.place); return ok();
         }
+        return bad();
     } catch (e) {
         log(`failed ${a.name}: ${e}`);
     }
     return bad(tr('Не получилось', 'That did not work'));
+}
+
+async function windows({target, action}, {ok, bad}) {
+    if (MAC && action === 'focus' && target) // opening it again brings it to the front, without a permission
+        return await call('open_app', {name: target}) ? ok() : bad(tr(`Не нашёл программу «${target}»`, `I could not find “${target}”`));
+    const n = await call('window_action', {target, action});
+    log(`windows ${n}`);
+    if (n === null)
+        return bad(MAC ? tr('На Маке я умею только прятать, возвращать и закрывать программы', 'On a Mac I can only hide, bring back and quit programs') : undefined);
+    return n ? ok() : bad(target === 'all' ? action === 'minimize' ? tr('Все окна уже свёрнуты', 'All windows are down already') : tr('Возвращать нечего', 'There is nothing to bring back')
+        : target ? tr(`У ${target} нет открытых окон`, `${target} has no open windows`) : tr('Не вижу окна', 'I see no window'));
+}
+
+// after a moment says what really plays
+async function media(action, {ok, bad, own}) {
+    const now = () => call('now_playing'), wait = ms => new Promise(r => setTimeout(r, ms));
+    const playing = async () => {
+        await wait(700);
+        const song = await now();
+        return song?.playing ? own(song.title ? tr(`Играет: ${song.title}`, `Now playing: ${song.title}`) : tr('Играет', 'Playing')) : null;
+    };
+    const nothing = () => bad(tr('Сейчас ничего не играет', 'Nothing is playing now'));
+    if (action === 'play_pause')
+        action = (await now())?.playing ? 'pause' : 'play';
+    if (action === 'pause')
+        return await call('media', {action}) ? ok() : nothing();
+    if (action === 'next' || action === 'previous') {
+        if (!await call('media', {action}))
+            return nothing();
+        await wait(900);
+        const song = await now();
+        return own(actionReply({name: 'media', args: {action}}) + (song?.title ? `:\n${song.title}` : ''));
+    }
+    if (await call('media', {action: 'play'})) { // something is open: it goes on
+        const song = await playing();
+        if (song)
+            return song;
+    }
+    if (!await call('open_app', {name: 'Spotify'}) && !(MAC && await call('open_app', {name: 'Music'})))
+        return bad(tr('Не нашёл, чем включить музыку', 'I found nothing to play music with'));
+    return await call('spotify') && await playing() || bad(tr('Плеер открыл, но он молчит. Выбери в нём, что играть', 'The player is open but silent. Choose something in it'));
+}
+
+function power(g, {ok, bad, own}) {
+    const go = () => call('power', {action: g.action}).then(r => r ? ok() : bad(tr('Не получилось', 'That did not work')));
+    if (g.action === 'cancel') {
+        const was = planned;
+        clearTimeout(planned);
+        planned = 0;
+        return was ? ok() : own(tr('Отменять нечего', 'There is nothing to cancel'));
+    }
+    const ask = {shutdown: tr('Выключить компьютер?', 'Shut the computer down?'), reboot: tr('Перезагрузить компьютер?', 'Restart the computer?')}[g.action];
+    if (g.minutes) {
+        clearTimeout(planned);
+        planned = setTimeout(() => {
+            planned = 0;
+            go();
+        }, g.minutes * MIN);
+        return ok();
+    }
+    return ask && !MAC ? {text: ask, confirm: async () => await call('power', {action: g.action}) ? own(tr('До встречи!', 'See you!')) : bad(tr('Не получилось', 'That did not work'))}
+        : {...ok(), then: () => setTimeout(go, 1200)}; // a Mac asks by itself
 }
 
 async function move(place) {
@@ -878,15 +1043,19 @@ async function minute() {
 }
 
 setInterval(() => { // reminders, to the second
+    if (!s.reminders.length)
+        return;
     const {due, rest} = splitReminders(s.reminders, Date.now());
-    if (!due.length || busy || meeting.isOpen || cardKind() === 'update')
+    if (!due.length || busy || meeting.isOpen || ['update', 'confirm'].includes(cardKind()))
         return;
     if (hidden && !full)
         change({hiddenUntil: null});
     change({reminders: rest});
+    if (due.some(r => r.alarm))
+        call('ring');
     ghost.hop();
     say(due.map(r => `⏰ ${r.text}`).join('\n'), {frame: 'boo', ms: 20000});
-}, 5000);
+}, 1000);
 setInterval(minute, MIN);
 setInterval(readLimits, 5 * MIN);
 setInterval(checkUpdate, 6 * 60 * MIN);

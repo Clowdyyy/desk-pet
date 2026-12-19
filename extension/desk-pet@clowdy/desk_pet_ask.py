@@ -72,7 +72,8 @@ TOOLS = [{'functionDeclarations': [
      'parameters': {'type': 'object', 'properties': {'query': {'type': 'string'},
                                                      'kind': {'type': 'string', 'enum': ['track', 'album', 'artist', 'playlist']}},
                     'required': ['query']}},
-    {'name': 'web_search', 'description': 'Search the web in the browser. Use for fresh facts, news, prices, anything you are not sure about. Not for music.',
+    {'name': 'web_search', 'description': 'Open a web search in the browser. Only when the user asks to search, or needs fresh facts (news, prices, weather). '
+     'Never for general knowledge, which you answer yourself with reply. Not for music.',
      'parameters': {'type': 'object', 'properties': {'query': {'type': 'string'}}, 'required': ['query']}},
     {'name': 'set_reminder', 'description': 'Remind the user after some minutes (1..1440). For a clock time, convert it to minutes from now using the current time.',
      'parameters': {'type': 'object', 'properties': {'minutes': {'type': 'integer'}, 'text': {'type': 'string', 'description': 'short reminder text in the user language'}},
@@ -477,6 +478,11 @@ REFUSAL_RE = re.compile(r'не умею|не могу|не получ|не зн�
 def is_empty_promise(asked, say):
     """He was asked to do something, or says that he does, and no function was called."""
     return not REFUSAL_RE.search(say or '') and bool(COMMAND_RE.search(asked or '') or PROMISE_RE.search(say or ''))
+
+
+def is_lie(asked, say):
+    """Asked to do, says that it does, and nothing was called even the second time."""
+    return not REFUSAL_RE.search(say or '') and bool(COMMAND_RE.search(asked or '') and PROMISE_RE.search(say or ''))
 
 
 def check(getter=None):

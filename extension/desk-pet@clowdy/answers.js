@@ -1,6 +1,7 @@
 // What he can work out in his own head, without the internet: sums, units, dates, coins, jokes.
 // Pure and shared with Windows and macOS; tested with gjs -m tests/run.js.
 import {tr} from './i18n.js';
+import {fmtSeconds} from './asklogic.js';
 
 const ONES = {ноль: 0, один: 1, одна: 1, одну: 1, одного: 1, два: 2, две: 2, двух: 2, три: 3, трех: 3, четыре: 4, четырех: 4, пять: 5, пяти: 5, шесть: 6, шести: 6, семь: 7, семи: 7, восемь: 8, восьми: 8,
     девять: 9, девяти: 9, десять: 10, десяти: 10, одиннадцать: 11, двенадцать: 12, тринадцать: 13, четырнадцать: 14, пятнадцать: 15, пятнадцати: 15, шестнадцать: 16, семнадцать: 17, восемнадцать: 18, девятнадцать: 19,
@@ -8,6 +9,11 @@ const ONES = {ноль: 0, один: 1, одна: 1, одну: 1, одного: 
     четыреста: 400, пятьсот: 500, шестьсот: 600, семьсот: 700, восемьсот: 800, девятьсот: 900,
     zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18,
     nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90};
+for (const w of ['десять', 'одиннадцать', 'двенадцать', 'тринадцать', 'четырнадцать', 'пятнадцать', 'шестнадцать', 'семнадцать', 'восемнадцать', 'девятнадцать', 'двадцать', 'тридцать'])
+    ONES[w.replace(/ь$/, 'и')] = ONES[w];
+['шестидесяти', 'семидесяти', 'восьмидесяти', 'девяноста'].forEach((w, i) => (ONES[w] = 60 + i * 10));
+['двухсот', 'трехсот', 'четырехсот', 'пятисот', 'шестисот', 'семисот', 'восьмисот', 'девятисот'].forEach((w, i) => (ONES[w] = 200 + i * 100));
+ONES['нуля'] = ONES['нуль'] = 0;
 const BIG = [[/^hundred$/, 100], [/^(тысяч[аиуе]?|thousand)$/, 1000], [/^(миллион(а|ов)?|million)$/, 1e6], [/^(миллиард(а|ов)?|billion)$/, 1e9]];
 
 // "двести сорок пять умножить на 3" -> "245 умножить на 3"
@@ -52,50 +58,155 @@ export function digits(text) {
 }
 
 // ---------- sums: a tiny parser, nothing is ever run as code ----------
-function evaluate(src) {
-    const tokens = src.match(/\d+(?:\.\d+)?|[-+*/^()√%]/g) ?? [];
+// What it reads: numbers, π ℯ, + - * / ^ % ! ( ), the functions below, "~ n x" (a root of the degree n), "_ b x" (a logarithm to the base b).
+const TOKEN = /\d+(?:\.\d+)?|a?(?:sin|cos|tan|cot)|ln|lg|abs|sq|cu|fact|[-+*/^()√%!°πℯ~_]/g;
+const STARTS = /^(?:[a-z]+|[(√πℯ~_])$/; // "2π", "3 sin 30", "2(3 + 4)": multiplied without a sign
+const RAD = Math.PI / 180;
+
+class Refusal extends Error {} // the sum is clear, but has no answer; the message is what he says
+const refuse = (ru, en) => {
+    throw new Refusal(tr(ru, en));
+};
+const byZero = () => refuse('На ноль делить нельзя', 'You cannot divide by zero');
+const tidy = v => Math.abs(v) < 1e-12 ? 0 : Number(v.toPrecision(14)); // sin 180° is 0, not 0.00000000000000012
+
+function factorial(n) {
+    if (n < 0 || !Number.isInteger(n))
+        refuse('Факториал бывает только у целых чисел от нуля', 'Only whole numbers from zero up have a factorial');
+    let v = 1;
+    for (let i = 2; i <= n && v !== Infinity; i++)
+        v *= i;
+    return v;
+}
+
+function root(n, x) {
+    if (!n)
+        byZero();
+    if (x < 0 && n % 2 === 0)
+        refuse('Из отрицательного числа такой корень не извлечь', 'A negative number has no such root');
+    const v = n === 2 ? Math.sqrt(x) : n === 3 ? Math.cbrt(x) : Math.sign(x) * Math.abs(x) ** (1 / n), near = Math.round(v);
+    return near ** n === x ? near : v;
+}
+
+function log(x, base) {
+    if (x <= 0 || base <= 0 || base === 1)
+        refuse('Такого логарифма не бывает', 'There is no such logarithm');
+    return tidy(base === 10 ? Math.log10(x) : base === 2 ? Math.log2(x) : Math.log(x) / Math.log(base));
+}
+
+// -> null (not a sum) | {v, unsure: the angle came without its unit, angle: the answer is an angle}
+function evaluate(src, radians) {
+    const tokens = src.match(TOKEN) ?? [];
     if (tokens.join('') !== src.replace(/\s+/g, ''))
         return null;
-    let i = 0;
+    let i = 0, pis = 0, degrees = 0, found = 0, unsure = false;
     const need = t => {
         if (tokens[i++] !== t)
             throw new Error('syntax');
     };
+    const over = (a, b) => b === 0 ? byZero() : a / b;
+    // what a function is taken of: "30", "30 °", "2π/3", "(…)"
+    const operand = () => {
+        const bare = tokens[i] !== '(', was = pis;
+        let v = unary();
+        while (bare && /^[πℯ]$/.test(tokens[i] ?? ''))
+            v *= unary();
+        while (bare && pis > was && tokens[i] === '/' && /^\d/.test(tokens[i + 1] ?? ''))
+            v = over(v, Number(tokens[(i += 2) - 1]));
+        return v;
+    };
+    const trig = name => {
+        const turns = pis, marks = degrees, angles = found;
+        let x = operand();
+        if (name[0] === 'a') {
+            if (/sin|cos/.test(name) && Math.abs(x) > 1)
+                refuse('Такого угла нет: синус и косинус бывают только от −1 до 1', 'There is no such angle: a sine and a cosine are only from −1 to 1');
+            found++;
+            const v = name === 'asin' ? Math.asin(x) : name === 'acos' ? Math.acos(x) : name === 'atan' ? Math.atan(x) : Math.PI / 2 - Math.atan(x);
+            return radians ? v : tidy(v / RAD);
+        }
+        if (degrees > marks || !radians && pis === turns) {
+            unsure ||= degrees === marks && found === angles && x !== 0;
+            x = x % 360 * RAD;
+        }
+        const s = tidy(Math.sin(x)), c = tidy(Math.cos(x));
+        if (name === 'tan' && !c || name === 'cot' && !s)
+            refuse(`У этого угла нет ${name === 'tan' ? 'тангенса' : 'котангенса'}`, `This angle has no ${name === 'tan' ? 'tangent' : 'cotangent'}`);
+        return name === 'sin' ? s : name === 'cos' ? c : tidy(name === 'tan' ? Math.tan(x) : c / s);
+    };
+    const call = name => {
+        if (/sin|cos|tan|cot/.test(name))
+            return trig(name);
+        const x = operand();
+        return name === 'ln' ? log(x, Math.E) : name === 'lg' ? log(x, 10) : name === 'abs' ? Math.abs(x) : name === 'fact' ? factorial(x) : x ** (name === 'sq' ? 2 : 3);
+    };
     const atom = () => {
-        const t = tokens[i++];
+        const t = tokens[i++] ?? '';
         if (t === '(') {
             const v = add();
             need(')');
             return v;
         }
+        if (t === 'π')
+            return pis++, Math.PI;
+        if (t === 'ℯ')
+            return Math.E;
         if (t === '√')
-            return Math.sqrt(unary());
-        if (!/^\d/.test(t ?? ''))
+            return root(2, operand());
+        if (t === '~' || t === '_') {
+            const n = signed(atom);
+            return t === '~' ? root(n, operand()) : log(operand(), n);
+        }
+        if (/^[a-z]/.test(t)) {
+            if (tokens[i] !== '^')
+                return call(t);
+            i++; // "sin ^ 2 30 °"
+            const n = signed(atom);
+            return call(t) ** n;
+        }
+        if (!/^\d/.test(t))
             throw new Error('syntax');
         return Number(t);
     };
+    const signed = f => {
+        if (tokens[i] !== '-')
+            return f();
+        i++;
+        return -signed(f);
+    };
     const power = () => {
         let v = atom();
-        while (tokens[i] === '%') {
-            i++;
-            v /= 100;
+        const marks = degrees;
+        for (; /^[%!°]$/.test(tokens[i] ?? ''); i++) {
+            if (tokens[i] === '°')
+                degrees++;
+            else
+                v = tokens[i] === '%' ? v / 100 : factorial(v);
         }
-        if (tokens[i] !== '^')
+        if (tokens[i] !== '^' || degrees > marks) // "синус 45 градусов в квадрате" squares the sine, not the angle
             return v;
         i++;
-        return v ** unary();
+        const n = unary();
+        if (v === 0 && n < 0)
+            byZero();
+        if (v < 0 && !Number.isInteger(n))
+            refuse('Отрицательное число в дробную степень не возвести', 'A negative number has no fractional power');
+        return v ** n;
     };
-    const unary = () => {
-        if (tokens[i] !== '-')
-            return power();
-        i++;
-        return -unary();
-    };
+    const unary = () => signed(power);
     const mul = () => {
         let v = unary();
-        while (tokens[i] === '*' || tokens[i] === '/')
-            v = tokens[i++] === '*' ? v * unary() : v / unary();
-        return v;
+        for (;;) {
+            const t = tokens[i] ?? '';
+            if (t === '*' || t === '/') {
+                i++;
+                v = t === '*' ? v * unary() : over(v, unary());
+            } else if (STARTS.test(t)) {
+                v *= unary();
+            } else {
+                return v;
+            }
+        }
     };
     const add = () => {
         let v = mul();
@@ -103,48 +214,105 @@ function evaluate(src) {
             v = tokens[i++] === '+' ? v + mul() : v - mul();
         return v;
     };
-    try {
-        const v = add();
-        return i === tokens.length && !Number.isNaN(v) ? v : null;
-    } catch (e) {
+    const v = add();
+    if (i !== tokens.length || Number.isNaN(v))
         return null;
-    }
+    return {v, unsure, angle: /^a(sin|cos|tan|cot)$/.test(tokens[0]) && !tokens.slice(1).some(t => /^([a-z]+|[+*/^])$/.test(t))};
 }
 
 export function number(v) {
     if (!Number.isFinite(v))
         return null;
     if (Math.abs(v) >= 1e15 || v && Math.abs(v) < 1e-6)
-        return v.toExponential(4).replace('.', tr(',', '.'));
+        return v.toExponential(4).replace(/\.?0*e/, 'e').replace('.', tr(',', '.')).replace(/e\+?(-?)(\d+)$/, (_, m, n) => ` × 10${m && '⁻'}${[...n].map(d => '⁰¹²³⁴⁵⁶⁷⁸⁹'[d]).join('')}`);
     const [whole, rest] = String(Number(v.toFixed(Math.abs(v) < 1 ? 6 : 4))).split('.');
     return whole.replace(/\B(?=(\d{3})+$)/g, whole.replace('-', '').length > 4 ? tr(' ', ',') : '') + (rest ? tr(',', '.') + rest : '');
 }
 
+const NTH = [/^(перв|1st|first)/, /^(втор|second|2nd)/, /^(трет|third|3rd)/, /^(четверт|fourth)/, /^(пят|fifth)/, /^(шест|sixth)/, /^(седьм|seventh)/, /^(восьм|eighth)/, /^(девят|ninth)/, /^(десят|tenth)/];
+// "третьей", "4-й", "4", "10th" -> 3, 4, 4, 10
+const nth = w => parseInt(w, 10) || NTH.findIndex(re => re.test(w)) + 1;
+const OF = '(?: (?:от|из|of|угла|числа|an?|the|angle|number))*';
+const DEGREE = '(\\d+(?:-?[а-я]{1,2}|st|nd|rd|th)?|[а-я]+(?:ой|ей)|[a-z]+(?:th|rd|nd|st))';
+// whole words only; the order matters: "арксинус" before "синус"
 const WORDS = [
-    [/(умнож\S*|помнож\S*|множ\S*)( на)?|multiplied by|times|[×хx](?=\s*\d)/g, '*'], [/(раздел\S*|подел\S*|дел[а-я]*)( на)?|divided by|over|[÷:]/g, '/'],
-    [/дважды/g, '2 *'], [/трижды/g, '3 *'], [/плюс|прибав\S*|plus/g, '+'], [/минус|отн(?:ять|ими)|вычесть|minus|[−–—]/g, '-'],
-    [/в квадрате|squared/g, '^2'], [/в кубе|cubed/g, '^3'], [/в степени|to the power of/g, '^'], [/(квадратный )?корень( квадратный)?( из)?|(the )?square root of/g, '√'],
-    [/процент(а|ов)? (от|из)|percent of|% ?(от|из|of)/g, '%*'], [/процент(а|ов)?|percent/g, '%'],
+    [`(?:корень|корня|корню) ${DEGREE} степени${OF}`, (_, n) => `~ ${nth(n)}`], [`${DEGREE} root${OF}`, (_, n) => `~ ${nth(n)}`],
+    [`(?:кубическ[а-я]+ кор(?:ень|ня)|кор(?:ень|ня) кубическ[а-я]+|cub(?:e|ic) root|cbrt|∛)${OF}`, '~ 3'],
+    [`(?:(?:квадратн[а-я]+ )?(?:корень|корня|корнем)(?: квадратн[а-я]+)?|square root|root|sqrt)${OF}`, '√'],
+    [`в (минус |- ?)?${DEGREE} степен[ьи]`, (_, m, n) => `^ ${m ? '-' : ''}${nth(n)}`], [`(?:raised )?to the (minus |- ?)?${DEGREE}(?: power)?`, (_, m, n) => `^ ${m ? '-' : ''}${nth(n)}`],
+    ['в квадрате?|squared|²', '^ 2'], ['в кубе?|cubed|³', '^ 3'], ['в степен[ьи]|(?:raised )?to the power(?: of)?|\\*\\s*\\*', '^'],
+    [`квадрат${OF}|square${OF}`, 'sq'], [`куб${OF}|cube${OF}`, 'cu'], [`модул[ья]${OF}|absolute value${OF}|abs`, 'abs'],
+    ['(?<=[\\d)] ?)(?:факториал|factorial)(?! ?[\\d(])', '!'], [`факториал[а]?${OF}|factorial${OF}`, 'fact'],
+    [`(?:арк|arc ?|inverse |a)(?:синус[а]?|sine?)${OF}`, 'asin'], [`(?:арк|arc ?|inverse |a)(?:косинус[а]?|cos(?:ine)?)${OF}`, 'acos'],
+    [`(?:арк|arc ?|inverse |a)(?:котангенс[а]?|ctg|cot(?:an(?:gent)?)?)${OF}`, 'acot'], [`(?:арк|arc ?|inverse |a)(?:тангенс[а]?|tg|tan(?:gent)?)${OF}`, 'atan'],
+    [`(?:косинус[а]?|cos(?:ine)?)${OF}`, 'cos'], [`(?:синус[а]?|sine?)${OF}`, 'sin'], [`(?:котангенс[а]?|ctg|cot(?:an(?:gent)?)?)${OF}`, 'cot'], [`(?:тангенс[а]?|tg|tan(?:gent)?)${OF}`, 'tan'],
+    [`(?:логарифм[а]?|log(?:arithm)?) (?:по основанию|(?:to the )?base) (\\S+)${OF}`, '_ $1'], [`(?:логарифм[а]?|log(?:arithm)?)${OF} (.+?) (?:по основанию|(?:to the )?base) (\\S+)`, '_ $2 ($1)'],
+    [`(?:натуральн[а-я]+ логарифм[а]?|natural log(?:arithm)?|ln)${OF}`, 'ln'], [`(?:двоичн[а-я]+ логарифм[а]?|binary log(?:arithm)?)${OF}`, '_ 2'], [`log ?_ ?(\\d+)${OF}`, '_ $1'], [`log(2|10)(?= )${OF}`, '_ $1'],
+    [`(?:(?:десятичн[а-я]+ )?логарифм[а]?|(?:common )?log(?:arithm)?|lg)${OF}`, 'lg'],
+    ['(?:число |the number )?(?:пи|pi|π)', 'π'], ['(?:экспонент[аы]|exp)', 'ℯ ^'], ['(?:число |the number )?(?:e|е(?= ?\\^)|(?<=число )е)(?!\\d)', 'ℯ'], ['пополам', '/ 2'],
+    ['(?:умнож|помнож|множ)[а-я]*(?: на)?|multiplied by|times|[×·хx](?=\\s*[\\d(√πℯ])', '*'], ['(?:раздел|подел|дел)[а-я]*(?: на)?|divided by|over|[÷:]', '/'],
+    ['дважды', '2 *'], ['трижды', '3 *'], ['плюс|прибав[а-я]*|plus', '+'], ['минус|отн(?:ять|ими)|вычесть|minus|[−–—]', '-'],
+    ['процент(?:а|ов)? (?:от|из)|percent of|% ?(?:от|из|of)', '% *'], ['процент(?:а|ов)?|percent', '%'], ['градус(?:а|ов)?|degrees?|deg|°', '°'],
+].map(([re, to]) => [new RegExp(`(?<![a-zа-я])(?:${re})(?![a-zа-я])`, 'g'), typeof to === 'string' ? ` ${to} ` : (...a) => ` ${to(...a)} `]);
+// "раздели 100 на 4", "прибавь 5 к 10", "сумма 5 и 7"
+const TELLS = [
+    [/^(?:раздели|подели|разделить|поделить|divide) (.+) (?:на|by) (.+)$/, '($1) / ($2)'], [/^(?:умножь|умножить|помножь|multiply) (.+) (?:на|by) (.+)$/, '($1) * ($2)'],
+    [/^(?:прибавь|прибавить|добавь|add) (.+) (?:к|to) (.+)$/, '($2) + ($1)'], [/^(?:вычти|вычесть|отними|отнять|subtract) (.+) (?:из|от|from) (.+)$/, '($2) - ($1)'],
+    [/^(?:сложи|сложить|сумма|add|(?:the )?sum of) (.+) (?:и|с|and) (.+)$/, '($1) + ($2)'], [/^(?:произведение|(?:the )?product of) (.+) (?:и|на|and) (.+)$/, '($1) * ($2)'],
+    [/^(?:разность|(?:the )?difference (?:between|of)) (.+) (?:и|and) (.+)$/, '($1) - ($2)'], [/^частное (.+) и (.+)$/, '($1) / ($2)'],
 ];
-const ASKS = /^(?:(?:а |ну )?(?:сколько (?:это )?будет|сколько|посчитай|подсчитай|вычисли|реши|чему равн[оаы]?|what is|whats|what's|how much is|calculate|compute|count)\s+)/;
+const ASKS = /^(?:(?:а |ну )?(?:сколько (?:это )?будет|сколько|посчитай|подсчитай|вычисли|реши|чему (?:равн[оаы]?|равен|равняется)|what is|whats|what's|how much is|calculate|compute|count)(?: мне)?\s+)/;
+const ASIDE = /^(?:(?:а|ну|скажи|подскажи|найди|найти|извлеки|извлечь|выведи|возведи|возвести|какой|мне|пожалуйста|tell me|find|the|значение|value of)[\s,]+|из[ -]под (?=корня))+/;
+const SHARE = /^(?:сколько процентов|какой процент|what percent(?:age)?(?: is)?)(?: составля[а-я]+)? (\d+(?:[.,]\d+)?) (?:от|из|of) (\d+(?:[.,]\d+)?)$/;
+const ANGLE = / (?:a?(?:sin|cos|tan|cot)) /;
 
-// "сколько будет 15 процентов от 3000" -> "15 % от 3000 = 450"
+// "ноль целых пять десятых", "3 point 1 4", "полтора" -> 0.5, 3.14, 1.5
+const fractions = t => t.replace(/(\d+) цел(?:ая|ых|ые)(?: и)? (\d+) (десят|сот|тысячн)(?:ая|ых|ые)/g, (_, a, b, k) => `${a}.${b.padStart(k === 'десят' ? 1 : k === 'сот' ? 2 : 3, '0')}`)
+    .replace(/(\d+) (десят|сот|тысячн)(?:ая|ых|ые)/g, (_, b, k) => `0.${b.padStart(k === 'десят' ? 1 : k === 'сот' ? 2 : 3, '0')}`)
+    .replace(/(\d+) point (\d(?: \d)*)/g, (_, a, b) => `${a}.${b.replaceAll(' ', '')}`).replace(/полтора|полторы/g, '1.5');
+
+// "сколько будет 15 процентов от 3000" -> "450", "синус 30 градусов" -> "0,5", "корень третьей степени из 27" -> "3"
 export function calc(text) {
-    let t = text.replace(/[?!=]+$|\s(равно|equals)\s*$/g, '').trim();
+    let t = text.replace(/(\s(равно|equals)\s*|[?=\s])+$/g, '').trim();
+    // "5!" is a factorial, "сколько будет 2 + 2!" is a loud voice
+    const loud = /^\D*\d+!$/.test(t) && !/[-+*/^]/.test(t);
+    t = t.replace(loud ? /^$/ : /[?!=\s]+$/, '').replace(ASIDE, '');
     const asked = ASKS.test(t);
-    t = digits(t.replace(ASKS, '').replace(/([×хx*/:÷+()^%])/g, ' $1 ').replace(/\s+/g, ' ').trim());
-    let e = ` ${t} `;
+    const share = SHARE.exec(digits(t));
+    if (share) {
+        const [a, b] = share.slice(1).map(x => Number(x.replace(',', '.')));
+        return b ? `${number(a / b * 100)}%` : tr('На ноль делить нельзя', 'You cannot divide by zero');
+    }
+    t = t.replace(ASKS, '').replace(ASIDE, '').replace(/([*/:÷+()^%!°²³√∛π]|(?<![a-zа-я])[×·хx](?![a-zа-я]))/g, ' $1 ').replace(/([a-zа-я])(?=\d)(?<!log)/g, '$1 ').replace(/\s+/g, ' ').trim();
+    t = fractions(digits(t)).replace(/(\d),(?=\d)/g, '$1.');
+    for (const [re, to] of TELLS)
+        t = t.replace(re, to);
+    const radians = /(?<![a-zа-я])(?:рад|радиан[а-я]*|rad|radians?)(?![a-zа-я])/.test(t);
+    let e = ` ${t} `.replace(/ (?:(?:в|in) )?(?:рад|радиан[а-я]*|rad|radians?)(?= )/g, ' ');
     for (const [re, to] of WORDS)
-        e = e.replace(re, ` ${to} `);
-    e = e.replace(/(\d)\s+на\s+(?=\d)/g, '$1 * ').replace(/(\d),(?=\d)/g, '$1.').replace(/(\d)[\s ](?=\d{3}(\D|$))/g, '$1').trim();
-    if (!/\d/.test(e) || !/[-+*/^√%]/.test(e) || /[a-zа-я]/.test(e) || !asked && !/[-+*/^√%].*\d|√/.test(e) || !asked && /^\d+([-/]\d+)+$/.test(text.trim()))
+        e = e.replace(re, to);
+    e = e.replace(/\s+/g, ' ').replace(/π на (?=\d)/g, 'π / ').replace(/(\d) на (?=\d)/g, '$1 * ').replace(/(\d) (?=\d{3}(\D|$))/g, '$1');
+    const angles = ANGLE.test(e), works = /[-+*/^√%!~_]|\d ?[πℯ]|[a-z]{2}/.test(e);
+    if (/[πℯ]/.test(e.trim()) && e.trim().length === 1)
+        return asked ? (e.trim() === 'π' ? Math.PI : Math.E).toFixed(8).replace('.', tr(',', '.')) : null;
+    if (!/[\dπℯ]/.test(e) || !works || !angles && (radians || e.includes('°')) || !asked && !/[-+*/^√%~_].*[\dπℯ]|[√!]|\d ?[πℯ]|[a-z]{2}/.test(e) || !asked && /^\d+([-/]\d+)+$/.test(text.trim()))
         return null;
     // "200 + 10 %" means ten percent of these 200
-    e = e.replace(/^([\d.\s+*/()-]*[\d)])\s*([+-])\s*(\d+(?:\.\d+)?)\s*%$/, '($1) * (1 $2 $3 / 100)');
-    const v = evaluate(e);
-    if (v === null)
+    e = e.trim().replace(/^([\d.\s+*/()-]*[\d)])\s*([+-])\s*(\d+(?:\.\d+)?)\s*%$/, '($1) * (1 $2 $3 / 100)');
+    let got;
+    try {
+        got = evaluate(e, radians);
+    } catch (err) {
+        return err instanceof Refusal ? err.message : null;
+    }
+    if (!got)
         return null;
-    return number(v) ?? tr('На ноль делить нельзя', 'You cannot divide by zero');
+    const v = number(got.v);
+    if (v === null)
+        return tr('Это число слишком большое даже для меня', 'This number is too big even for me');
+    if (got.angle)
+        return radians ? `${v} ${tr('рад', 'rad')}` : `${v}°`;
+    return got.unsure ? `${v} ${tr('(угол в градусах)', '(the angle is in degrees)')}` : v;
 }
 
 // ---------- units ----------
@@ -159,6 +327,7 @@ const UNITS = [
     ['time', 1, /^(секунд\S*|seconds?)$/, 'с', 's'], ['time', 60, /^(минут\S*|minutes?)$/, 'мин', 'min'], ['time', 3600, /^(час\S*|hours?)$/, 'ч', 'h'], ['time', 86400, /^(дн(?:ей|я|ях|и)|день|сут\S*|days?)$/, 'день|дня|дней', 'day|days'],
     ['time', 604800, /^(недел\S*|weeks?)$/, 'неделя|недели|недель', 'week|weeks'],
     ['vol', 0.001, /^(миллилитр\S*|мл|millilit(?:er|re)s?|ml)$/, 'мл', 'ml'], ['vol', 1, /^(литр\S*|л|lit(?:er|re)s?|l)$/, 'л', 'l'], ['vol', 3.785411784, /^(галлон\S*|gallons?)$/, 'галлон|галлона|галлонов', 'gallon|gallons'],
+    ['angle', 1, /^(градус(?:а|ов|ы|ах)?|degrees?)$/, '°', '°'], ['angle', 180 / Math.PI, /^(радиан\S*|рад|radians?|rad)$/, 'рад', 'rad'],
     ['temp', 'c', /^((?:градус\S* )?(?:цельси\S*|по цельсию)|(?:degrees )?celsius)$/, '°C', '°C'], ['temp', 'f', /^((?:градус\S* )?(?:фаренгейт\S*|по фаренгейту)|(?:degrees )?fahrenheit)$/, '°F', '°F'],
 ];
 const unit = s => UNITS.find(u => u[2].test(s.trim()));
@@ -310,6 +479,22 @@ export function chat(kind, {arg = null, rnd = Math.random, now = new Date(), nam
 }
 
 // 16 letters and digits without the ones that look alike; bytes: random numbers 0..255 from the system
+// what is known about the computer -> words. d: {memory: {free, all}, disk: {free, all}, cpu, temperature, uptime, online}; bytes, percent, seconds
+export function computerText(kind, d) {
+    const gb = v => number(Math.round(v / 1e8) / 10), room = v => `${gb(v.free)} ${tr('из', 'of')} ${gb(v.all)}`;
+    switch (kind) {
+    case 'memory': return tr(`Памяти свободно ${room(d.memory)} ГБ`, `Memory: ${room(d.memory)} GB free`);
+    case 'disk': return d.disk ? tr(`На диске свободно ${room(d.disk)} ГБ`, `Disk: ${room(d.disk)} GB free`) : tr('Диск посмотреть не вышло', 'I cannot see the disk');
+    case 'cpu': return tr(`Процессор занят на ${Math.round(d.cpu)}%`, `The processor is ${Math.round(d.cpu)}% busy`);
+    case 'temperature': return Number.isFinite(d.temperature) ? tr(`Процессор ${Math.round(d.temperature)}°`, `The processor is at ${Math.round(d.temperature)}°`)
+        : tr('Температуру здесь не узнать', 'I cannot read the temperature here');
+    case 'uptime': return tr('Компьютер работает ', 'The computer has been on for ') + fmtSeconds(Math.round(d.uptime / 60) * 60);
+    case 'online': return d.online ? tr('Да, интернет есть', 'Yes, we are online') : tr('Нет, интернета нет', 'No, there is no internet');
+    case 'system': return ['cpu', ...Number.isFinite(d.temperature) ? ['temperature'] : [], 'memory', ...d.disk ? ['disk'] : []].map(k => computerText(k, d)).join('\n');
+    }
+    return null;
+}
+
 export function password(bytes) {
     const abc = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789-_+=!?@#%';
     return [...bytes].filter(b => b < 256 - 256 % abc.length).slice(0, 16).map(b => abc[b % abc.length]).join('');
