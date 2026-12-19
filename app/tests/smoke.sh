@@ -32,6 +32,30 @@ if [ -n "$offer" ]; then
   check "says so" "$(wait_for '^say I am updated' 10 "$n")"; sleep 0.6; shot 6-updated
 fi
 
+# what he does on the computer without the internet; every deed is checked by looking at the computer where that is allowed
+pkill -x ghostling; sleep 1; echo '{"lang":"en","lastVersion":"9.9.9","updates":false,"wander":false}' > "$conf"
+open -a TextEdit; sleep 3; n=$(wc -l < "$GHOSTLING_LOG"); "$app/Contents/MacOS/ghostling" >> "$out/stderr.txt" 2>&1 &
+at=$(wait_for '^ready' 30 "${n:-0}"); check "starts for the deeds" "$at"; sleep 2; xy=$(echo "$at" | cut -d' ' -f4)
+ask() { # text, seconds -> what he said
+  n=$(wc -l < "$GHOSTLING_LOG"); cliclick m:"$xy" w:400 c:"$xy"; [ -n "$(wait_for '^ask open' 4 "$n")" ] || { cliclick w:300 c:"$xy"; wait_for '^ask open' 4 "$n" > /dev/null; }
+  sleep 0.5; cliclick t:"$1"; cliclick w:300 kp:return w:250; [ -n "$(wait_for "^ask $1" 2 "$n")" ] || cliclick w:300 kp:return w:250
+  said=$(wait_for '^say ' "${2:-8}" "$n"); sleep 0.5
+}
+hidden() { lsappinfo info -only isHidden "$(lsappinfo find LSDisplayName=TextEdit)" 2>/dev/null | grep -qiE '=(true|1|"?yes)' && echo hidden; }
+if [ -n "$at" ]; then
+  ask 'square root of 144'; check "counts by himself" "$([ "$said" = 'say 12' ] && echo "$said")"
+  ask 'sine of 30 degrees'; check "knows angles" "$([ "$said" = 'say 0.5' ] && echo "$said")"
+  ask 'minimize all windows'; check "hides all windows" "$(wait_for '^windows [1-9]' 1 "$n") $said"; echo "NOTE TextEdit: $(hidden)"; shot d-1-hidden
+  ask 'restore windows'; check "brings them back" "$(wait_for '^windows [1-9]' 1 "$n")"; echo "NOTE $said; TextEdit: $(hidden)"; shot d-2-back
+  ask 'write down buy milk'; check "writes a note" "$(grep -h 'Buy milk' "$HOME/Ghostling notes.txt")"
+  ask 'system status'; check "tells about the computer" "$(echo "$said" | grep -E '[0-9]+ ?%|GB')"
+  echo nothing | pbcopy; ask 'make a password'; p=$(pbpaste); check "puts a password on the clipboard" "$([ ${#p} -ge 12 ] && echo "$said")"
+  ask 'dark theme'; echo "NOTE dark theme: $said; $(defaults read -g AppleInterfaceStyle 2>&1 | tail -1)"; shot d-3-dark
+  ask 'play music' 25; echo "NOTE music without a player: $said"
+  ask '3 second timer'; check "the timer rings" "$(wait_for '^say .*are up' 8 "$n")"
+  ask 'close textedit'; sleep 2; check "closes a program" "$(pgrep -x TextEdit > /dev/null || echo "$said")"; shot d-4-end
+fi
+
 # called by name, with a voice this Mac makes itself; the speech model comes from the internet as for everybody
 for t in 'Hey Casper' 'what time is it' 'the weather is nice today'; do say -o "$out/app/s.aiff" "$t"; afconvert -f WAVE -d LEI16@16000 -c 1 "$out/app/s.aiff" "$out/app/${t// /-}.wav"; done
 pkill -x ghostling; sleep 1; export GHOSTLING_MIC="$out/app/mic.raw"

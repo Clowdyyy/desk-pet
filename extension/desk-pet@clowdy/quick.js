@@ -327,7 +327,7 @@ function several(text, name) {
     const out = [];
     let verb = '';
     for (const p of list) {
-        const first = p.split(' ')[0], q = one(p) ?? (verb && !isVerb(first) ? one(`${verb} ${p}`) : null);
+        const first = p.split(' ')[0], q = one(p) ?? said(calc(p)) ?? (verb && !isVerb(first) ? one(`${verb} ${p}`) : null);
         // "напомни через час выпить чай и не беспокоить": the tail may belong to the reminder
         if (!q || !isVerb(first) && out.at(-1)?.actions?.[0].name === 'set_reminder')
             return null;

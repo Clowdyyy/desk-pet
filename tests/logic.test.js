@@ -363,6 +363,8 @@ eq([O.serviceOfKey('sk-ant-x'), O.serviceOfKey('sk-or-v1-x'), O.serviceOfKey('sk
         eq(names('Привет, Асми, сделай скриншот'), 'screenshot');
         eq(names('привет, как дела?'), 'mood');
         eq(names('сверни телеграм'), 'Telegram');
+        eq(names('корень из 144 и включи музыку'), 'say media');
+        eq(names('сделай громче и посчитай 12 * 7'), 'volume say');
     },
     he_counts_by_himself() {
         const is = (t, v) => eq(A.calc(t), v, t);

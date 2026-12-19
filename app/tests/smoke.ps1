@@ -16,6 +16,7 @@ public static class U {
   [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(P p);
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   public static int Owner(int x, int y) { P p; p.X = x; p.Y = y; uint id; GetWindowThreadProcessId(WindowFromPoint(p), out id); return (int)id; }
 }
@@ -91,6 +92,41 @@ if ($offer) {
   Check 'says so' (WaitFor '^say I am updated' 10 $n); Start-Sleep -Milliseconds 600; Shot '6-updated'
 }
 Check 'keeps his settings' ((Get-Content (Join-Path $env:APPDATA 'io.github.clowdyyy.ghostling\settings.json') -Raw) -match '"pos"')
+
+# what he does on the computer without the internet; every deed is checked by looking at the computer, not at his words
+Get-Process ghostling -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
+[IO.File]::WriteAllText($conf, '{"lang":"en","lastVersion":"9.9.9","updates":false,"wander":false}')
+Start-Process notepad; Start-Sleep 3
+$n = (Lines).Count; Start-Process $exe
+$at = WaitFor '^ready' 30 $n; Check 'starts for the deeds' $at $at; Start-Sleep 2
+if ($at) {
+  $null = $at -match ' at (-?\d+),(-?\d+)'; $hx = [int]$Matches[1]; $hy = [int]$Matches[2]
+  function Ask($text, $answer = '^say ', $seconds = 8) {
+    Go $hx $hy; $script:n = (Lines).Count; Press $true; Press $false
+    if (-not (WaitFor '^ask open' 4 $script:n)) { Press $true; Press $false; $null = WaitFor '^ask open' 4 $script:n }
+    Start-Sleep -Milliseconds 400; [System.Windows.Forms.SendKeys]::SendWait($text); Start-Sleep -Milliseconds 200; [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+    $said = WaitFor $answer $seconds $script:n; Start-Sleep -Milliseconds 500; return $said
+  }
+  function Pad { Get-Process notepad -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1 }
+  function Light { (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' -ErrorAction SilentlyContinue).AppsUseLightTheme }
+  $said = Ask 'square root of 144'; Check 'counts by himself' ($said -eq 'say 12') $said
+  $said = Ask 'sine of 30 degrees'; Check 'knows angles' ($said -eq 'say 0.5') $said
+  $pad = (Pad).MainWindowHandle; Check 'there is a window to try on' $pad
+  $said = Ask 'minimize all windows'; Check 'minimises all windows' ([U]::IsIconic($pad)) $said; Shot 'd-1-minimised'
+  $said = Ask 'restore windows'; Check 'brings them back' (-not [U]::IsIconic($pad)) $said
+  $said = Ask 'minimize notepad'; Check 'minimises one program' ([U]::IsIconic($pad)) $said
+  $said = Ask 'switch to notepad'; Check 'switches to a program' (-not [U]::IsIconic($pad) -and [U]::GetForegroundWindow() -eq $pad) $said
+  $said = Ask 'dark theme'; Check 'dark theme' ((Light) -eq 0) $said; Start-Sleep 1; Shot 'd-2-dark'
+  $said = Ask 'light theme'; Check 'light theme' ((Light) -eq 1) $said
+  $shots = Join-Path ([Environment]::GetFolderPath('MyPictures')) 'Screenshots'
+  $said = Ask 'take a screenshot'; Start-Sleep 1; Check 'takes a screenshot' (Get-ChildItem $shots -Filter *.png -ErrorAction SilentlyContinue) $said
+  $said = Ask 'write down buy milk'; Check 'writes a note' (Select-String -Path (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Ghostling notes.txt') -Pattern 'Buy milk' -ErrorAction SilentlyContinue) $said
+  $said = Ask 'system status'; Check 'tells about the computer' ($said -match '\d+ ?%|GB') $said
+  Set-Clipboard 'nothing'; $said = Ask 'make a password'; Check 'puts a password on the clipboard' ((Get-Clipboard -Raw).Trim().Length -ge 12) $said
+  $said = Ask 'play music' '^say ' 25; Write-Host "NOTE music without a player: $said"
+  $said = Ask '3 second timer'; Check 'the timer rings' (WaitFor '^say .*are up' 8 $n) $said
+  $said = Ask 'close notepad'; Start-Sleep 1; Check 'closes a program' (-not (Pad)) $said; Shot 'd-3-end'
+}
 
 # called by name, with a voice this Windows makes itself; the speech model comes from the internet as for everybody
 $dir = (New-Item -ItemType Directory -Force (Join-Path $env:TEMP 'voice')).FullName
