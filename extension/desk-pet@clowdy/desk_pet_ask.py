@@ -44,7 +44,7 @@ HEALTH = CACHE / 'desk-pet' / 'model-health.json'
 REST_S = {'quota': 900, 'http': 120, 'slow': 180, 'model': 86400}
 API = 'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent'
 TIMEOUT = 12        # one request; then the next model gets its turn
-HEDGE_S = 4.0       # no answer after this long: ask the next model too, the first answer wins
+HEDGE_S = 3.0       # no answer after this long: ask the next model too, the first answer wins
 
 SERVICE = S.Service()  # who answers; main() takes the choice from the settings
 
@@ -68,7 +68,7 @@ TOOLS = [{'functionDeclarations': [
     {'name': 'play_music', 'description': 'Play music in Spotify: a song, album, artist or playlist by name '
      '("поставь/включи трек ...", "включи Imagine Dragons"). Always use this for music, never web_search. '
      'query = artist and/or title as the user said it (fix obvious spelling). '
-     'If no particular music is named ("включи музыку", "любую песню"), use media play_pause instead.',
+     'If no particular music is named ("включи музыку", "любую песню"), use media music instead.',
      'parameters': {'type': 'object', 'properties': {'query': {'type': 'string'},
                                                      'kind': {'type': 'string', 'enum': ['track', 'album', 'artist', 'playlist']}},
                     'required': ['query']}},
@@ -78,8 +78,26 @@ TOOLS = [{'functionDeclarations': [
      'parameters': {'type': 'object', 'properties': {'minutes': {'type': 'integer'}, 'text': {'type': 'string', 'description': 'short reminder text in the user language'}},
                     'required': ['minutes', 'text']}},
     {'name': 'cancel_reminders', 'description': 'Cancel all pending reminders.', 'parameters': {'type': 'object', 'properties': {}}},
-    {'name': 'media', 'description': 'Control the music/video player.',
-     'parameters': {'type': 'object', 'properties': {'action': {'type': 'string', 'enum': ['play_pause', 'next', 'previous']}}, 'required': ['action']}},
+    {'name': 'timer', 'description': 'A timer that rings after some seconds (1..86400).',
+     'parameters': {'type': 'object', 'properties': {'seconds': {'type': 'integer'}}, 'required': ['seconds']}},
+    {'name': 'media', 'description': 'Control the music/video player. music = just put on some music (opens Spotify if it is closed); '
+     'play = go on after a pause.',
+     'parameters': {'type': 'object', 'properties': {'action': {'type': 'string', 'enum': ['music', 'play', 'pause', 'next', 'previous']}}, 'required': ['action']}},
+    {'name': 'now_playing', 'description': 'Show which song is playing.', 'parameters': {'type': 'object', 'properties': {}}},
+    {'name': 'window_action', 'description': 'Do something with open windows. target: "all" = every window (only minimize and restore), '
+     '"" = the window the user is in now, or an app name like "Chrome", or part of a window title. restore brings minimized windows back; '
+     'other_monitor moves to the other screen; left/right = half of the screen; quit closes the whole app.',
+     'parameters': {'type': 'object', 'properties': {
+         'target': {'type': 'string'},
+         'action': {'type': 'string', 'enum': ['focus', 'close', 'minimize', 'restore', 'maximize', 'unmaximize', 'fullscreen', 'left', 'right',
+                                               'other_monitor', 'quit']}},
+         'required': ['target', 'action']}},
+    {'name': 'screenshot', 'description': 'Save a picture of the screen for the user (to Pictures and the clipboard). To look at the screen yourself use look_at_screen.',
+     'parameters': {'type': 'object', 'properties': {}}},
+    {'name': 'theme', 'description': 'Dark or light look of the whole system.',
+     'parameters': {'type': 'object', 'properties': {'dark': {'type': 'boolean'}}, 'required': ['dark']}},
+    {'name': 'note', 'description': 'Add a line to the user\'s notes ("запиши ...", "запомни ...").',
+     'parameters': {'type': 'object', 'properties': {'text': {'type': 'string'}}, 'required': ['text']}},
     {'name': 'volume', 'description': 'Change the sound volume. percent is used only with action "set".',
      'parameters': {'type': 'object', 'properties': {'action': {'type': 'string', 'enum': ['up', 'down', 'set', 'mute', 'unmute']},
                                                      'percent': {'type': 'integer'}}, 'required': ['action']}},
@@ -158,6 +176,7 @@ def system_prompt(name, context, actions, voice=False, screen=False):
     if actions:
         parts.append('Если просят что-то сделать на компьютере, вызови подходящую функцию и одной фразой скажи, что делаешь. '
                      'Делай ровно то, что просят: ничего лишнего не открывай и не запускай. Просят несколько дел — вызови несколько функций. '
+                     'Никогда не говори, что сделал или делаешь, если не вызвал для этого функцию. О себе говори в мужском роде. '
                      'Если часть просьбы выполнить нечем (например, открыть конкретный чат), сделай остальное и честно скажи, чего не умеешь. '
                      'Фраза могла прийти голосом: слова бывают искажены, названия приложений и песен пойми по смыслу.')
     if screen:
@@ -319,6 +338,8 @@ def _attempt(model, key, body, poster):
         return None, {'ok': False, 'error': kind, 'detail': f'{model}: {type(e.reason).__name__}'}
     except (OSError, ValueError) as e:
         return None, {'ok': False, 'error': 'net', 'detail': type(e).__name__}
+    except Exception as e:  # runs in a thread: whatever happens, somebody is waiting for the answer
+        return None, {'ok': False, 'error': 'http', 'detail': f'{model}: {type(e).__name__}'}
 
 
 def call_models(body, key, poster, models=None):
@@ -406,12 +427,19 @@ def strip_call(text, name):
     return rest.strip() or t
 
 
+def nothing_recorded():
+    return {'ok': True, 'say': tr('Ничего не записалось. Проверь микрофон', 'Nothing was recorded. Check the microphone'), 'heard': None, 'actions': [], 'model': ''}
+
+
+def not_heard(model):
+    return {'ok': True, 'say': tr('Не расслышал, повтори, пожалуйста', 'I did not catch that, say it again please'), 'heard': None, 'actions': [], 'model': model}
+
+
 def transcribe(req, key, poster):
     """-> (heard text, None) or (None, final answer/error dict)"""
     audio = read_b64(req['audio_path'])
     if not audio:
-        return None, {'ok': True, 'say': tr('Ничего не записалось. Проверь микрофон', 'Nothing was recorded. Check the microphone'),
-                      'heard': None, 'actions': [], 'model': ''}
+        return None, nothing_recorded()
     if SERVICE.gemini:
         data, model = call_models(transcribe_request(audio, req.get('name')), key, poster, FAST)
         if data is None:
@@ -426,8 +454,7 @@ def transcribe(req, key, poster):
             return None, err
     heard = heard.strip().strip('«»"').strip()
     if not heard:
-        return None, {'ok': True, 'say': tr('Не расслышал, повтори, пожалуйста', 'I did not catch that, say it again please'),
-                      'heard': None, 'actions': [], 'model': model}
+        return None, not_heard(model)
     return strip_call(heard, req.get('name')), None
 
 
@@ -435,9 +462,21 @@ def transcribe(req, key, poster):
 # Only at the start: "напомни, как звали..." or "ты можешь найти ошибку в тексте" are for words.
 COMMAND_RE = re.compile(r'^\W*(?:(?:ну|а|пожалуйста|можешь|можно|давай|please|can you|could you)[\s,]+)*'
                         r'(сделай|поставь|включи|выключи|отключи|убавь|прибавь|открой|запусти|закрой|увеличь|уменьши|'
+                        r'сверни|разверни|убери|спрячь|верни|останови|перенеси|передвинь|запиши|напомни(?: мне)? (?:через|в|завтра)|очисти|'
                         r'понизь|повысь|переключи|заблокируй|перезагрузи|усыпи|переместись|лети|стань|надень|сними|'
                         r'потише|погромче|ярче|темнее|тише|громче|'
-                        r'open|launch|close|play|pause|mute|unmute|lock|turn|set|increase|decrease|switch|wear)(?![а-яёa-z])', re.I)
+                        r'open|launch|close|play|pause|mute|unmute|lock|turn|set|increase|decrease|switch|wear|minimi[sz]e|maximi[sz]e|restore|remind|stop|move)(?![а-яёa-z])', re.I)
+
+# words that say something is being done: without a function call they would be a lie
+PROMISE_RE = re.compile(r'(?<![а-яёa-z])(открываю|включаю|выключаю|запускаю|сворачиваю|разворачиваю|закрываю|ставлю|убираю|переключаю|перемещаю|напомню|записываю|'
+                        r'свернул|открыл|включил|выключил|запустил|закрыл|поставил|переключил|убрал|записал|готово|сделано|уже делаю|сейчас (?:сделаю|включу|открою|сверну|поставлю)|'
+                        r'opening|launching|turning o|minimi[sz]ing|closing|switching|done|i have (?:opened|turned|closed|set))(?![а-яё])', re.I)
+REFUSAL_RE = re.compile(r'не умею|не могу|не получ|не знаю|нет такой|cannot|can\'t|can’t|don\'t know', re.I)
+
+
+def is_empty_promise(asked, say):
+    """He was asked to do something, or says that he does, and no function was called."""
+    return not REFUSAL_RE.search(say or '') and bool(COMMAND_RE.search(asked or '') or PROMISE_RE.search(say or ''))
 
 
 def check(getter=None):

@@ -188,16 +188,21 @@ class AskTest(unittest.TestCase):
         for t in ['напомни, как звали Пушкина', 'ты можешь найти ошибку в тексте?', 'как открыть архив', 'what is open source', 'settle this']:
             self.assertFalse(A.COMMAND_RE.search(t), t)
 
-    def test_the_shell_may_handle_what_was_heard(self):
+    def voice(self):
         wav = Path(self.tmp.name) / 'v.wav'
         wav.write_bytes(b'WAVDATA')
+        return str(wav)
+
+    def test_the_shell_may_handle_what_was_heard(self):
         n = []
 
         def poster(model, key, body):
             n.append(1)
-            return answer({'text': 'громче'})
-        out = ask({'audio_path': str(wav)}, poster, QuietIO({'handled': True, 'say': 'Громче'}))
-        self.assertEqual((len(n), out['say'], out['heard'], out['model']), (1, 'Громче', 'громче', 'local'))
+            return answer({'functionCall': {'name': 'reply', 'args': {'heard': 'Асми, громче', 'text': 'Делаю громче'}}},
+                          {'functionCall': {'name': 'volume', 'args': {'action': 'up'}}})
+        out = ask({'audio_path': self.voice(), 'name': 'Асми'}, poster, QuietIO({'handled': True, 'say': 'Громче'}))
+        # the shell has done it: what the model wanted to do as well is dropped
+        self.assertEqual((len(n), out['say'], out['heard'], out['model'], out['actions']), (1, 'Громче', 'громче', 'local', []))
 
     def test_english(self):
         A.set_lang('en')
@@ -206,48 +211,75 @@ class AskTest(unittest.TestCase):
         finally:
             A.set_lang('ru')
 
-    def test_voice_is_transcribed_then_asked_as_text(self):
-        wav = Path(self.tmp.name) / 'v.wav'
-        wav.write_bytes(b'WAVDATA')
+    def test_voice_is_heard_and_done_in_one_request(self):
         bodies = []
 
         def poster(model, key, body):
             bodies.append(body)
-            if len(bodies) == 1:  # transcription: audio, no tools, no persona
-                self.assertNotIn('tools', body)
-                self.assertEqual(body['contents'][0]['parts'][1]['inline_data']['mime_type'], 'audio/wav')
-                return {'candidates': [{'content': {'parts': [{'text': 'открой спотифай и сделай громче'}]}}]}
-            # second request: plain text with tools, no audio
-            self.assertIn('tools', body)
-            self.assertEqual(body['contents'][-1]['parts'], [{'text': 'открой спотифай и сделай громче'}])
-            return {'candidates': [{'content': {'parts': [
-                {'functionCall': {'name': 'open_app', 'args': {'name': 'Spotify'}}},
-                {'functionCall': {'name': 'volume', 'args': {'action': 'up'}}}]}}]}
-        out = ask({'text': '', 'audio_path': str(wav)}, poster)
-        self.assertEqual(len(bodies), 2)
-        self.assertEqual(out['heard'], 'открой спотифай и сделай громче')
+            return answer({'functionCall': {'name': 'reply', 'args': {'heard': 'Асми, открой спотифай и сделай громче', 'text': 'Открываю'}}},
+                          {'functionCall': {'name': 'open_app', 'args': {'name': 'Spotify'}}}, {'functionCall': {'name': 'volume', 'args': {'action': 'up'}}})
+        out = ask({'text': '', 'audio_path': self.voice(), 'name': 'Асми', 'local_text': 'открой спот и фай'}, poster)
+        self.assertEqual(len(bodies), 1)
+        parts = bodies[0]['contents'][0]['parts']
+        self.assertEqual(parts[0]['inline_data']['mime_type'], 'audio/wav')
+        self.assertIn('открой спот и фай', parts[1]['text'])
+        self.assertEqual(bodies[0]['toolConfig']['functionCallingConfig']['mode'], 'ANY')
+        self.assertEqual((out['heard'], out['say']), ('открой спотифай и сделай громче', 'Открываю'))
         self.assertEqual([a['name'] for a in out['actions']], ['open_app', 'volume'])
 
     def test_voice_silence(self):
-        wav = Path(self.tmp.name) / 'v.wav'
-        wav.write_bytes(b'WAVDATA')
-        out = ask({'audio_path': str(wav)}, lambda m, k, b: {'candidates': [{'content': {'parts': [{'text': '  '}]}}]})
+        silence = answer({'functionCall': {'name': 'reply', 'args': {'heard': '', 'text': 'Ты что-то сказал?'}}})
+        out = ask({'audio_path': self.voice()}, lambda m, k, b: silence)
         self.assertTrue(out['ok'])
         self.assertIn('Не расслышал', out['say'])
         self.assertEqual(ask({'audio_path': '/nope.wav'}, None)['say'], 'Ничего не записалось. Проверь микрофон')
 
-    def test_command_without_call_is_retried_with_forced_call(self):
+    def test_voice_without_internet_uses_the_words_heard_here(self):
+        def poster(model, key, body):
+            raise urllib.error.URLError(OSError('no route'))
+        out = ask({'audio_path': self.voice(), 'local_text': 'сверни все окна'}, poster, QuietIO({'handled': True, 'say': 'Свернул все окна'}))
+        self.assertEqual((out['ok'], out['say'], out['heard']), (True, 'Свернул все окна', 'сверни все окна'))
+        out = ask({'audio_path': self.voice(), 'local_text': 'расскажи сказку'}, poster)
+        self.assertEqual((out['ok'], out['error'], out['heard']), (False, 'net', 'расскажи сказку'))
+
+    def promise(self, asked, words, second):
+        """He answers with words only, then is asked again."""
         bodies = []
 
         def poster(model, key, body):
             bodies.append(body)
-            if 'toolConfig' not in body:
-                return {'candidates': [{'content': {'parts': [{'text': 'Делаю темнее!'}]}}]}
-            self.assertEqual(body['toolConfig']['functionCallingConfig']['mode'], 'ANY')
-            return {'candidates': [{'content': {'parts': [{'functionCall': {'name': 'brightness', 'args': {'action': 'down'}}}]}}]}
-        out = ask({'text': 'сделай темнее'}, poster)
+            return answer({'functionCall': {'name': 'reply', 'args': {'text': words}}}) if len(bodies) == 1 else answer(second)
+        return ask({'text': asked}, poster), bodies
+
+    def test_a_promise_without_a_deed_is_asked_again(self):
+        down = {'functionCall': {'name': 'window_action', 'args': {'target': 'all', 'action': 'minimize'}}}
+        out, bodies = self.promise('сверни все окна поскорее', 'Сворачиваю все окна!', down)
         self.assertEqual(len(bodies), 2)
-        self.assertEqual(out['actions'], [{'name': 'brightness', 'args': {'action': 'down'}, 'result': 'ok'}])
+        names = [f['name'] for f in bodies[1]['tools'][0]['functionDeclarations']]
+        self.assertTrue('cannot' in names and 'reply' not in names)
+        self.assertEqual((out['say'], out['actions'][0]['name']), ('', 'window_action'))
+        # nothing can do it: said honestly
+        out, _ = self.promise('закажи пиццу', 'Готово, заказал!', {'functionCall': {'name': 'cannot', 'args': {'why': 'Заказывать пиццу я не умею'}}})
+        self.assertEqual((out['say'], out['failed'], out['actions']), ('Заказывать пиццу я не умею', True, []))
+        # an honest answer and plain talk are left alone
+        self.assertEqual(len(self.promise('включи чайник', 'Чайник включать я не умею', down)[1]), 1)
+        self.assertEqual(len(self.promise('как дела у тебя сегодня', 'Отлично, летаю!', down)[1]), 1)
+
+    def test_a_failure_is_told_instead_of_the_promise(self):
+        class Io(QuietIO):
+            def call(self, name, args):
+                self.failed = name == 'open_app'
+                return 'Не нашёл приложение «Фотошоп»' if self.failed else 'Громче'
+        both = answer({'functionCall': {'name': 'reply', 'args': {'text': 'Всё сделал!'}}}, {'functionCall': {'name': 'open_app', 'args': {'name': 'Фотошоп'}}},
+                      {'functionCall': {'name': 'volume', 'args': {'action': 'up'}}})
+        out = ask({'text': 'открой фотошоп и прибавь звук'}, lambda m, k, b: both, Io())
+        self.assertEqual(out['say'], 'Громче\nНе нашёл приложение «Фотошоп»')
+        self.assertTrue(out['failed'])
+
+    def test_an_unexpected_error_is_an_answer_too(self):
+        def poster(model, key, body):
+            raise KeyError('odd')
+        self.assertEqual(ask({'text': 'привет'}, poster)['error'], 'http')
 
     def test_question_is_not_forced(self):
         bodies = []

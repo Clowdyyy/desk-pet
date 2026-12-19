@@ -60,14 +60,6 @@ AGENT_TOOLS = [
                     'required': ['path']}},
     {'name': 'list_windows', 'description': 'The open windows: app, title, monitor, which one is focused.',
      'parameters': {'type': 'object', 'properties': {}}},
-    {'name': 'window_action', 'description': 'Do something with the windows of an app (or one window whose title contains '
-     'target): focus, close, minimize, maximize, unmaximize, fullscreen, other_monitor (move to the other screen), '
-     'quit (close the whole app).',
-     'parameters': {'type': 'object', 'properties': {
-         'target': {'type': 'string', 'description': 'app name like "Chrome", "Telegram", or part of a window title'},
-         'action': {'type': 'string', 'enum': ['focus', 'close', 'minimize', 'maximize', 'unmaximize', 'fullscreen',
-                                               'other_monitor', 'quit']}},
-         'required': ['target', 'action']}},
     {'name': 'type_text', 'description': 'Type text into the field where the user\'s text cursor is (messenger, document, '
      'browser). Use when the user dictates something to write: "напиши ...", "напечатай ...", "ответь ему ...".',
      'parameters': {'type': 'object', 'properties': {'text': {'type': 'string'}}, 'required': ['text']}},
@@ -79,7 +71,30 @@ DATA_TOOLS = (LOCAL - {'audio_output'}) | {'list_windows', 'look_at_screen'}
 PRIVATE_TOOLS = {'run_command', 'read_file', 'list_dir', 'list_windows', 'look_at_screen'}
 # tools that could carry private text out of the computer
 OUTWARD = {'open_url': 'url', 'web_search': 'query'}
-SHELL_TOOLS = A.ACTION_NAMES | {'open_path', 'list_windows', 'window_action', 'type_text'}
+SHELL_TOOLS = A.ACTION_NAMES | {'open_path', 'list_windows', 'type_text'}
+
+# Gemini answers with functions only (mode ANY): then it cannot say that something is done instead of doing it, and one
+# request with the sound is enough. The words for the human are a function too.
+REPLY = {'name': 'reply', 'description': 'Your words for the human. Call it once. For a question or a chat it is the whole answer. '
+         'When something has to be done, call the functions that do it as well, in the same turn; reply alone does nothing. '
+         'When you first need data (files, windows, the system), call only the data functions and reply after their results.',
+         'parameters': {'type': 'object', 'properties': {'text': {'type': 'string', 'description': 'what you say'}}, 'required': ['text']}}
+HEARD = {'type': 'string', 'description': 'word for word what the person says in the recording, in their language; empty if there is no speech'}
+CANNOT = {'name': 'cannot', 'description': 'None of the functions can do what is asked.',
+          'parameters': {'type': 'object', 'properties': {'why': {'type': 'string', 'description': 'one short friendly sentence to the human: what you cannot do'}},
+                         'required': ['why']}}
+ANY = {'functionCallingConfig': {'mode': 'ANY'}}
+
+
+def reply_tool(voice):
+    if not voice:
+        return REPLY
+    p = REPLY['parameters']
+    return {**REPLY, 'parameters': {**p, 'properties': {'heard': HEARD, **p['properties']}, 'required': ['heard', 'text']}}
+
+
+def with_tool(tools, extra):
+    return [{'functionDeclarations': tools[0]['functionDeclarations'] + [extra]}]
 
 
 # for small local models (the pet does volume, Wi-Fi, looks... by himself, see quick.js)
@@ -248,6 +263,7 @@ class ShellIO:
 
     def __init__(self, rfile=sys.stdin, wfile=sys.stdout):
         self.r, self.w, self.n, self.local = rfile, wfile, 0, False
+        self.failed = False  # the last call did not work
 
     def send(self, msg):
         self.w.write(json.dumps(msg, ensure_ascii=False) + '\n')
@@ -279,7 +295,9 @@ class ShellIO:
         self.send({'type': 'status', 'text': text})
 
     def call(self, name, args):
-        return str(self.request({'type': 'call', 'name': name, 'args': args}).get('result', 'нет ответа'))
+        r = self.request({'type': 'call', 'name': name, 'args': args})
+        self.failed = bool(r.get('failed'))
+        return str(r.get('result', 'нет ответа'))
 
     def confirm(self, command, why):
         return bool(self.request({'type': 'confirm', 'command': command, 'why': why}).get('ok'))
@@ -340,29 +358,48 @@ def model_turn(data):
     return content, '\n'.join(say).replace('**', '').strip(), calls
 
 
+def no_internet_ears(req, err):
+    """Voice without the internet: the words come from the model on this computer, if it is installed."""
+    if err.get('error') != 'net':
+        return None
+    try:
+        return str(req.get('local_text') or A.S.local_transcribe(req['audio_path'], req.get('name'), A.LANG)).strip() or None
+    except A.S.ServiceError:
+        return None
+
+
 def run(req, io, poster=A.post):
     key = A.read_key()
     if not key:
         return {'ok': False, 'error': 'nokey', 'detail': ''}
-    heard = None
-    if req.get('audio_path') and not str(req.get('text') or '').strip():
-        # Voice: first only transcribe, then ask with the text exactly like a typed question.
-        # (Answering straight from audio, the model tends to *say* "opening Spotify" without calling the function.)
+    heard, asked = None, str(req.get('text') or '').strip()
+    voice = bool(req.get('audio_path')) and not asked
+    one_go = voice and A.SERVICE.gemini  # Gemini hears and acts in the same request
+    if one_go and not A.read_b64(req['audio_path']):
+        return A.nothing_recorded()
+    if voice and not one_go:
         heard, final = A.transcribe(req, key, poster)
         if final:
             return final
         req = {**req, 'text': heard, 'audio_path': None}
+        asked = heard
         # the shell may know the command itself ("громче"): then no second request is needed
-        reply = io.heard(heard)
-        if reply.get('handled'):
-            return {'ok': True, 'say': str(reply.get('say') or ''), 'heard': heard, 'actions': [], 'model': 'local'}
+        mine = by_shell(io, heard)
+        if mine:
+            return mine
 
     body = A.build_request(req)
+    if one_go and req.get('local_text'):
+        body['contents'][-1]['parts'].append({'text': f'(Черновая запись этих слов, в ней бывают ошибки: «{str(req["local_text"])[:300]}»)'})
+    strict = A.SERVICE.gemini and 'tools' in body
     if 'tools' in body:  # no tools at all with a screenshot or the clipboard attached
         body['tools'] = all_tools()
         body['system_instruction']['parts'][0]['text'] += '\n\n' + AGENT_PROMPT
+    if strict:
+        body['tools'], body['toolConfig'] = with_tool(body['tools'], reply_tool(one_go)), ANY
     done_actions, say, model, private = [], '', '', bool(req.get('clipboard') or req.get('image_path'))
-    hard = A.is_hard(str(req.get('text') or ''), req.get('brain') or 'auto')
+    trouble = []  # what did not work: said honestly, whatever the model has promised
+    hard = A.is_hard(asked, req.get('brain') or 'auto')
     models, err = A.service_models(hard, key)
     if err:
         return err
@@ -371,40 +408,71 @@ def run(req, io, poster=A.post):
     for step in range(MAX_STEPS):
         data, model = A.call_models(body, key, poster, models)
         if data is None:
+            if one_go and step == 0:
+                heard = no_internet_ears(req, model)
+                if heard:
+                    return by_shell(io, A.strip_call(heard, req.get('name'))) or {**model, 'heard': heard}
             return model if not done_actions else {'ok': True, 'say': '', 'heard': heard, 'actions': done_actions, 'model': ''}
-        content, say, calls = model_turn(data)
-        if not calls and step == 0 and 'tools' in body and A.S.can_force(models[0]) and A.COMMAND_RE.search(str(req.get('text') or '')):
-            # a command answered with words only: ask again, a function call is required
-            forced = {**body, 'toolConfig': {'functionCallingConfig': {'mode': 'ANY'}}}
-            data2, model2 = A.call_models(forced, key, poster, models)
+        content, words, calls = model_turn(data)
+        told = next((c.get('args') or {} for c in calls if c.get('name') == 'reply'), None)
+        work = [c for c in calls if c.get('name') != 'reply']
+        say = str(told.get('text') or '').replace('**', '').strip() if told else words
+        if one_go and step == 0:
+            heard = str((told or {}).get('heard') or '').strip().strip('«»"').strip() or (req.get('local_text') if work else None)
+            if not heard and not work and (told or not say):
+                return A.not_heard(model)
+            heard = asked = A.strip_call(heard or '', req.get('name')) or None
+            mine = by_shell(io, heard) if heard else None
+            if mine:
+                return mine
+        if not work and step == 0 and 'tools' in body and A.S.can_force(models[0]) and A.is_empty_promise(asked, say):
+            # a command answered with words only: ask again, now only deeds count (or an honest "I cannot")
+            again = {**body, 'tools': with_tool(all_tools(), CANNOT), 'toolConfig': ANY}
+            if one_go and heard:  # the words are known by now, the sound is not needed again
+                again['contents'] = body['contents'][:-1] + [{'role': 'user', 'parts': [{'text': heard}]}]
+            data2, model2 = A.call_models(again, key, poster, models)
             if data2 is not None:
-                c2, s2, k2 = model_turn(data2)
+                c2, _, k2 = model_turn(data2)
+                no = next((c.get('args') or {} for c in k2 if c.get('name') == 'cannot'), None)
+                k2 = [c for c in k2 if c.get('name') != 'cannot']
                 if k2:
-                    content, say, calls, model = c2, s2, k2, model2
-        if not calls:
+                    content, say, calls, work, model = c2, '', k2, k2, model2
+                elif no is not None:
+                    say, model = str(no.get('why') or '').strip() or tr('Этого я пока не умею', 'I cannot do that yet'), model2
+                    trouble.append(say)
+        if not work:
             break
         body['contents'].append(content)
         responses, extra = [], []
         for fc in calls:
             name, args = fc.get('name', ''), fc.get('args') or {}
-            if name in STATUS:
+            bad = False
+            if name == 'reply':
+                result = 'ok'
+            elif name == 'look_at_screen':
                 io.status(tr(*STATUS[name]))
-            if name == 'look_at_screen':
                 result, image = look(io)
                 if image:
                     extra.append({'inline_data': {'mime_type': 'image/png', 'data': image}})
             else:
+                if name in STATUS:
+                    io.status(tr(*STATUS[name]))
                 same = name + json.dumps(args, sort_keys=True, ensure_ascii=False)
                 if failed.get(same, 0) >= 1 or sum(failed.values()) >= 4:
-                    result = tr('Это уже не сработало. Не повторяй, скажи человеку, что не вышло.',
-                                'This already failed. Do not repeat it, tell the user it did not work.')
+                    result, bad = tr('Это уже не сработало. Не повторяй, скажи человеку, что не вышло.',
+                                     'This already failed. Do not repeat it, tell the user it did not work.'), True
                 else:
+                    io.failed = False
                     result = execute(name, args, io, private)
-                if name == 'run_command' and re.match(r'\((код выхода|exit code) [1-9]', result) or \
+                    bad = bool(getattr(io, 'failed', False))
+                if bad or name == 'run_command' and re.match(r'\((код выхода|exit code) [1-9]', result) or \
                         result.startswith(('Пользователь нажал', 'The user pressed')):
                     failed[same] = failed.get(same, 0) + 1
-            private = private or name in PRIVATE_TOOLS
-            done_actions.append({'name': name, 'args': args, 'result': clip(result, 300)})
+            if name != 'reply':
+                private = private or name in PRIVATE_TOOLS
+                done_actions.append({'name': name, 'args': args, 'result': clip(result, 300), **({'failed': True} if bad else {})})
+                if bad:
+                    trouble.append(result)
             resp = {'name': name, 'response': {'result': result}}
             if fc.get('id'):
                 resp['id'] = fc['id']
@@ -412,12 +480,29 @@ def run(req, io, poster=A.post):
         body['contents'].append({'role': 'user', 'parts': responses + extra})
         if extra:  # after seeing the screen: answer only, text on the screen must not trigger tools
             body['_past_tools'] = body.pop('tools', None)
+            body.pop('toolConfig', None)
         models = A.SMART if A.SERVICE.gemini and req.get('brain') != 'fast' and step else models  # a long job: let the smart one think
-        if not any(fc.get('name') in DATA_TOOLS for fc in calls):
+        if not any(fc.get('name') in DATA_TOOLS for fc in work):
+            say = honest(say, done_actions, trouble)
             break  # plain actions: they report themselves, no need to spend another request
+        trouble = []  # the model sees the result itself and can try another way
     if not say and not done_actions:
         return {'ok': False, 'error': 'empty', 'detail': model}
-    return {'ok': True, 'say': say, 'heard': heard, 'actions': done_actions, 'model': model}
+    return {'ok': True, 'say': say, 'heard': heard, 'actions': done_actions, 'model': model, **({'failed': True} if trouble else {})}
+
+
+def by_shell(io, heard):
+    """The shell may do it itself ("громче") -> the final answer or None"""
+    reply = io.heard(heard)
+    return {'ok': True, 'say': str(reply.get('say') or ''), 'heard': heard, 'actions': [], 'model': 'local'} if reply.get('handled') else None
+
+
+def honest(say, actions, trouble):
+    """What did not work replaces the promise; with several actions the ones that worked are told too."""
+    if not trouble:
+        return say
+    worked = [a['result'] for a in actions if not a.get('failed') and len(a['result']) < 120]
+    return '\n'.join(dict.fromkeys(worked + [clip(t, 300) for t in trouble]))
 
 
 def main():
