@@ -44,6 +44,7 @@ gsettings set org.gnome.shell disable-user-extensions false
 gsettings set org.gnome.shell disabled-extensions "[]"
 gsettings set org.gnome.shell enabled-extensions "[$([ -n "${NO_PET:-}" ] || echo "'desk-pet@clowdy',")'wtest@clowdy']"
 gsettings set org.gnome.shell welcome-dialog-last-shown-version '99'
+gsettings set org.gnome.desktop.interface enable-hot-corners false # the test pointer starts in that corner
 timeout ${SHELL_SECS:-80} gnome-shell --headless --virtual-monitor ${MONITOR:-1920x1080} --wayland --no-x11 --wayland-display=deskpet-0 > "$T/shell.log" 2>&1
 EOF
 chmod +x "$T/inner.sh"
