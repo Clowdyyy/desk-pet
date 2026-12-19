@@ -7,7 +7,7 @@ import Shell from 'gi://Shell';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
-import {limitView, detectedAgents, pickFlames, metricView, Nagger, breakDue, nightDue, mealDue, waterDue, eyesDue, fmtDuration} from './logic.js';
+import {limitView, detectedAgents, pickFlames, metricView, Nagger, breakDue, nightDue, sleepFade, mealDue, waterDue, eyesDue, fmtDuration} from './logic.js';
 import {load, save, watch} from './settings.js';
 import {PetActor, clearTextures, dbg} from './pet.js';
 import {Sources, PATHS, readJson, readMetric} from './sources.js';
@@ -496,14 +496,13 @@ export default class DeskPet extends Extension {
             return;
         const st = this._state, s = this._settings;
         const lim = st.limitView?.worst ?? 'unknown';
-        let base = 'idle', zzz = false, glow = 1, opacity = 1;
+        let base = 'idle', zzz = false, glow = 1;
         const tint = s.dayGlow ? dayGlow(new Date().getHours()) : s.tint; // always the chosen colour: being tired shows on his face
         if (st.idle) {
             base = 'sleep';
             zzz = true;
         } else if (lim === 'out') {
             base = 'sleep';
-            opacity = 0.6;
         } else if (st.timer) {
             base = 'shh';
         } else if (lim === 'low') {
@@ -517,7 +516,7 @@ export default class DeskPet extends Extension {
             p.setBaseFrame(base);
         p.setZzz(zzz);
         p.setClock(lim === 'out' && !st.idle);
-        p.setBodyOpacity(opacity);
+        p.setBodyOpacity(sleepFade(st.idle, new Date()));
         if (tint !== this._tint || glow !== this._glow) {
             p.setGlow(glow, tint !== this._tint ? tint : null);
             this._tint = tint;

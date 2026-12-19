@@ -2,7 +2,7 @@
 import {flameGlow, flameSprite, icon} from './shared/sprites.js';
 import {lang, tr} from './shared/i18n.js';
 import {LOOK, LOOK_KEY, dayGlow, label, randomLook, serviceName, serviceOfKey} from './shared/options.js';
-import {ClickBurst, Nagger, PetGesture, breakDue, detectedAgents, eyesDue, limitView, mealDue, metricView, nightDue, pickFlames, waterDue, firstLines} from './shared/logic.js';
+import {ClickBurst, Nagger, PetGesture, breakDue, detectedAgents, eyesDue, limitView, mealDue, metricView, nightDue, pickFlames, sleepFade, waterDue, firstLines} from './shared/logic.js';
 import {actionReply, bubbleMs, errorReply, fmtMinutes, fmtSeconds, keyProblem, looksLikeKey, normalizeAction, placeXY, pushHistory, remindersText, splitReminders, wantsClipboard} from './shared/asklogic.js';
 import {quickCommand, quickSay, quickSteps} from './shared/quick.js';
 import {computerText, password} from './shared/answers.js';
@@ -118,6 +118,7 @@ function mood() {
     asleep = status.idle > AWAY_MS;
     ghost.bob(hidden || asleep || s.bob === 'off' ? 'off' : s.bob === 'auto' ? battery ? 'eco' : 'smooth' : s.bob);
     $('zzz').hidden = !asleep;
+    ghost.fade(sleepFade(asleep, new Date()));
     $('clock').hidden = !s.reminders.length;
     if (asleep || hidden) {
         ghost.rest();

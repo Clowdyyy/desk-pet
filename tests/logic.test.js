@@ -366,6 +366,12 @@ eq([O.serviceOfKey('sk-ant-x'), O.serviceOfKey('sk-or-v1-x'), O.serviceOfKey('sk
         eq(names('корень из 144 и включи музыку'), 'say media');
         eq(names('сделай громче и посчитай 12 * 7'), 'volume say');
     },
+    he_is_pale_only_asleep_at_night() {
+        const at = h => new Date(2026, 11, 19, h, 30);
+        eq([23, 2, 6].map(h => L.sleepFade(true, at(h))).join(), '0.6,0.6,0.6');
+        eq([7, 14, 22].map(h => L.sleepFade(true, at(h))).join(), '1,1,1');
+        eq(L.sleepFade(false, at(2)), 1);
+    },
     he_dresses_for_the_winter() {
         const worn = t => quickCommand(t)?.actions?.[0].args.value;
         for (const [t, v] of [['надень ушанку', 'ushanka'], ['надень меховые наушники', 'earmuffs'], ['надень оленьи рога', 'antlers'], ['надень рожки', 'horns'], ['надень колпак эльфа', 'elf'], ['надень праздничный колпак', 'party'],

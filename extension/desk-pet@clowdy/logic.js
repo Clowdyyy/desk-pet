@@ -203,6 +203,12 @@ export function breakDue(activeSinceMs, nowMs, lastBreakNagMs) {
     return lastBreakNagMs === null || lastBreakNagMs === undefined || nowMs - lastBreakNagMs >= 30 * 60000;
 }
 
+// he turns see-through only when he sleeps at night; limits that ran out show in his closed eyes and the clock
+export function sleepFade(asleep, now) {
+    const h = now.getHours();
+    return asleep && (h >= 23 || h < 7) ? 0.6 : 1;
+}
+
 export function nightDue(now, lastNightNagKey) {
     const p = n => String(n).padStart(2, '0');
     const key = `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;

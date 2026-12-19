@@ -42,11 +42,16 @@ export class Ghost {
         $('pet').style.setProperty('--cell', `${cell}px`);
         paint($('glow'), glowSprite(look.shape, s.tint));
         $('glow').style.opacity = GLOW_OPACITY / 255;
-        $('art').style.opacity = OPACITY[s.opacity];
+        this.fade(this._fade ?? 1);
         this._show(this._temp ?? this._resting());
         if (!first)
             this.pop();
         return true;
+    }
+
+    fade(f) {
+        this._fade = f;
+        $('art').style.opacity = OPACITY[this.s.opacity] * f;
     }
 
     _show(frame) {
