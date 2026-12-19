@@ -39,7 +39,7 @@ export function follow(card, pet, place) {
 export function showBubble(parent, above, anchor, text, ms = 4000, quote = null) {
     hideBubble(false);
     const sf = St.ThemeContext.get_for_stage(global.stage).scale_factor;
-    const b = new St.BoxLayout({style_class: 'desk-pet-bubble', vertical: true, reactive: true, opacity: 0, style: cardStyle()});
+    const b = new St.BoxLayout({style_class: 'desk-pet-bubble', orientation: Clutter.Orientation.VERTICAL, reactive: true, opacity: 0, style: cardStyle()});
     if (quote) {
         const q = new St.Label({style_class: 'desk-pet-bubble-quote', text: quote, style: textStyle(true)});
         q.clutter_text.line_wrap = true;

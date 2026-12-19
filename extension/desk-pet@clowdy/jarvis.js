@@ -77,7 +77,7 @@ export class Jarvis {
         if (!pet)
             return;
         const sf = St.ThemeContext.get_for_stage(global.stage).scale_factor;
-        const card = new St.BoxLayout({style_class: 'desk-pet-ask', vertical: true, reactive: true, opacity: 0, style: cardStyle()});
+        const card = new St.BoxLayout({style_class: 'desk-pet-ask', orientation: Clutter.Orientation.VERTICAL, reactive: true, opacity: 0, style: cardStyle()});
         const entry = new St.Entry({
             style_class: 'desk-pet-ask-entry', can_focus: true, x_expand: true, style: textStyle(),
         });
@@ -384,7 +384,7 @@ export class Jarvis {
         hideBubble(false);
         this._closeConfirm();
         const sf = St.ThemeContext.get_for_stage(global.stage).scale_factor;
-        const card = new St.BoxLayout({style_class: 'desk-pet-confirm', vertical: true, reactive: true, opacity: 0, style: cardStyle()});
+        const card = new St.BoxLayout({style_class: 'desk-pet-confirm', orientation: Clutter.Orientation.VERTICAL, reactive: true, opacity: 0, style: cardStyle()});
         card.add_child(new St.Label({style_class: 'desk-pet-confirm-title', text: why || tr('Можно выполнить?', 'May I run this?'), style: textStyle()}));
         const code = new St.Label({style_class: 'desk-pet-confirm-code', text: command});
         code.clutter_text.line_wrap = true;

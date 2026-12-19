@@ -145,7 +145,7 @@ at(46000, 'maximize + break', () => {
     log('windows=' + ws.length);
     for (const w of ws) {
         w.move_to_monitor(Main.layoutManager.primaryIndex);
-        w.maximize();
+        try { w.maximize(); } catch (e) { w.maximize(3); } // before GNOME 49 it wanted to know which way
     }
 });
 at(48000, 'peek', () => {

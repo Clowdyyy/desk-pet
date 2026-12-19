@@ -146,7 +146,7 @@ export class Updates {
     _open(...children) {
         this.close();
         const {pet} = this._on.ctx();
-        const card = new St.BoxLayout({style_class: 'desk-pet-confirm', vertical: true, reactive: true, style: cardStyle()});
+        const card = new St.BoxLayout({style_class: 'desk-pet-confirm', orientation: Clutter.Orientation.VERTICAL, reactive: true, style: cardStyle()});
         children.filter(Boolean).forEach(c => card.add_child(c));
         Main.layoutManager.addTopChrome(card);
         const w = Math.min(card.get_preferred_width(-1)[1], WIDTH * St.ThemeContext.get_for_stage(global.stage).scale_factor);

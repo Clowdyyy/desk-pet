@@ -13,9 +13,11 @@ run() { # name of the run, scenario, settings
     runuser -u pet -- env HOME=/srv/pet "$@" tests/shell/run-headless.sh "tests/shell/wtest-$s.js" "$W/$n" > "$W/$n.log" 2>&1
     echo "ran $n"
 }
-run all all SHELL_SECS=80 & run deeds1 deeds PART=1 FAKES=1 PET_LANG=ru SHELL_SECS=70 & wait
-run deeds2 deeds PART=2 FAKES=1 PET_LANG=ru SHELL_SECS=70 & run meet meet FRESH=1 DESK_PET_WAKE_PY=/nonexistent SHELL_SECS=65 & wait
-run jarvis jarvis FAKES=1 PET_LANG=ru SHELL_SECS=80 & run update update PREPARE=tests/shell/update-server.py SHELL_SECS=60 & wait
+run all all SHELL_SECS=80 & run deeds1 deeds PART=1 FAKES=1 PET_LANG=ru SHELL_SECS=60 & wait
+run deeds2 deeds PART=2 FAKES=1 PET_LANG=ru SHELL_SECS=60 & run jarvis jarvis FAKES=1 PET_LANG=ru SHELL_SECS=80 & wait
+# these two click at the right moment, so they have the computer for themselves
+run meet meet FRESH=1 DESK_PET_WAKE_PY=/nonexistent SHELL_SECS=70
+run update update PREPARE=tests/shell/update-server.py SHELL_SECS=65
 for e in all:0 deeds1:23 deeds2:38 meet:29 jarvis:0 update:19; do n=${e%:*} least=${e#*:} # checks that must pass; the others only have to reach the end
     # there is no login screen in a container, so nothing to lock with
     bad=$(grep -E 'wtest: (FAIL|ERR)|Extension (desk-pet|wtest)@clowdy' "$W/$n.log" "$W/$n/shell.log" -h | grep -v 'Main.screenShield is null' | sort -u); ended=$(grep -cE 'step (disable|done)|all done' "$W/$n.log") passed=$(grep -c 'wtest: PASS' "$W/$n.log")

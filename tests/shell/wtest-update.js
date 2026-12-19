@@ -44,6 +44,7 @@ async function click(a) {
     const [x, y] = a.get_transformed_position();
     ptr.notify_absolute_motion(now(), x + a.width / 2, y + a.height / 2);
     await wait(100);
+    await until(() => a.hover, 2000); // a slow computer sees the pointer later
     ptr.notify_button(now(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.PRESSED);
     ptr.notify_button(now(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.RELEASED);
 }
@@ -51,6 +52,7 @@ async function click(a) {
 async function go() {
     await wait(2500);
     Main.overview.hide();
+    await until(() => !Main.overview.visible && !Main.layoutManager._startingUp, 15000);
     ptr = global.stage.context.get_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
     ptr.notify_absolute_motion(now(), 400, 500);
     ext()._change({wander: false});

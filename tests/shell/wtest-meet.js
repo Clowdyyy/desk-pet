@@ -63,6 +63,8 @@ async function click(a) {
     if (!a)
         return check('the button is there', false, texts());
     const [x, y] = a.get_transformed_position();
+    ptr.notify_absolute_motion(now(), x + a.width / 2, y + a.height / 2);
+    await until(() => !a.track_hover || a.hover, 2000); // a slow computer sees the pointer later
     await clickAt(x + a.width / 2, y + a.height / 2);
 }
 async function type(...keys) {

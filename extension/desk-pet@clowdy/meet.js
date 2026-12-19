@@ -104,7 +104,7 @@ export class Meeting {
             l.clutter_text.line_wrap = true;
             return l;
         };
-        const card = new St.BoxLayout({style_class: 'desk-pet-confirm', vertical: true, reactive: true, style: cardStyle(), width: WIDTH * sf});
+        const card = new St.BoxLayout({style_class: 'desk-pet-confirm', orientation: Clutter.Orientation.VERTICAL, reactive: true, style: cardStyle(), width: WIDTH * sf});
         const top = new St.BoxLayout({style_class: 'desk-pet-confirm-row'});
         top.add_child(label(w.title, false, 'desk-pet-confirm-title'));
         if (n)
