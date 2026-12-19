@@ -58,7 +58,7 @@ def pack(version, says=None, change=None):
     return out.getvalue()
 
 
-def feed(version, url, signature, shell=('50',), notes='## New\n- Learned to update'):
+def feed(version, url, signature, shell=('48', '49', '50', '51'), notes='## New\n- Learned to update'):
     return json.dumps({'version': version, 'notes': notes, 'platforms': {
         'windows-x86_64': {'url': 'https://example.com/x.exe', 'signature': 'x'},
         update.PLATFORM: {'url': url, 'signature': signature, 'shell': list(shell)}}}).encode()

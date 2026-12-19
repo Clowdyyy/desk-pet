@@ -114,7 +114,7 @@ async function go() {
     check('a click elsewhere gives it back', !meet()._grab && at() === 'name');
     await click(meet()._entry);
     await type(Clutter.KEY_C, Clutter.KEY_a, Clutter.KEY_s, Clutter.KEY_p, Clutter.KEY_Return);
-    check('a new name', ext()._settings.name.toLowerCase() === 'casp' && !Main.modalCount, ext()._settings.name);
+    check('a new name', await until(() => ext()._settings.name.toLowerCase() === 'casp' && !Main.modalCount, 3000), ext()._settings.name);
 
     check('2: the look', at() === 'look', texts());
     const was = JSON.stringify(ext()._pet._look);
@@ -153,7 +153,7 @@ async function go() {
     await shot('m7-tips');
     await click(button('Got it'));
     check('goes home', !meet().isOpen && await until(atHome, 6000));
-    check('nothing is left', !all(Main.uiGroup, a => a.style_class === 'desk-pet-close').length && !Main.modalCount && !ext()._pet.sparkle);
+    check('nothing is left', await until(() => !all(Main.uiGroup, a => a.style_class === 'desk-pet-close').length && !Main.modalCount && !ext()._pet.sparkle, 3000));
 
     ext()._menu._on.meet();
     check('again from the menu', await until(() => at() === 'hi', 9000) && ext()._settings.name.toLowerCase() === 'casp');

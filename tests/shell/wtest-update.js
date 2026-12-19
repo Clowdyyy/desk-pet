@@ -58,6 +58,8 @@ async function go() {
     ext()._change({wander: false});
     await wait(1500);
     const old = ext(), home = old._pet.homeXY();
+    await until(() => !old._updates._on.busy(), 15000); // otherwise he rightly waits with the news
+    check('has nothing else to do', !old._updates._on.busy(), bubble()?._label?.text);
     old._updates.check(false); // as by itself, after a minute
     check('offers the new version', await until(card, 8000));
     const [ax, ay] = old._pet.anchorPoint();
