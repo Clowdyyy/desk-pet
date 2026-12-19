@@ -209,7 +209,7 @@ export default class T extends Extension {
         if (global._wtestStarted) // the shell reloads later extensions when one is switched off
             return;
         global._wtestStarted = true;
-        ptr = Clutter.get_default_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
+        ptr = global.stage.context.get_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
         for (const [ms, name, f] of steps) {
             GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
                 log('step ' + name);

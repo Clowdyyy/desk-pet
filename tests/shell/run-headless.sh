@@ -24,6 +24,8 @@ else
 fi
 mkdir -p "$EXT/wtest@clowdy"
 cp "$SCEN" "$EXT/wtest@clowdy/extension.js"
+# without a graphics card the shell switches animations off, and the scenarios look at flights
+echo "import('gi://St').then(m => { const s = m.default.Settings.get(); if (!s.enable_animations) s.uninhibit_animations(); });" >> "$EXT/wtest@clowdy/extension.js"
 echo '{"uuid":"wtest@clowdy","name":"wtest","description":"test driver","shell-version":["48","49","50","51"]}' > "$EXT/wtest@clowdy/metadata.json"
 if [ -n "${FAKES:-}" ]; then # no real sound, network, power or player
     python3 -I "$REPO/tests/shell/fakes.py" "$T"

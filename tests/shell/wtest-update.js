@@ -51,7 +51,7 @@ async function click(a) {
 async function go() {
     await wait(2500);
     Main.overview.hide();
-    ptr = Clutter.get_default_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
+    ptr = global.stage.context.get_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
     ptr.notify_absolute_motion(now(), 400, 500);
     ext()._change({wander: false});
     await wait(1500);

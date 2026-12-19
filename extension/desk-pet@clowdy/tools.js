@@ -167,7 +167,7 @@ export function typeText(text, done) {
             const terminal = TERMINALS.test(`${w.get_wm_class() ?? ''} ${appOf(w)?.get_id() ?? ''}`);
             // in a terminal a line break would run the text as a command: pressing Enter is up to the user
             cb.set_text(St.ClipboardType.CLIPBOARD, terminal ? text.replace(/[\x00-\x1f\x7f]+/g, ' ').trim() : text);
-            _kbd ??= Clutter.get_default_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
+            _kbd ??= global.stage.context.get_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
             const keys = terminal ? [Clutter.KEY_Control_L, Clutter.KEY_Shift_L, Clutter.KEY_v] : [Clutter.KEY_Control_L, Clutter.KEY_v];
             const t = GLib.get_monotonic_time();
             keys.forEach(k => _kbd.notify_keyval(t, k, Clutter.KeyState.PRESSED));
@@ -188,7 +188,7 @@ export function typeText(text, done) {
 let _ptr = null;
 
 export function clickAt(x, y, double = true) {
-    _ptr ??= Clutter.get_default_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
+    _ptr ??= global.stage.context.get_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
     const [ox, oy] = global.get_pointer();
     let t = GLib.get_monotonic_time();
     _ptr.notify_absolute_motion(t, x, y);

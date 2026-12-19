@@ -155,7 +155,7 @@ export default class T extends Extension {
         if (global._wtestStarted)
             return;
         global._wtestStarted = true;
-        global._wtestPtr = Clutter.get_default_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
+        global._wtestPtr = global.stage.context.get_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
         run().catch(e => log(`FAIL scenario: ${e}\n${e.stack}`));
     }
 

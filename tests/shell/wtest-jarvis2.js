@@ -161,7 +161,7 @@ export default class T extends Extension {
         if (global._wtestStarted) // the shell reloads later extensions when one is switched off
             return;
         global._wtestStarted = true;
-        const seat = Clutter.get_default_backend().get_default_seat();
+        const seat = global.stage.context.get_backend().get_default_seat();
         kbd = seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
         ptr = seat.create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
         for (const [ms, name, f] of steps) {

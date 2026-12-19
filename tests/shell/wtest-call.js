@@ -25,7 +25,7 @@ const steps = [
     }],
     [5000, () => {
         const m = Main.layoutManager.monitors[other()];
-        ptr = Clutter.get_default_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
+        ptr = global.stage.context.get_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
         ptr.notify_absolute_motion(GLib.get_monotonic_time(), m.x + 500, m.y + 400);
     }],
     [5600, () => {

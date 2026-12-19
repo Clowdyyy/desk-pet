@@ -7,7 +7,7 @@ import Meta from 'gi://Meta';
 import Cogl from 'gi://Cogl';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import {getPointerWatcher} from 'resource:///org/gnome/shell/ui/pointerWatcher.js';
+import {watchPointer} from './pointer.js';
 import {PetGesture, ClickBurst, flightPath, flightEase, bezier} from './logic.js';
 import {Bob} from './bob.js';
 import {SIZE_PX, OPACITY, GLOW_OPACITY, seasonalHat} from './options.js';
@@ -395,7 +395,7 @@ export class PetActor {
     setGaze(on) {
         on = on && this._settings.gaze;
         if (on && !this._watch) {
-            this._watch = getPointerWatcher().addWatch(200, (x, y) => this._lookAt(x, y));
+            this._watch = watchPointer(200, (x, y) => this._lookAt(x, y));
         } else if (!on && this._watch) {
             this._watch.remove();
             this._watch = null;

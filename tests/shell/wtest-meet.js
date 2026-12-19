@@ -78,7 +78,7 @@ const atHome = () => {
 };
 
 async function go() {
-    const seat = Clutter.get_default_backend().get_default_seat();
+    const seat = global.stage.context.get_backend().get_default_seat();
     ptr = seat.create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
     kbd = seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
     await until(() => ext()?._meeting, 5000);
