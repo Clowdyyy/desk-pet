@@ -24,7 +24,7 @@ else
 fi
 mkdir -p "$EXT/wtest@clowdy"
 cp "$SCEN" "$EXT/wtest@clowdy/extension.js"
-echo '{"uuid":"wtest@clowdy","name":"wtest","description":"test driver","shell-version":["50"]}' > "$EXT/wtest@clowdy/metadata.json"
+echo '{"uuid":"wtest@clowdy","name":"wtest","description":"test driver","shell-version":["48","49","50","51"]}' > "$EXT/wtest@clowdy/metadata.json"
 if [ -n "${FAKES:-}" ]; then # no real sound, network, power or player
     python3 -I "$REPO/tests/shell/fakes.py" "$T"
     PATH="$T/bin:$PATH"
