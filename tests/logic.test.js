@@ -1,8 +1,9 @@
 import GLib from 'gi://GLib';
 import {limitView, detectedAgents, pickFlames, metricView, memoryLeft, cpuTimes, cpuLeft, flightPath, flightEase, bezier, PetGesture, ClickBurst, Nagger, breakDue, nightDue, mealDue, waterDue, eyesDue} from '../extension/desk-pet@clowdy/logic.js';
 import {wantsClipboard, bubbleMs, normalizeAction, actionReply, errorReply, looksLikeKey, keyProblem, splitReminders, pushHistory, fmtMinutes, placeXY, wantsScreen} from '../extension/desk-pet@clowdy/asklogic.js';
-import {quickCommand, quickSay, quickSteps, wordsToNumber} from '../extension/desk-pet@clowdy/quick.js';
+import {clean, quickCommand, quickSay, quickSteps, wordsToNumber} from '../extension/desk-pet@clowdy/quick.js';
 import * as A from '../extension/desk-pet@clowdy/answers.js';
+import {toLatinUz, looksUzbek} from '../extension/desk-pet@clowdy/uzbek.js';
 import {tr, setLang, pickLang} from '../extension/desk-pet@clowdy/i18n.js';
 import {watchFile} from '../extension/desk-pet@clowdy/filewatch.js';
 import {STEPS, isNew, words} from '../extension/desk-pet@clowdy/meeting.js';
@@ -558,6 +559,27 @@ eq([O.serviceOfKey('sk-ant-x'), O.serviceOfKey('sk-or-v1-x'), O.serviceOfKey('sk
         eq(quickSay('time', {date}), 'Сейчас 09:05');
         ok(quickSay('hello', {date, rnd: () => 0}).startsWith('Доброе утро'));
         eq(quickSay('battery', {battery: {level: 50, charging: false}}), 'Батарея 50%');
+    },
+    uzbek_text() {
+        eq(toLatinUz('Ойналарни йиғ'), "oynalarni yig'");
+        eq(toLatinUz('ўн беш'), "o'n besh");
+        eq(toLatinUz("og‘ir"), "og'ir");
+        eq(toLatinUz('Ёпиш ва ечиш'), 'yopish va yechish');
+        eq(toLatinUz('қўшиқ ҳам'), "qo'shiq ham");
+        eq(toLatinUz('маъно'), "ma'no");
+        ok(!looksUzbek('сверни окна'));
+        ok(!looksUzbek('напомни позвонить маме через 10 минут'));
+        ok(!looksUzbek('minimize all windows'));
+        ok(!looksUzbek('перенеси окно на другой экран'));
+        ok(!looksUzbek('поставь таймер на 10 минут'));
+        ok(!looksUzbek('открой телеграм'));
+        ok(looksUzbek('экранни суратга ол'));
+        ok(looksUzbek('ойналарни йиғ'));
+        ok(looksUzbek('телеграмни оч'));
+        ok(looksUzbek("oynalarni yig'"));
+        eq(clean('Асми, ойналарни йиғ', 'Асми'), "oynalarni yig'");
+        eq(clean('Asmi, oynalarni yig‘', 'Асми'), "oynalarni yig'");
+        eq(clean('Асми, сверни окна', 'Асми'), 'сверни окна');
     },
     three_languages() {
         eq(pickLang('auto', ['uz_UZ.UTF-8', 'C']), 'uz');

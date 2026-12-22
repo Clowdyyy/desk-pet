@@ -2,6 +2,7 @@
 // Only whole phrases count, or several of them in a row ("сверни окна и включи музыку"). Anything longer or unclear
 // goes to the AI, so he never half-understands. Pure: tested with gjs -m tests/run.js.
 import {tr} from './i18n.js';
+import {looksUzbek, toLatinUz} from './uzbek.js';
 import {calc, chat, convert, daysUntil, digits, minutesUntil, weekdayOf} from './answers.js';
 
 const CALL = '(?:эй|хей|привет|слушай|окей|ок|hey|hi|hello|okay|ok|listen)';
@@ -35,9 +36,9 @@ const bare = name => plain(name).replace(/[^a-zа-я0-9 ]/g, '');
 
 // one request without its call, politeness and punctuation
 export function clean(text, name = '') {
-    let t = plain(text).replace(/[!?.,;:«»"“”()…|]+/g, ' ').replace(/(\d)\s*%/g, '$1').replace(/\s+/g, ' ').trim();
-    const n = bare(name);
-    if (n)
+    const uz = looksUzbek(text); // Uzbek goes Latin whatever script it came in; Russian stays Cyrillic
+    let t = plain(uz ? toLatinUz(text) : text).replace(/[!?.,;:«»"“”()…|]+/g, ' ').replace(/(\d)\s*%/g, '$1').replace(/\s+/g, ' ').trim();
+    for (const n of new Set([bare(name), bare(toLatinUz(name))].filter(Boolean))) // Асми is also Asmi
         t = t.replace(new RegExp(`^(?:${CALL}\\s+)?${n}(?:\\s+|$)`), '').replace(new RegExp(`\\s+${n}$`), '');
     for (let prev = null; prev !== t;) {
         prev = t;
@@ -259,7 +260,7 @@ function clock(when, text, how) {
     if (!minutes)
         return null;
     const at = new Date(now.getTime() + minutes * 60000), two = n => String(n).padStart(2, '0');
-    return act('set_reminder', {minutes, text: text ? big(text) : how.alarm ? tr('Пора вставать!', 'Time to get up!') : tr('Напоминание', 'Reminder'), at: `${two(at.getHours())}:${two(at.getMinutes())}`, ...how.alarm && {alarm: true}});
+    return act('set_reminder', {minutes, text: text ? big(text) : how.alarm ? tr('Пора вставать!', 'Time to get up!', "Turish vaqti bo'ldi!") : tr('Напоминание', 'Reminder', 'Eslatma'), at: `${two(at.getHours())}:${two(at.getMinutes())}`, ...how.alarm && {alarm: true}});
 }
 
 function power(verb, n, unit) {
@@ -374,19 +375,19 @@ export function quickSay(kind, {date = new Date(), battery = null, rnd = Math.ra
     case 'say':
         return arg;
     case 'time':
-        return tr('Сейчас ', 'It is ') + `${two(date.getHours())}:${two(date.getMinutes())}`;
+        return tr('Сейчас ', 'It is ', 'Soat ') + `${two(date.getHours())}:${two(date.getMinutes())}`;
     case 'date':
-        return date.toLocaleDateString(tr('ru-RU', 'en-GB'), {weekday: 'long', day: 'numeric', month: 'long'}).replace(/^./, c => c.toUpperCase());
+        return date.toLocaleDateString(tr('ru-RU', 'en-GB', 'uz-Latn-UZ'), {weekday: 'long', day: 'numeric', month: 'long'}).replace(/^./, c => c.toUpperCase());
     case 'battery':
-        return battery ? tr(`Батарея ${battery.level}%`, `Battery ${battery.level}%`) + (battery.charging ? tr(', заряжается', ', charging') : '')
-            : tr('Батареи нет: мы от розетки', 'No battery: we are plugged in');
+        return battery ? tr(`Батарея ${battery.level}%`, `Battery ${battery.level}%`, `Batareya ${battery.level}%`) + (battery.charging ? tr(', заряжается', ', charging', ', quvvatlanmoqda') : '')
+            : tr('Батареи нет: мы от розетки', 'No battery: we are plugged in', "Batareya yo'q: rozetkadan ishlayapmiz");
     case 'hello': {
         const h = date.getHours();
-        const part = h < 5 ? tr('Не спится?', 'Cannot sleep?') : h < 12 ? tr('Доброе утро!', 'Good morning!') : h < 18 ? tr('Привет!', 'Hi!') : tr('Добрый вечер!', 'Good evening!');
-        return `${part} ${pick([tr('Чем помочь?', 'What can I do?'), tr('Я тут', 'I am here'), tr('Слушаю тебя', 'I am listening')])}`;
+        const part = h < 5 ? tr('Не спится?', 'Cannot sleep?', 'Uxlolmayapsanmi?') : h < 12 ? tr('Доброе утро!', 'Good morning!', 'Xayrli tong!') : h < 18 ? tr('Привет!', 'Hi!', 'Salom!') : tr('Добрый вечер!', 'Good evening!', 'Xayrli kech!');
+        return `${part} ${pick([tr('Чем помочь?', 'What can I do?', 'Nima yordam kerak?'), tr('Я тут', 'I am here', 'Shu yerdaman'), tr('Слушаю тебя', 'I am listening', 'Seni tinglayapman')])}`;
     }
     case 'thanks':
-        return pick([tr('Всегда пожалуйста!', 'Any time!'), tr('Обращайся!', 'You are welcome!'), '♥']);
+        return pick([tr('Всегда пожалуйста!', 'Any time!', 'Arzimaydi!'), tr('Обращайся!', 'You are welcome!', "Bemalol so'rayver!"), '♥']);
     }
     return chat(kind, {arg, rnd, now: date, name});
 }
