@@ -85,6 +85,16 @@ class UzbekTest(unittest.TestCase):
         self.assertEqual(W.in_script("G'ulom", 'uz'), 'gulom')
         self.assertEqual(W.to_latin_uz('Ойналарни йиғ'), "oynalarni yig'")
 
+    def test_the_default_name_in_uzbek(self):
+        # "Boo" is said "Bu", and the Uzbek model can only write it so
+        self.assertEqual(W.in_script('Boo', 'uz'), 'bu')
+        for words in (['salom', 'bu'], ['hoy', 'bu', 'musiqa', "qo'y"], ['salom', 'bo']):
+            self.assertIsNotNone(W.find_wake(words, 'Boo', ['bo'], lang='uz'), words)
+        # but "bu" also means "this": a phrase that only starts with it does not call him
+        for words in (['bu', 'nima'], ['bu', 'kompyuter', 'sekin'], ['bo', 'ldi']):
+            self.assertIsNone(W.find_wake(words, 'Boo', ['bo'], lang='uz'), words)
+        self.assertEqual(W.learn(['salom', 'bo'], 'Boo', 'uz'), 'bo')
+
     def test_no_model_says_so(self):
         with tempfile.TemporaryDirectory() as d:
             env = {'XDG_DATA_HOME': d, 'PATH': '/usr/bin:/bin'}

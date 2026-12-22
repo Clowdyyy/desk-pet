@@ -82,8 +82,9 @@ def norm(word):
 
 def in_script(name, lang):
     """The name in the letters of the recogniser's language: "Casper" for a Russian model -> "каспер"."""
-    if lang == 'uz':  # the Uzbek model writes Latin
-        return norm(''.join(RU_EN.get(c, c) for c in to_latin_uz(name))).replace('-', '')
+    if lang == 'uz':  # the Uzbek model writes Latin, the Uzbek way: "Boo" is "bu"
+        n = norm(''.join(RU_EN.get(c, c) for c in to_latin_uz(name))).replace('-', '')
+        return n.replace('oo', 'u').replace('ee', 'i').replace('w', 'v')
     n = norm(name)
     if lang == 'ru' and re.search('[a-z]', n):
         return re.sub('sh|ch|zh|th|ph|ck|oo|ee|ya|yu|[a-z]', lambda m: EN_RU.get(m.group(0), ''), n)
@@ -126,13 +127,18 @@ def find_wake(words, name, variants=(), strict=False, lang='ru'):
     name = in_script(name or 'бу', lang) or 'бу'
     if lang == 'uz':
         words = [to_latin_uz(w) for w in words]
-    known = {v for v in map(norm, variants) if len(v) >= 3}
+    sure = {v for v in map(norm, variants) if len(v) >= 3}
+    short = {v for v in map(norm, variants) if len(v) == 2}
     for i in range(-1, len(words)):
         # i = -1: the name opens the phrase ("Асми!", "Асми, открой ютуб"); else after a call word
         call = norm(words[i]) if i >= 0 else ''
         called = call in CALLS
         if i >= 0 and not called and call not in SOFT:
             continue
+        if i < 0 and lang == 'uz' and len(name) < 4:
+            continue  # a short name is often a word ("bu" = "this"): only after a call word
+        # a short way the voice came out ("bo") is trusted after a real call word only
+        known = sure | short if called else sure
         limit = 0.0 if len(name) < 4 else (0.95 + 0.2 * max(0, len(name) - 5) if called and not strict else 0.35 if not call or strict else 0.55)
         joined, best = '', None
         for j in range(i + 1, min(i + 4, len(words))):
