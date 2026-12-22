@@ -4,7 +4,7 @@ import {cpSync, existsSync, mkdirSync, rmSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 
 const here = p => fileURLToPath(new URL(p, import.meta.url));
-export const SHARED = ['sprites.js', 'options.js', 'i18n.js', 'logic.js', 'asklogic.js', 'quick.js', 'answers.js', 'meeting.js', 'uzbek.js'];
+export const SHARED = ['sprites.js', 'options.js', 'i18n.js', 'logic.js', 'asklogic.js', 'quick.js', 'answers.js', 'meeting.js', 'uzbek.js', 'quickuz.js'];
 rmSync(here('dist'), {recursive: true, force: true});
 mkdirSync(here('dist/shared'), {recursive: true});
 cpSync(here('ui'), here('dist'), {recursive: true});

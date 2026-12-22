@@ -98,7 +98,7 @@ export function normalize(raw, language = 'ru') {
         if (typeof v === 'boolean')
             s[key] = !!s[key];
     }
-    s.name = cleanName(s.name) || (language === 'en' ? 'Boo' : 'Бу');
+    s.name = cleanName(s.name) || (language === 'ru' ? 'Бу' : 'Boo');
     s.wakeVariants = Array.isArray(s.wakeVariants) ? s.wakeVariants.filter(v => typeof v === 'string').slice(0, 12) : [];
     s.reminders = Array.isArray(s.reminders) ? s.reminders : [];
     return s;

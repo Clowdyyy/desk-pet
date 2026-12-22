@@ -3,9 +3,10 @@
 // goes to the AI, so he never half-understands. Pure: tested with gjs -m tests/run.js.
 import {tr} from './i18n.js';
 import {looksUzbek, toLatinUz} from './uzbek.js';
+import {fromUzbek, uzParts} from './quickuz.js';
 import {calc, chat, convert, daysUntil, digits, minutesUntil, weekdayOf} from './answers.js';
 
-const CALL = '(?:эй|хей|привет|слушай|окей|ок|hey|hi|hello|okay|ok|listen)';
+const CALL = '(?:эй|хей|привет|слушай|окей|ок|hey|hi|hello|okay|ok|listen|hoy|salom|eshit|qara)';
 const POLITE = /^(?:(?:ну|а|пожалуйста|плиз|давай|можешь|можно|сможешь|будь добр|будь добра|прошу|слушай|хочу|нужно|надо|быстро|быстренько|сейчас|ты|мне|еще|please|can you|could you|would you|just|now)\s+)+|\s+(?:пожалуйста|плиз|please|for me|быстро|сейчас|now)$/g;
 
 // "включить", "включите", "включишь" -> "включи"
@@ -304,7 +305,7 @@ function open(what) {
     return {app, url: site?.[0] ?? null};
 }
 
-function one(t) {
+function rules(t) {
     for (const [re, make] of RULES) {
         const m = re.exec(t), q = m && make(m, t);
         if (q)
@@ -313,17 +314,26 @@ function one(t) {
     return null;
 }
 
-const JOIN = /\s*[,;.!]+\s+(?:(?:и|а|потом|затем|and|then)\s+)*|\s+(?:(?:и|а|and)\s+)?(?:потом|затем|then)\s+|\s+(?:и|and)\s+/;
+// an Uzbek phrase is done as the Russian command it means
+function one(t) {
+    const q = rules(t);
+    if (q || /[а-я]/.test(t))
+        return q;
+    const r = fromUzbek(t);
+    return r ? said(calc(r)) ?? rules(r) : null;
+}
+
+const JOIN = /\s*[,;.!]+\s+(?:(?:и|а|потом|затем|and|then|va)\s+)*|\s+(?:(?:и|а|and)\s+)?(?:потом|затем|then)\s+|\s+(?:и|and|va|so'?ng|(?<!dan )keyin)\s+/;
 const TALK = ['hello', 'thanks', 'mood', 'praise'];
 const steps = q => q.all ?? [q];
 
 // "сверни окна и включи музыку", "открой телеграм и спотифай" -> every part must be clear, or nothing is done
 function several(text, name) {
-    const parts = plain(text).replace(/^\s+|[\s.!?]+$/g, '').split(JOIN).map(p => clean(p, name)).filter(p => p && !/^(пожалуйста|плиз|please)$/.test(p));
+    const parts = plain(looksUzbek(text) ? toLatinUz(text) : text).replace(/^\s+|[\s.!?]+$/g, '').split(JOIN).map(p => clean(p, name)).filter(p => p && !/^(пожалуйста|плиз|please)$/.test(p));
     let list = parts.length > 1 ? parts : null;
     if (!list) { // heard without commas: "сверни окна включи музыку"
         const words = clean(text, name).split(' '), starts = words.flatMap((w, i) => i && isVerb(w) ? [i] : []);
-        list = starts.length ? [0, ...starts].map((s, i, all) => clean(words.slice(s, all[i + 1]).join(' '))) : [];
+        list = starts.length ? [0, ...starts].map((s, i, all) => clean(words.slice(s, all[i + 1]).join(' '))) : uzParts(words.join(' '));
     }
     if (list.length < 2 || list.length > 6)
         return null;
@@ -343,7 +353,7 @@ function several(text, name) {
 }
 
 // a note keeps the words as they were said
-const NOTE = /^(?:запиши|запомни|сделай заметку|добавь (?:в )?заметк[уи]|новая заметка|заметка|note|take a note|make a note|write down)(?: мне| себе| that)?[\s:,.-]+(.{2,500})$/is;
+const NOTE = /^(?:запиши|запомни|сделай заметку|добавь (?:в )?заметк[уи]|новая заметка|заметка|note|take a note|make a note|write down|yozib qo['‘’ʻ]?y|yozib ol|eslab qol|qayd qil)(?: мне| себе| that)?[\s:,.-]+(.{2,500})$/is;
 function note(text, name) {
     const n = bare(name);
     let t = String(text ?? '').trim();

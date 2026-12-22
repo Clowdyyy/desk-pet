@@ -560,6 +560,85 @@ eq([O.serviceOfKey('sk-ant-x'), O.serviceOfKey('sk-or-v1-x'), O.serviceOfKey('sk
         ok(quickSay('hello', {date, rnd: () => 0}).startsWith('Доброе утро'));
         eq(quickSay('battery', {battery: {level: 50, charging: false}}), 'Батарея 50%');
     },
+    uzbek_quick_commands() {
+        // [what was said, what he does]: action name + args, an app, a window, a reply kind, or 'say: <answer>'
+        const UZ_CASES = [
+            ["Asmi, oynalarni yig'", 'window_action', {action: 'minimize', target: 'all'}],
+            ['hoy asmi oynalarini yig', 'window_action', {action: 'minimize', target: 'all'}], // as the ear writes it
+            ['Асми, ойналарни йиғ', 'window_action', {action: 'minimize', target: 'all'}],
+            ['oynalarni qaytar', 'window_action', {action: 'restore', target: 'all'}],
+            ['oynani yop', 'window_action', {action: 'close'}],
+            ['ovozni balandlat', 'volume', {action: 'up'}],
+            ['ovozini balandlatib', 'volume', {action: 'up'}],
+            ['ovozni pasaytir', 'volume', {action: 'down'}],
+            ["ovozni 30 ga qo'y", 'volume', {action: 'set', percent: 30}],
+            ["ovozni o'ttizga qo'y", 'volume', {action: 'set', percent: 30}],
+            ["овозни ўттизга қўй", 'volume', {action: 'set', percent: 30}],
+            ["ovozni o'chir", 'volume', {action: 'mute'}],
+            ["yorqinlikni pasaytir", 'brightness', {action: 'down'}],
+            ["yorqinlikni 70 ga qo'y", 'brightness', {action: 'set', percent: 70}],
+            ["musiqa qo'y", 'media', {action: 'music'}],
+            ['musiqa qoy', 'media', {action: 'music'}],
+            ["мусиқа қўй", 'media', {action: 'music'}],
+            ["pauza", 'media', {action: 'pause'}],
+            ["keyingi qo'shiq", 'media', {action: 'next'}],
+            ['5 daqiqaga taymer', 'timer', {seconds: 300}],
+            ["besh daqiqaga taymer qo'y", 'timer', {seconds: 300}],
+            ["беш дақиқага таймер қўй", 'timer', {seconds: 300}],
+            ["10 daqiqadan keyin choy deb eslat", 'set_reminder', {minutes: 10, text: 'Choy'}],
+            ["bir soatdan keyin onamga qo'ng'iroq qilishni eslat", 'set_reminder', {minutes: 60, text: "Onamga qo'ng'iroq qilish"}],
+            ['skrinshot ol', 'screenshot'],
+            ['ekranni suratga ol', 'screenshot'],
+            ['kompyuterni qulfla', 'lock_screen'],
+            ['компьютерни қулфла', 'lock_screen'],
+            ['kompyuterni o\'chir', 'power', {action: 'shutdown', minutes: 0}],
+            ['sekundomerni yoq', 'stopwatch', {action: 'start'}],
+            ['toj kiy', 'set_look', {part: 'hat', value: 'crown'}],
+            ["ko'zoynak tak", 'set_look', {part: 'face', value: 'glasses'}],
+            ['bu yerga uch', 'move_pet', {place: 'here'}],
+            ['telegramni och', {app: 'Telegram'}],
+            ['телеграмни оч', {app: 'Telegram'}],
+            ['youtubeni och', {url: 'https://www.youtube.com'}],
+            ['yuklanmalarni och', 'open_folder', {folder: 'downloads'}],
+            ['soat necha', {ask: 'time'}],
+            ['batareya qancha', {ask: 'battery'}],
+            ['salom', {ask: 'hello'}],
+            ['rahmat', {ask: 'thanks'}],
+            ['qalaysan', {ask: 'mood'}],
+            ['250 ning 18 foizi', 'say: 45'],
+            ['ikki yuz ellikning o\'n sakkiz foizi qancha', 'say: 45'],
+            ["2 ga 3 ni qo'sh", 'say: 5'],
+            ["12 ni 7 ga ko'paytir", 'say: 84'],
+            ["yozib qo'y: non olish", 'note', {text: 'Non olish'}],
+            ["musiqa qo'y на youtube", null], // mixed languages: the AI
+            ["telegramda azizga yoz uchrashuv bekor", null], // a task, not a command
+        ];
+        for (const [text, want, args] of UZ_CASES) {
+            const q = quickCommand(text, 'Асми');
+            if (want === null)
+                eq(q, null, text);
+            else if (typeof want === 'string' && want.startsWith('say: '))
+                eq(q?.ask === 'say' && String(q.arg), want.slice(5), text);
+            else if (typeof want === 'string') {
+                eq(q?.actions?.[0]?.name, want, text);
+                for (const [k, v] of Object.entries(args ?? {}))
+                    eq(q.actions[0].args[k], v, text);
+                ok(normalizeAction(q.actions[0]), `valid: ${text}`);
+            } else
+                for (const [k, v] of Object.entries(want))
+                    eq(q?.[k], v, text);
+        }
+        const names = t => quickSteps(quickCommand(t, 'Асми')).map(q => q.actions?.[0].name ?? q.app ?? q.window ?? q.ask).join(' ');
+        eq(names("oynalarni yig' va musiqa qo'y"), 'window_action media');
+        eq(names("oynalarni yig' musiqa qo'y"), 'window_action media');
+        eq(names("ovozni balandlat keyin telegramni och"), 'volume Telegram');
+        try {
+            setLang('uz');
+            ok(/Salom|Xayrli/.test(quickSay('hello', {name: 'Asmi'})), 'an Uzbek hello');
+        } finally {
+            setLang('ru');
+        }
+    },
     uzbek_text() {
         eq(toLatinUz('Ойналарни йиғ'), "oynalarni yig'");
         eq(toLatinUz('ўн беш'), "o'n besh");
@@ -604,6 +683,7 @@ eq([O.serviceOfKey('sk-ant-x'), O.serviceOfKey('sk-or-v1-x'), O.serviceOfKey('sk
         for (const row of [...O.SERVICES, ...O.FLAMES])
             eq(row.length, 4, row[0]);
         eq(O.label(O.BEHAVIOUR.lang, 'uz', 'uz'), "O'zbekcha");
+        eq(O.normalize({}, 'uz').name, 'Boo'); // Latin, as the rest of his Uzbek
         eq(O.label(O.LOOK.hat, 'crown', 'uz'), 'Toj');
         eq(O.label(O.LOOK.hat, 'crown', 'en'), 'Crown');
     },
