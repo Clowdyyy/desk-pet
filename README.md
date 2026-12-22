@@ -3,7 +3,7 @@
 <h1 align="center"><img src="data/icon.svg" width="96" alt=""><br> Ghostling</h1>
 
 <p align="center">A small glowing ghost that lives on your Windows, macOS or Linux desktop, keeps you company and does what you ask.<br>
-<a href="README.ru.md">По-русски</a></p>
+<a href="README.ru.md">По-русски</a> · <a href="README.uz.md">O'zbekcha</a></p>
 
 <p align="center"><img src="docs/demo.en.gif" alt="The ghost says hi, flies across the desktop, puts on a wizard hat and turns into a cat" width="800"></p>
 
@@ -80,7 +80,7 @@ He does simple commands by himself. For questions choose an AI in the settings, 
 | **Ollama** | none, everything stays on your computer | on the computer* | depends on the model |
 | **Another server** with an OpenAI-compatible API | if it asks for one | on the computer* | depends on the model |
 
-\* Your computer recognises the speech. On Linux this needs `./install.sh --voice`. On Windows and macOS only Gemini gets the recording, for all the others the computer recognises it.
+\* Your computer recognises the speech. On Linux this needs `./install.sh --voice`. On Windows and macOS only Gemini gets the recording, for all the others the computer recognises it. Uzbek speech on Windows and macOS is understood only by Gemini.
 
 <p align="center"><img src="docs/assistant.en.png" alt="The Assistant page: which AI answers, its key and model" width="440"></p>
 
@@ -98,6 +98,8 @@ What was tested: Gemini and Ollama for real, the others against a test server th
 | "15 percent of 3000", "2 to the power of 10" | "set a timer for 10 minutes", "write down buy milk" |
 | "minimize all windows", "switch to Firefox" | "dark theme", "system status" |
 | "what does this error on the screen mean?" | "find my presentation" |
+
+He speaks English, Russian and Uzbek (choose in the settings) and understands all three, even mixed in one sentence.
 
 Click him to type. On Linux you can also hold him and talk.
 
@@ -145,6 +147,6 @@ The ghost is drawn by code (`sprites.js`), there are no image files. To add a ha
 
 ## Thanks
 
-Voice: [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0), the Russian model by [Alpha Cephei](https://huggingface.co/alphacep/vosk-model-small-streaming-ru) (Apache 2.0), the English model by [Kroko](https://huggingface.co/Banafo/Kroko-ASR) (CC BY-SA). The models are downloaded when you switch the voice on and are not part of this repository.
+Voice: [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0), the Russian model by [Alpha Cephei](https://huggingface.co/alphacep/vosk-model-small-streaming-ru) (Apache 2.0), the English model by [Kroko](https://huggingface.co/Banafo/Kroko-ASR) (CC BY-SA), the Uzbek model and [Vosk](https://github.com/alphacep/vosk-api) by [Alpha Cephei](https://alphacephei.com/vosk/models) (Apache 2.0). The models are downloaded when you switch the voice on and are not part of this repository.
 
 The code is under the [MIT licence](LICENSE). This is a hobby project, not connected with Google, Anthropic, OpenAI, GNOME, Microsoft or Apple.

@@ -602,6 +602,8 @@ eq([O.serviceOfKey('sk-ant-x'), O.serviceOfKey('sk-or-v1-x'), O.serviceOfKey('sk
             ['telegramni och', {app: 'Telegram'}],
             ['телеграмни оч', {app: 'Telegram'}],
             ['youtubeni och', {url: 'https://www.youtube.com'}],
+            ["YouTube'ni och", {url: 'https://www.youtube.com'}], // the apostrophe before an ending, as people write it
+            ["Wi-Fi'ni o'chir", 'wifi', {on: false}],
             ['yuklanmalarni och', 'open_folder', {folder: 'downloads'}],
             ['soat necha', {ask: 'time'}],
             ['batareya qancha', {ask: 'battery'}],

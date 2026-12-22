@@ -60,7 +60,7 @@ const WEAR = {toj: 'корону', "sehrgar qalpog'i": 'шляпу волшеб�
     'nur halqa': 'нимб', shoxlar: 'рожки', kepka: 'кепку', qovoq: 'тыкву', "ko'zoynak": 'очки', "qora ko'zoynak": 'темные очки', monokl: 'монокль', "mo'ylov": 'усы', niqob: 'маску', sharf: 'шарф',
     babochka: 'бабочку', medal: 'медаль', "qo'ng'iroqcha": 'колокольчик', girlyanda: 'гирлянду'};
 const UNITS = {daqiqa: 'минут', soniya: 'секунд', sekund: 'секунд', soat: 'часов'};
-const noun = s => s.replace(/(lar)?i?(ni|ga)$/, '$1'); // "telegramni" -> "telegram", "yuklanmalarni" -> "yuklanmalar"
+const noun = s => s.replace(/'?(lar)?i?(ni|ga)$/, '$1'); // "telegramni" -> "telegram", "yuklanmalarni" -> "yuklanmalar"
 const plainKey = s => s.replace(/'/g, '');
 const lookup = (map, s) => Object.entries(map).find(([k]) => plainKey(k) === plainKey(s))?.[1];
 
@@ -106,7 +106,7 @@ const RULES = [
     [R("kompyuterni (\\d+) (daqiqa|soat)dan (?:keyin|so'ng) o'chir"), m => `выключи компьютер через ${m[1]} ${UNITS[m[2]]}`],
     [R('kompyuterni qayta (?:ishga tushir|yukla)'), 'перезагрузи компьютер'],
     [R('bezovta qilma'), 'не беспокоить'],
-    [R("(wi ?fi|vay ?fay|bluetooth|blyutuz)(?: ?ni)? (yoq|o'chir)"), m => `${m[2] === 'yoq' ? 'включи' : 'выключи'} ${/^b/.test(m[1]) ? 'bluetooth' : 'wifi'}`],
+    [R("(wi[ -]?fi|vay ?fay|bluetooth|blyutuz)(?: ?'?ni)? (yoq|o'chir)"), m => `${m[2] === 'yoq' ? 'включи' : 'выключи'} ${/^b/.test(m[1]) ? 'bluetooth' : 'wifi'}`],
     [R('savatni tozala'), 'очисти корзину'],
     [R('xotira qancha(?: qoldi)?'), 'сколько памяти'],
     [R("diskda qancha joy (?:bor|qoldi)"), 'сколько места'],

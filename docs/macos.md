@@ -14,7 +14,7 @@ Starting together with the computer is in the settings, on the Behaviour page. T
 
 ## Call him by name
 
-Right-click him and switch on **Call by voice**. The first time he downloads a small speech model (24 MB for Russian, 57 MB for English). Then say "Hey, Boo" (or the name you gave him): he flies to your pointer and listens. Say what you want in one go or after a short pause.
+Right-click him and switch on **Call by voice**. The first time he downloads a small speech model (24 MB for Russian and Uzbek, 57 MB for English). In Uzbek the model hears his name and Gemini understands the request, so choose Gemini. Then say "Hey, Boo" (or the name you gave him): he flies to your pointer and listens. Say what you want in one go or after a short pause.
 
 - Only this computer listens, offline. What you say after his name goes to the AI you chose, unless it is a simple command.
 - Does he miss your calls? Choose **Teach me my name** in his menu and say it four times.

@@ -3,7 +3,7 @@
 <h1 align="center"><img src="data/icon.svg" width="96" alt=""><br> Призрачок</h1>
 
 <p align="center">Маленький светящийся призрак, который живёт на рабочем столе Windows, macOS или Linux, составляет компанию и делает то, о чём попросишь.<br>
-<a href="README.md">In English</a></p>
+<a href="README.md">In English</a> · <a href="README.uz.md">O'zbekcha</a></p>
 
 <p align="center"><img src="docs/demo.ru.gif" alt="Призрак здоровается, летит по рабочему столу, надевает шляпу волшебника и превращается в кота" width="800"></p>
 
@@ -80,7 +80,7 @@
 | **Ollama** | не нужен, всё остаётся на компьютере | через компьютер* | зависит от модели |
 | **Другой сервер** с API как у OpenAI | если сервер просит | через компьютер* | зависит от модели |
 
-\* Речь распознаёт сам компьютер. На Linux для этого нужен `./install.sh --voice`. На Windows и macOS запись получает только Gemini, для остальных речь распознаёт компьютер.
+\* Речь распознаёт сам компьютер. На Linux для этого нужен `./install.sh --voice`. На Windows и macOS запись получает только Gemini, для остальных речь распознаёт компьютер. Узбекскую речь на Windows и macOS понимает только Gemini.
 
 <p align="center"><img src="docs/assistant.ru.png" alt="Страница «Помощник»: какой ИИ отвечает, его ключ и модель" width="440"></p>
 
@@ -98,6 +98,8 @@
 | «15 процентов от 3000», «2 в степени 10» | «таймер на 10 минут», «запиши купить молоко» |
 | «сверни все окна», «переключись на Firefox» | «тёмная тема», «как там компьютер» |
 | «что значит эта ошибка на экране?» | «найди мою презентацию» |
+
+Он говорит по-русски, по-английски и по-узбекски (выбери в настройках) и понимает все три языка, даже вперемешку в одной фразе.
 
 Щёлкни по нему, чтобы написать. На Linux можно зажать его и сказать голосом.
 
@@ -145,6 +147,6 @@ npx tauri dev                              # запустить из этой п
 
 ## Спасибо
 
-Голос: [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0), русская модель [Alpha Cephei](https://huggingface.co/alphacep/vosk-model-small-streaming-ru) (Apache 2.0), английская модель [Kroko](https://huggingface.co/Banafo/Kroko-ASR) (CC BY-SA). Модели скачиваются, когда ты включаешь голос, в репозитории их нет.
+Голос: [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0), русская модель [Alpha Cephei](https://huggingface.co/alphacep/vosk-model-small-streaming-ru) (Apache 2.0), английская модель [Kroko](https://huggingface.co/Banafo/Kroko-ASR) (CC BY-SA), узбекская модель и [Vosk](https://github.com/alphacep/vosk-api) от [Alpha Cephei](https://alphacephei.com/vosk/models) (Apache 2.0). Модели скачиваются, когда ты включаешь голос, в репозитории их нет.
 
 Код под [лицензией MIT](LICENSE). Это любительский проект, он не связан с Google, Anthropic, OpenAI, GNOME, Microsoft и Apple.
