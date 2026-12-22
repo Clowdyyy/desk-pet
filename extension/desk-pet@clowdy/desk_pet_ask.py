@@ -48,16 +48,16 @@ HEDGE_S = 3.0       # no answer after this long: ask the next model too, the fir
 
 SERVICE = S.Service()  # who answers; main() takes the choice from the settings
 
-LANG = 'ru'         # language of the pet's own words: 'ru' or 'en' (from the request)
+LANG = 'ru'         # language of the pet's own words: 'ru', 'en' or 'uz' (from the request)
 
 
-def tr(ru, en):
-    return en if LANG == 'en' else ru
+def tr(ru, en, uz=None):
+    return en if LANG == 'en' else (uz or en) if LANG == 'uz' else ru
 
 
 def set_lang(lang):
     global LANG
-    LANG = 'en' if lang == 'en' else 'ru'
+    LANG = lang if lang in ('en', 'uz') else 'ru'
 
 
 TOOLS = [{'functionDeclarations': [

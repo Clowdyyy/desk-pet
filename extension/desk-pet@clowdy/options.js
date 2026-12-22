@@ -1,27 +1,27 @@
-// Everything that can be customised, in one place: [value, Russian, English].
+// Everything that can be customised, in one place: [value, Russian, English, Uzbek].
 // Pure: shared by the shell, the settings window, the assistant and the tests.
 
 export const LOOK = {
-    glow: [['blue', 'Голубой', 'Blue'], ['mint', 'Мятный', 'Mint'], ['lavender', 'Лавандовый', 'Lavender'], ['pink', 'Розовый', 'Pink'],
-        ['gold', 'Золотой', 'Gold'], ['coral', 'Коралловый', 'Coral'], ['lime', 'Лаймовый', 'Lime'], ['cyan', 'Бирюзовый', 'Cyan'],
-        ['white', 'Белый', 'White'], ['violet', 'Фиолетовый', 'Violet']],
-    skin: [['classic', 'Классический', 'Classic'], ['cream', 'Сливочный', 'Cream'], ['mint', 'Мятный', 'Mint'], ['rose', 'Розовый', 'Rose'],
-        ['sky', 'Небесный', 'Sky'], ['lilac', 'Сиреневый', 'Lilac'], ['ember', 'Огненный', 'Ember'], ['midnight', 'Полночь', 'Midnight'],
-        ['slime', 'Слайм', 'Slime'], ['mono', 'Чёрно-белый', 'Mono']],
-    shape: [['ghost', 'Призрак', 'Ghost'], ['cat', 'Котик', 'Cat'], ['drop', 'Капля', 'Drop'], ['jelly', 'Медуза', 'Jelly'], ['bunny', 'Зайка', 'Bunny']],
-    eyes: [['classic', 'Обычные', 'Classic'], ['big', 'Большие', 'Big'], ['dot', 'Точки', 'Dots'], ['star', 'Звёздочки', 'Stars'],
-        ['sleepy', 'Сонные', 'Sleepy'], ['cool', 'Дерзкие', 'Cool']],
-    hat: [['none', 'Без шляпы', 'None'], ['auto', 'По сезону', 'By season'], ['crown', 'Корона', 'Crown'], ['wizard', 'Волшебник', 'Wizard'],
-        ['party', 'Колпак', 'Party hat'], ['santa', 'Новогодняя', 'Santa'], ['beanie', 'Шапка', 'Beanie'], ['tophat', 'Цилиндр', 'Top hat'],
-        ['flower', 'Цветок', 'Flower'], ['bow', 'Бантик', 'Bow'], ['halo', 'Нимб', 'Halo'], ['horns', 'Рожки', 'Horns'],
-        ['cap', 'Кепка', 'Cap'], ['pumpkin', 'Тыква', 'Pumpkin'],
-        ['ushanka', 'Ушанка', 'Ushanka'], ['earmuffs', 'Меховые наушники', 'Earmuffs'], ['antlers', 'Оленьи рога', 'Antlers'], ['elf', 'Колпак эльфа', 'Elf hat'], ['tree', 'Ёлочка', 'Little tree']],
-    face: [['none', 'Ничего', 'None'], ['glasses', 'Очки', 'Glasses'], ['shades', 'Тёмные очки', 'Shades'], ['monocle', 'Монокль', 'Monocle'],
-        ['mustache', 'Усы', 'Mustache'], ['mask', 'Маска', 'Mask']],
-    neck: [['none', 'Ничего', 'None'], ['scarf', 'Шарф', 'Scarf'], ['bowtie', 'Бабочка', 'Bow tie'], ['medal', 'Медаль', 'Medal'], ['bell', 'Колокольчик', 'Bell'],
-        ['knitted', 'Вязаный шарф', 'Knitted scarf'], ['lights', 'Гирлянда', 'Fairy lights']],
-    size: [['small', 'Маленький', 'Small'], ['normal', 'Обычный', 'Normal'], ['large', 'Большой', 'Large'], ['huge', 'Огромный', 'Huge']],
-    opacity: [['ghostly', 'Призрачный', 'Ghostly'], ['normal', 'Обычный', 'Normal'], ['solid', 'Плотный', 'Solid']],
+    glow: [['blue', 'Голубой', 'Blue', 'Havorang'], ['mint', 'Мятный', 'Mint', 'Yalpizrang'], ['lavender', 'Лавандовый', 'Lavender', 'Lavanda'], ['pink', 'Розовый', 'Pink', 'Pushti'],
+        ['gold', 'Золотой', 'Gold', 'Oltin'], ['coral', 'Коралловый', 'Coral', 'Marjon'], ['lime', 'Лаймовый', 'Lime', 'Laym'], ['cyan', 'Бирюзовый', 'Cyan', 'Feruza'],
+        ['white', 'Белый', 'White', 'Oq'], ['violet', 'Фиолетовый', 'Violet', 'Binafsha']],
+    skin: [['classic', 'Классический', 'Classic', 'Klassik'], ['cream', 'Сливочный', 'Cream', 'Qaymoq'], ['mint', 'Мятный', 'Mint', 'Yalpiz'], ['rose', 'Розовый', 'Rose', 'Atirgul'],
+        ['sky', 'Небесный', 'Sky', 'Osmon'], ['lilac', 'Сиреневый', 'Lilac', 'Sirenrang'], ['ember', 'Огненный', 'Ember', 'Olov'], ['midnight', 'Полночь', 'Midnight', 'Yarim tun'],
+        ['slime', 'Слайм', 'Slime', 'Slaym'], ['mono', 'Чёрно-белый', 'Mono', 'Oq-qora']],
+    shape: [['ghost', 'Призрак', 'Ghost', 'Arvoh'], ['cat', 'Котик', 'Cat', 'Mushuk'], ['drop', 'Капля', 'Drop', 'Tomchi'], ['jelly', 'Медуза', 'Jelly', 'Meduza'], ['bunny', 'Зайка', 'Bunny', 'Quyoncha']],
+    eyes: [['classic', 'Обычные', 'Classic', 'Oddiy'], ['big', 'Большие', 'Big', 'Katta'], ['dot', 'Точки', 'Dots', 'Nuqtalar'], ['star', 'Звёздочки', 'Stars', 'Yulduzchalar'],
+        ['sleepy', 'Сонные', 'Sleepy', 'Uyquchan'], ['cool', 'Дерзкие', 'Cool', 'Dadil']],
+    hat: [['none', 'Без шляпы', 'None', 'Bosh kiyimsiz'], ['auto', 'По сезону', 'By season', 'Faslga qarab'], ['crown', 'Корона', 'Crown', 'Toj'], ['wizard', 'Волшебник', 'Wizard', 'Sehrgar'],
+        ['party', 'Колпак', 'Party hat', 'Bayram qalpog\'i'], ['santa', 'Новогодняя', 'Santa', 'Yangi yil'], ['beanie', 'Шапка', 'Beanie', 'To\'qima shapka'], ['tophat', 'Цилиндр', 'Top hat', 'Silindr'],
+        ['flower', 'Цветок', 'Flower', 'Gul'], ['bow', 'Бантик', 'Bow', 'Bant'], ['halo', 'Нимб', 'Halo', 'Nur halqa'], ['horns', 'Рожки', 'Horns', 'Shoxchalar'],
+        ['cap', 'Кепка', 'Cap', 'Kepka'], ['pumpkin', 'Тыква', 'Pumpkin', 'Qovoq'],
+        ['ushanka', 'Ушанка', 'Ushanka', 'Quloqchinli telpak'], ['earmuffs', 'Меховые наушники', 'Earmuffs', 'Mo\'ynali quloqchin'], ['antlers', 'Оленьи рога', 'Antlers', 'Bug\'u shoxlari'], ['elf', 'Колпак эльфа', 'Elf hat', 'Elf qalpog\'i'], ['tree', 'Ёлочка', 'Little tree', 'Archacha']],
+    face: [['none', 'Ничего', 'None', 'Hech narsa'], ['glasses', 'Очки', 'Glasses', 'Ko\'zoynak'], ['shades', 'Тёмные очки', 'Shades', 'Qora ko\'zoynak'], ['monocle', 'Монокль', 'Monocle', 'Monokl'],
+        ['mustache', 'Усы', 'Mustache', 'Mo\'ylov'], ['mask', 'Маска', 'Mask', 'Niqob']],
+    neck: [['none', 'Ничего', 'None', 'Hech narsa'], ['scarf', 'Шарф', 'Scarf', 'Sharf'], ['bowtie', 'Бабочка', 'Bow tie', 'Babochka'], ['medal', 'Медаль', 'Medal', 'Medal'], ['bell', 'Колокольчик', 'Bell', 'Qo\'ng\'iroqcha'],
+        ['knitted', 'Вязаный шарф', 'Knitted scarf', 'To\'qima sharf'], ['lights', 'Гирлянда', 'Fairy lights', 'Girlyanda']],
+    size: [['small', 'Маленький', 'Small', 'Kichik'], ['normal', 'Обычный', 'Normal', 'Oddiy'], ['large', 'Большой', 'Large', 'Katta'], ['huge', 'Огромный', 'Huge', 'Juda katta']],
+    opacity: [['ghostly', 'Призрачный', 'Ghostly', 'Shaffof'], ['normal', 'Обычный', 'Normal', 'Oddiy'], ['solid', 'Плотный', 'Solid', 'Zich']],
 };
 
 export const SIZE_PX = {small: 2, normal: 3, large: 4, huge: 6}; // screen pixels per sprite pixel
@@ -29,17 +29,17 @@ export const GLOW_OPACITY = 170; // of 255, the calm glow: on the desktop and in
 export const OPACITY = {ghostly: 0.6, normal: 0.82, solid: 1};
 
 export const BEHAVIOUR = {
-    bob: [['auto', 'Авто: экономно от батареи', 'Auto: saves battery'], ['smooth', 'Плавно', 'Smooth'], ['eco', 'Экономно', 'Economical'], ['off', 'Не парить', 'Off']],
-    liveliness: [['calm', 'Спокойный', 'Calm'], ['normal', 'Обычный', 'Normal'], ['lively', 'Непоседа', 'Lively']],
-    talk: [['quiet', 'Молчун', 'Quiet'], ['normal', 'Обычный', 'Normal'], ['chatty', 'Болтун', 'Chatty']],
-    lang: [['auto', 'Как в системе', 'Same as the system'], ['ru', 'Русский', 'Русский'], ['en', 'English', 'English']],
-    brain: [['auto', 'Сам решает', 'Decides by itself'], ['fast', 'Быстрее', 'Faster'], ['smart', 'Умнее', 'Smarter']],
+    bob: [['auto', 'Авто: экономно от батареи', 'Auto: saves battery', 'Avto: batareyani tejaydi'], ['smooth', 'Плавно', 'Smooth', 'Ravon'], ['eco', 'Экономно', 'Economical', 'Tejamkor'], ['off', 'Не парить', 'Off', 'Suzmasin']],
+    liveliness: [['calm', 'Спокойный', 'Calm', 'Xotirjam'], ['normal', 'Обычный', 'Normal', 'Oddiy'], ['lively', 'Непоседа', 'Lively', 'Tinib-tinchimas']],
+    talk: [['quiet', 'Молчун', 'Quiet', 'Kamgap'], ['normal', 'Обычный', 'Normal', 'Oddiy'], ['chatty', 'Болтун', 'Chatty', 'Sergap']],
+    lang: [['auto', 'Как в системе', 'Same as the system', 'Tizimdagidek'], ['ru', 'Русский', 'Русский', 'Русский'], ['en', 'English', 'English', 'English'], ['uz', "O'zbekcha", "O'zbekcha", 'O\'zbekcha']],
+    brain: [['auto', 'Сам решает', 'Decides by itself', 'O\'zi hal qiladi'], ['fast', 'Быстрее', 'Faster', 'Tezroq'], ['smart', 'Умнее', 'Smarter', 'Aqlliroq']],
 };
 
-// who answers the questions: [name, Russian, English]; the addresses and models are in desk_pet_services.py
-export const SERVICES = [['gemini', 'Google Gemini', 'Google Gemini'], ['claude', 'Claude', 'Claude'], ['openai', 'OpenAI', 'OpenAI'],
-    ['openrouter', 'OpenRouter', 'OpenRouter'], ['groq', 'Groq', 'Groq'], ['ollama', 'Ollama (на этом компьютере)', 'Ollama (on this computer)'],
-    ['custom', 'Другой, как у OpenAI', 'Another, OpenAI-compatible']];
+// who answers the questions: [name, Russian, English, Uzbek]; the addresses and models are in desk_pet_services.py
+export const SERVICES = [['gemini', 'Google Gemini', 'Google Gemini', 'Google Gemini'], ['claude', 'Claude', 'Claude', 'Claude'], ['openai', 'OpenAI', 'OpenAI', 'OpenAI'],
+    ['openrouter', 'OpenRouter', 'OpenRouter', 'OpenRouter'], ['groq', 'Groq', 'Groq', 'Groq'], ['ollama', 'Ollama (на этом компьютере)', 'Ollama (on this computer)', 'Ollama (shu kompyuterda)'],
+    ['custom', 'Другой, как у OpenAI', 'Another, OpenAI-compatible', 'Boshqa, OpenAI kabi']];
 
 // where to get a key
 export const KEY_URL = {gemini: 'https://aistudio.google.com/apikey', claude: 'https://platform.claude.com/settings/keys',
@@ -56,8 +56,8 @@ export function serviceOfKey(key) {
     return [['claude', /^sk-ant-/], ['openrouter', /^sk-or-/], ['openai', /^sk-/], ['groq', /^gsk_/]].find(([, re]) => re.test(t))?.[0] ?? 'gemini';
 }
 
-export const FLAMES = [['auto', 'Авто', 'Auto'], ['claude', 'Лимит Claude', 'Claude limit'], ['codex', 'Лимит Codex', 'Codex limit'], ['battery', 'Батарея', 'Battery'],
-    ['cpu', 'Процессор', 'CPU'], ['memory', 'Память', 'Memory'], ['disk', 'Диск', 'Disk'], ['off', 'Нет', 'Off']];
+export const FLAMES = [['auto', 'Авто', 'Auto', 'Avto'], ['claude', 'Лимит Claude', 'Claude limit', 'Claude limiti'], ['codex', 'Лимит Codex', 'Codex limit', 'Codex limiti'], ['battery', 'Батарея', 'Battery', 'Batareya'],
+    ['cpu', 'Процессор', 'CPU', 'Protsessor'], ['memory', 'Память', 'Memory', 'Xotira'], ['disk', 'Диск', 'Disk', 'Disk'], ['off', 'Нет', 'Off', 'Yo\'q']];
 
 // key in the settings file for each part of the look (glow was called tint in the first version)
 export const LOOK_KEY = {glow: 'tint', skin: 'skin', shape: 'shape', eyes: 'eyes', hat: 'hat', face: 'face', neck: 'neck', size: 'size', opacity: 'opacity'};
@@ -111,7 +111,7 @@ export function cleanName(n) {
 
 export function label(list, value, language = 'ru') {
     const row = list.find(([k]) => k === value);
-    return row ? row[language === 'en' ? 2 : 1] : String(value);
+    return row ? row[{en: 2, uz: 3}[language] ?? 1] ?? row[2] : String(value);
 }
 
 // hats that come by themselves with "by season"

@@ -559,6 +559,32 @@ eq([O.serviceOfKey('sk-ant-x'), O.serviceOfKey('sk-or-v1-x'), O.serviceOfKey('sk
         ok(quickSay('hello', {date, rnd: () => 0}).startsWith('Доброе утро'));
         eq(quickSay('battery', {battery: {level: 50, charging: false}}), 'Батарея 50%');
     },
+    three_languages() {
+        eq(pickLang('auto', ['uz_UZ.UTF-8', 'C']), 'uz');
+        eq(pickLang('uz', ['ru_RU']), 'uz');
+        eq(pickLang('auto', ['uz_UZ'], 'Асми'), 'ru'); // a Russian name still means Russian
+        eq(pickLang('auto', ['kk_KZ']), 'ru');
+        try {
+            setLang('uz');
+            eq(tr('да', 'yes', 'ha'), 'ha');
+            eq(tr('да', 'yes'), 'yes'); // not translated yet: English, never empty
+            setLang('en');
+            eq(tr('да', 'yes', 'ha'), 'yes');
+            setLang('ru');
+            eq(tr('да', 'yes', 'ha'), 'да');
+        } finally {
+            setLang('ru');
+        }
+        for (const lists of [O.LOOK, O.BEHAVIOUR])
+            for (const [key, rows] of Object.entries(lists))
+                for (const row of rows)
+                    eq(row.length, 4, `${key}.${row[0]}`);
+        for (const row of [...O.SERVICES, ...O.FLAMES])
+            eq(row.length, 4, row[0]);
+        eq(O.label(O.BEHAVIOUR.lang, 'uz', 'uz'), "O'zbekcha");
+        eq(O.label(O.LOOK.hat, 'crown', 'uz'), 'Toj');
+        eq(O.label(O.LOOK.hat, 'crown', 'en'), 'Crown');
+    },
     language() {
         eq(pickLang('auto', ['ru_RU.UTF-8', 'C']), 'ru');
         eq(pickLang('auto', ['de_DE.UTF-8']), 'en');

@@ -60,6 +60,17 @@ class AskTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def test_three_languages(self):
+        try:
+            A.set_lang('uz')
+            self.assertEqual(A.tr('да', 'yes', 'ha'), 'ha')
+            self.assertEqual(A.tr('да', 'yes'), 'yes')
+            A.set_lang('en')
+            self.assertEqual(A.tr('да', 'yes', 'ha'), 'yes')
+        finally:
+            A.set_lang('ru')
+        self.assertEqual(A.tr('да', 'yes', 'ha'), 'да')
+
     def test_build_request_with_tools_and_context(self):
         b = A.build_request({'text': ' привет ', 'name': 'Бу', 'context': {'Время': '12:00', 'Пусто': ''},
                              'history': [{'role': 'user', 'text': 'a'}, {'role': 'model', 'text': 'b'}, {'role': 'x', 'text': 'c'}]})
