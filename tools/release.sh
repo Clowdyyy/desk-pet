@@ -29,7 +29,7 @@ gh run watch "$id" -R $REPO --interval 30 --exit-status >/dev/null
 OUT=$(mktemp -d)
 gh run download "$id" -R $REPO -D "$OUT/in"
 mv "$OUT"/in/*/* "$OUT/"; rm -r "$OUT/in"
-git archive --prefix="Ghostling-$V/" -o "$OUT/Ghostling-$V-linux-gnome.tar.gz" HEAD install.sh uninstall.sh extension data README.md README.ru.md LICENSE
+git archive --prefix="Ghostling-$V/" -o "$OUT/Ghostling-$V-linux-gnome.tar.gz" HEAD install.sh uninstall.sh extension data README.md README.ru.md README.uz.md LICENSE
 
 win="Ghostling-$V-windows-setup.exe" mac="Ghostling-$V-macos-update.tar.gz" linux="Ghostling-$V-linux-gnome.tar.gz"
 for f in "$win" "$mac" "$linux"; do
