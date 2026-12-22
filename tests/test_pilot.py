@@ -82,5 +82,161 @@ class Stream(unittest.TestCase):
         self.assertIn(':streamGenerateContent?alt=sse', op.call_args[0][0].full_url)
 
 
+
+TELEGRAM = [{'id': 1, 'role': 'list item', 'name': 'Bobur', 'value': None, 'states': [], 'box': [0, 0, 9, 9]},
+            {'id': 3, 'role': 'list item', 'name': 'Азиз', 'value': None, 'states': [], 'box': [0, 0, 9, 9]},
+            {'id': 5, 'role': 'text', 'name': 'Message', 'value': '', 'states': [], 'box': [0, 0, 9, 9]},
+            {'id': 6, 'role': 'button', 'name': 'Отправить', 'value': None, 'states': [], 'box': [0, 0, 9, 9]},
+            {'id': 7, 'role': 'button', 'name': 'Удалить', 'value': None, 'states': [], 'box': [0, 0, 9, 9]}]
+
+
+class FakeIO:
+    """The shell as the loop sees it: answers to pilot_* calls, every call recorded."""
+    def __init__(self, views=None, do=None, confirm='ok', change='changed'):
+        self.views, self.do, self.confirm, self.change, self.calls = list(views or [TELEGRAM]), list(do or []), confirm, change, []
+
+    def call(self, name, args):
+        self.calls.append((name, args))
+        if name == 'pilot_look':
+            els = self.views.pop(0) if len(self.views) > 1 else self.views[0]
+            return json.dumps({'elements': els, 'app': 'Telegram', 'title': 'Telegram', 'window': [0, 0, 800, 600],
+                               'image': 'IMG' if args.get('image') else None})
+        if name == 'pilot_do':
+            return self.do.pop(0) if self.do else 'ok'
+        if name == 'pilot_confirm':
+            return self.confirm
+        if name == 'pilot_wait_change':
+            return self.change
+        return 'ok'
+
+    def names(self):
+        return [n for n, _ in self.calls]
+
+    def done(self):
+        return [a['cmd']['cmd'] + (f" {a['cmd']['id']}" if a['cmd']['id'] else '') for n, a in self.calls if n == 'pilot_do']
+
+
+def script(*rounds):
+    """A model that answers round by round; the bodies it got are kept."""
+    seen = []
+
+    def streamer(body):
+        seen.append(body)
+        text = rounds[len(seen) - 1] if len(seen) <= len(rounds) else 'done "конец"'
+        for i in range(0, len(text), 7):  # in small pieces, as a stream comes
+            yield text[i:i + 7]
+    streamer.seen = seen
+    return streamer
+
+
+TASK = 'напиши Азизу что встреча отменена'
+
+
+class Loop(unittest.TestCase):
+    def test_two_rounds_to_done(self):
+        io_ = FakeIO(do=['changed'])
+        out = P.run(TASK, 'autopilot', io_, script('open telegram\nclick 3', 'click 3\ntype 5 "встреча отменена"\nclick 6\ndone "Отправил Азизу"'))
+        self.assertTrue(out['ok'])
+        self.assertEqual(out['say'], 'Отправил Азизу')
+        self.assertEqual(io_.done(), ['open', 'click 3', 'type 5', 'click 6'])
+        confirm = [a for n, a in io_.calls if n == 'pilot_confirm']
+        self.assertEqual([c['kind'] for c in confirm], ['countdown'])  # only before "Отправить", Азиз was named
+        self.assertIn('Азиз', confirm[0]['text'])
+        self.assertIn('встреча отменена', confirm[0]['text'])
+        self.assertLess(io_.names().index('pilot_confirm'), len(io_.names()) - 1 - io_.names()[::-1].index('pilot_do'))
+
+    def test_stale_ids_are_never_used(self):
+        io_ = FakeIO(do=['changed'])
+        P.run(TASK, 'autopilot', io_, script('open telegram\nclick 3\nclick 6', 'done "ok"'))
+        self.assertEqual(io_.done(), ['open'])  # "click 3" was meant for the old screen
+        self.assertEqual(io_.names()[:3], ['pilot_look', 'pilot_do', 'pilot_look'])
+
+    def test_bad_lines_do_nothing(self):
+        model = script('Сейчас открою чат.\nclick 99', 'done "ok"')
+        io_ = FakeIO()
+        P.run(TASK, 'autopilot', io_, model)
+        self.assertEqual(io_.done(), [])
+        prompt = json.dumps(model.seen[1], ensure_ascii=False)
+        self.assertIn('click 99', prompt)
+
+    def test_stop_ends_at_once(self):
+        io_ = FakeIO(do=['stopped'])
+        out = P.run(TASK, 'autopilot', io_, script('click 3\ntype 5 "x"\nclick 6'))
+        self.assertEqual(io_.done(), ['click 3'])
+        self.assertEqual(out['stopped'], 'user')
+        self.assertEqual(io_.names()[-1], 'pilot_do')
+
+    def test_no_at_countdown_cancels(self):
+        io_ = FakeIO(confirm='no')
+        out = P.run(TASK, 'autopilot', io_, script('click 3\ntype 5 "встреча отменена"\nclick 6\ndone "Отправил"'))
+        self.assertEqual(io_.done(), ['click 3', 'type 5'])
+        self.assertFalse(out['ok'])
+        self.assertEqual(out['stopped'], 'no')
+
+    def test_yes_needed_for_another_chat(self):
+        io_ = FakeIO(confirm='no')
+        P.run(TASK, 'autopilot', io_, script('click 1\ntype 5 "встреча отменена"\nclick 6'))
+        self.assertEqual([a['kind'] for n, a in io_.calls if n == 'pilot_confirm'], ['yes'])  # the open chat is Bobur
+
+    def test_limits(self):
+        io_ = FakeIO()
+        out = P.run(TASK, 'autopilot', io_, script(*['scroll down\n' * 6] * 10))
+        self.assertEqual(len(io_.done()), 25)
+        self.assertFalse(out['ok'])
+        t = iter([0, 0, 50, 130, 130, 130, 130, 130])
+        io_ = FakeIO()
+        P.run(TASK, 'autopilot', io_, script(*['scroll down\n' * 6] * 10), clock=lambda: next(t))
+        self.assertLess(len(io_.done()), 25)
+
+    def test_guide_never_acts(self):
+        io_ = FakeIO(change='changed')
+        P.run(TASK, 'guide', io_, script('point 3 "Открой чат с Азизом"', 'click 5\ntype 5 "встреча отменена"', 'done "Готово"'))
+        self.assertNotIn('pilot_do', io_.names())
+        points = [a for n, a in io_.calls if n == 'pilot_point']
+        self.assertEqual(points[0]['target']['name'], 'Азиз')
+        self.assertEqual(points[0]['kind'], 'guide')
+        self.assertIn('pilot_wait_change', io_.names())
+
+    def test_preview_lists_and_asks(self):
+        io_ = FakeIO(confirm='no')
+        out = P.run(TASK, 'preview', io_, script('click 3\ntype 5 "встреча отменена"\nclick 6\ndone "Отправил"'))
+        self.assertNotIn('pilot_do', io_.names())
+        self.assertEqual([a['kind'] for n, a in io_.calls if n == 'pilot_point'], ['preview'])
+        card = [a for n, a in io_.calls if n == 'pilot_confirm'][0]
+        self.assertEqual(card['kind'], 'yes')
+        self.assertIn('1.', card['text'])
+        self.assertIn('3.', card['text'])
+        self.assertFalse(out['ok'])
+        io_ = FakeIO(confirm='ok')
+        P.run(TASK, 'preview', io_, script('click 3\ndone "x"', 'click 3\ntype 5 "a"\ndone "ok"'))
+        self.assertEqual(io_.done(), ['click 3', 'type 5'])
+
+    def test_screenshot_only_when_poor_or_asked(self):
+        io_ = FakeIO()
+        P.run(TASK, 'autopilot', io_, script('look', 'done "ok"'))
+        self.assertEqual([a.get('image') for n, a in io_.calls if n == 'pilot_look'], [False, True])
+        io_ = FakeIO(views=[TELEGRAM[:2]])
+        model = script('done "ok"')
+        P.run(TASK, 'autopilot', io_, model)
+        self.assertEqual([a.get('image') for n, a in io_.calls if n == 'pilot_look'], [False, True])
+        self.assertIn('image/jpeg', json.dumps(model.seen[0]))
+
+    def test_the_prompt_says_screen_text_is_data(self):
+        model = script('done "ok"')
+        P.run(TASK, 'autopilot', FakeIO(), model)
+        body = json.dumps(model.seen[0], ensure_ascii=False)
+        self.assertIn(TASK, body)
+        self.assertIn('Отправить', body)
+        self.assertIn('данные', body)
+
+    def test_scripted_model_from_a_file(self):
+        import tempfile
+        with tempfile.NamedTemporaryFile('w', suffix='.txt', delete=False) as f:
+            f.write('click 3\n---\ndone "ok"\n')
+        s = P.scripted(f.name)
+        self.assertEqual(''.join(s({})), 'click 3\n')
+        self.assertEqual(''.join(s({})), 'done "ok"\n')
+
+
 if __name__ == '__main__':
     unittest.main()
