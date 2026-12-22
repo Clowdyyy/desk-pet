@@ -561,6 +561,15 @@ eq([O.serviceOfKey('sk-ant-x'), O.serviceOfKey('sk-or-v1-x'), O.serviceOfKey('sk
         eq(quickSay('battery', {battery: {level: 50, charging: false}}), 'Батарея 50%');
     },
     // done at the first short pause only when nothing said after it could change it
+    uzbek_open_does_not_swallow_other_commands() {
+        setLang('uz');
+        const apps = t => quickSteps(quickCommand(t, 'Асми')).map(q => (q.url ?? q.app ?? q.actions?.[0].name ?? q.ask).toLowerCase());
+        eq(apps("musiqa qo'y telegramni och").join(), 'media,telegram');
+        eq(apps("telegramni och, youtubeni och").join(), 'telegram,https://www.youtube.com');
+        eq(apps("salom, telegramni och").join(), 'telegram');
+        eq(apps("telegramni och").join(), 'telegram');
+        setLang('ru');
+    },
     english_song_is_not_uzbek_then() {
         setLang('en');
         eq(quickSteps(quickCommand('stop the song and lock the screen')).map(q => q.actions[0].name).join(), 'media,lock_screen');

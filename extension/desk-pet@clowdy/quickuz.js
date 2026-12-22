@@ -152,9 +152,9 @@ const RULES = [
     [R('internetda (.{2,80}) (?:qidir|top)'), m => `загугли ${m[1]}`],
     [R("([a-z0-9' .-]{2,30}?) (?:och|ishga tushir)(?:ing)?"), m => {
         const what = noun(m[1]), folder = lookup(FOLDERS, what) ?? lookup(FOLDERS, m[1]);
-        return / (?:va|ham)( |$)/.test(` ${what} `) ? null : `открой ${folder ?? APPS[plainKey(what)] ?? what}`;
+        return / (?:va|ham)( |$)/.test(` ${what} `) || mixed(m[1]) ? null : `открой ${folder ?? APPS[plainKey(what)] ?? what}`;
     }],
-    [R("([a-z0-9' .-]{2,30}?)ni yop(?:ing)?"), m => `закрой ${APPS[plainKey(m[1])] ?? m[1]}`],
+    [R("([a-z0-9' .-]{2,30}?)ni yop(?:ing)?"), m => mixed(m[1]) ? null : `закрой ${APPS[plainKey(m[1])] ?? m[1]}`],
 ];
 
 // Uzbek verbs end a request: "oynalarni yig' musiqa qo'y" is two
@@ -162,6 +162,10 @@ const VERB = /^(yig'?|yop|och|qo'?y|yoq|o'?chir|qil|kiy|tak|balandlat|pasaytir|q
 
 // the ear often writes a past or "-ib" form of the last verb: "balandlatdi" for "balandlat"
 const plainVerb = t => t.replace(/(\S+?)(?:di|dik|ib)$/, (w, stem) => VERB.test(stem) ? stem : w);
+
+// a name that holds another request or a greeting ("musiqa qo'y telegram", "salom telegram"): not one app
+const GREET = /^(salom|hoy|assalomu|alaykum|eshit|qara|iltimos)$/;
+const mixed = name => name.split(/[ ,]+/).some(w => VERB.test(w) || GREET.test(w));
 
 // the Russian command an Uzbek phrase means, or null
 export function fromUzbek(text) {
