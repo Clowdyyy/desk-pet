@@ -288,6 +288,34 @@ def post(model, key, body):
         return json.load(resp)
 
 
+STREAM = 'https://generativelanguage.googleapis.com/v1beta/models/{model}:streamGenerateContent?alt=sse'
+
+
+def stream(model, key, body):
+    """The answer's text in pieces as the model writes it (Gemini); other services give it whole, once."""
+    if not SERVICE.gemini:
+        text, _ = parse_response(SERVICE.post(model, key, body))
+        if text:
+            yield text
+        return
+    body = {k: v for k, v in body.items() if not k.startswith('_')}
+    r = urllib.request.Request(STREAM.format(model=model), data=json.dumps(body).encode(), method='POST',
+                               headers={'Content-Type': 'application/json', 'x-goog-api-key': key})
+    with urllib.request.urlopen(r, timeout=TIMEOUT) as resp:
+        for raw in resp:
+            line = raw.decode('utf-8', 'replace').strip()
+            if not line.startswith('data:'):
+                continue
+            try:
+                event = json.loads(line[5:])
+            except ValueError:
+                continue
+            for cand in (event.get('candidates') or [])[:1]:
+                for part in (cand.get('content') or {}).get('parts') or []:
+                    if part.get('text') and not part.get('thought'):
+                        yield part['text']
+
+
 def _health():
     try:
         h = json.loads(HEALTH.read_text())
