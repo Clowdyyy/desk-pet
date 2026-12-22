@@ -29,6 +29,7 @@ import desk_pet_ask as A  # noqa: E402
 from desk_pet_ask import tr  # noqa: E402
 from desk_pet_audio import audio_output  # noqa: E402
 from desk_pet_safety import is_read_only, is_secret  # noqa: E402
+import desk_pet_pilot as P  # noqa: E402
 
 HOME = Path.home()
 MAX_STEPS = 7
@@ -102,9 +103,30 @@ FEW_TOOLS = {'open_app', 'open_url', 'web_search', 'find_file', 'set_reminder', 
              'list_dir', 'list_windows', 'type_text'}
 
 
-def all_tools():
-    tools = A.TOOLS[0]['functionDeclarations'] + AGENT_TOOLS
-    return [{'functionDeclarations': [t for t in tools if t['name'] in FEW_TOOLS] if A.SERVICE.small else tools}]
+PILOT_TOOL = {'name': 'do_on_screen', 'description': 'Do a task in the windows on the screen with the mouse and keyboard, step by step, like a person: '
+              'open a chat and write to someone, find a button and press it, fill a form, find something in an app. Use it for any task that needs '
+              'more than one click in a program, instead of doing it in parts with open_app / type_text. The task in the user\'s own words and language, '
+              'with every name and text exactly as they said it.',
+              'parameters': {'type': 'object', 'properties': {'task': {'type': 'string', 'description': 'The whole task, e.g. "напиши Азизу в телеграме что встреча отменена"'}},
+                             'required': ['task']}}
+GUIDE_WORDS = re.compile(r"покажи,?\s+(куда|где|как)|подскажи,?\s+(куда|где|как)|show me (where|how)|where (do|should) i (click|press)|"
+                         r"qayer(ni|ga|da)\b.*ko'rsat|qanday\b.*ko'rsat|ko'rsat\b.*qayer", re.I)
+PREVIEW_WORDS = re.compile(r"что бы ты сделал|что ты (бы )?(сделаешь|будешь делать)|какой (у тебя )?план|what would you do|what is your plan|"
+                           r"nima qilarding|nima qilar eding|rejang qanday", re.I)
+
+
+def hands_for(text, default):
+    '''Who does the steps this time: a phrase in the request beats the setting.'''
+    if GUIDE_WORDS.search(text or ''):
+        return 'guide'
+    if PREVIEW_WORDS.search(text or ''):
+        return 'preview'
+    return default if default in ('autopilot', 'guide', 'preview') else 'autopilot'
+
+
+def all_tools(pilot=False):
+    tools = A.TOOLS[0]['functionDeclarations'] + AGENT_TOOLS + ([PILOT_TOOL] if pilot else [])
+    return [{'functionDeclarations': [t for t in tools if t['name'] in FEW_TOOLS | {'do_on_screen'}] if A.SERVICE.small else tools}]
 
 
 AGENT_PROMPT = (
@@ -393,13 +415,17 @@ def run(req, io, poster=A.post):
         if mine:
             return mine
 
+    pilot = bool(req.get('autopilot'))
     body = A.build_request(req)
     if one_go and req.get('local_text'):
         body['contents'][-1]['parts'].append({'text': f'(Черновая запись этих слов, в ней бывают ошибки: «{str(req["local_text"])[:300]}»)'})
     strict = A.SERVICE.gemini and 'tools' in body
     if 'tools' in body:  # no tools at all with a screenshot or the clipboard attached
-        body['tools'] = all_tools()
+        body['tools'] = all_tools(pilot)
         body['system_instruction']['parts'][0]['text'] += '\n\n' + AGENT_PROMPT
+        if pilot:
+            body['system_instruction']['parts'][0]['text'] += ('\nЗадачу в окнах программ, где нужно несколько кликов (написать кому-то в чат, найти и нажать, '
+                                                               'заполнить), отдай целиком в do_on_screen, слова и имена — как сказал человек.')
     if strict:
         body['tools'], body['toolConfig'] = with_tool(body['tools'], reply_tool(one_go)), ANY
     done_actions, say, model, private = [], '', '', bool(req.get('clipboard') or req.get('image_path'))
@@ -432,7 +458,7 @@ def run(req, io, poster=A.post):
                 return mine
         if not work and step == 0 and 'tools' in body and A.S.can_force(models[0]) and A.is_empty_promise(asked, say):
             # a command answered with words only: ask again, now only deeds count (or an honest "I cannot")
-            again = {**body, 'tools': with_tool(all_tools(), CANNOT), 'toolConfig': ANY}
+            again = {**body, 'tools': with_tool(all_tools(pilot), CANNOT), 'toolConfig': ANY}
             if one_go and heard:  # the words are known by now, the sound is not needed again
                 again['contents'] = body['contents'][:-1] + [{'role': 'user', 'parts': [{'text': heard}]}]
             data2, model2 = A.call_models(again, key, poster, models)
@@ -457,6 +483,12 @@ def run(req, io, poster=A.post):
             bad = False
             if name == 'reply':
                 result = 'ok'
+            elif name == 'do_on_screen' and pilot:
+                task = str(args.get('task') or asked or '').strip()
+                out = P.run(task, hands_for(asked or task, req.get('hands')), io, request=asked or task)
+                done_actions.append({'name': name, 'args': args, 'result': clip(out.get('say') or '', 300), **({} if out.get('ok') else {'failed': True})})
+                return {'ok': True, 'say': out.get('say') or '', 'heard': heard, 'actions': done_actions, 'model': model,
+                        **({} if out.get('ok') else {'failed': True})}
             elif name == 'look_at_screen':
                 io.status(status_text(name))
                 result, image = look(io)

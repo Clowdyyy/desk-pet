@@ -201,3 +201,60 @@ class FilesTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class AutopilotTest(unittest.TestCase):
+    def tools_offered(self, req):
+        bodies = []
+
+        def poster(model, key, body):
+            bodies.append(body)
+            return reply({'text': 'ok'})
+        G.run(req, FakeIO(), poster)
+        return [f['name'] for f in bodies[0]['tools'][0]['functionDeclarations']]
+
+    def test_tool_offered_only_when_on(self):
+        self.assertNotIn('do_on_screen', self.tools_offered({'text': 'напиши Азизу'}))
+        self.assertIn('do_on_screen', self.tools_offered({'text': 'напиши Азизу', 'autopilot': True}))
+
+    def test_prompt_tells_when_to_use_it(self):
+        bodies = []
+
+        def poster(model, key, body):
+            bodies.append(body)
+            return reply({'text': 'ok'})
+        G.run({'text': 'напиши Азизу', 'autopilot': True}, FakeIO(), poster)
+        self.assertIn('do_on_screen', bodies[0]['system_instruction']['parts'][0]['text'])
+
+    def test_do_on_screen_runs_the_pilot(self):
+        got = []
+
+        def pilot(task, mode, io, **kw):
+            got.append((task, mode, kw))
+            return {'ok': True, 'say': 'Отправил Азизу', 'steps': 4, 'stopped': None}
+        bodies = []
+
+        def poster(model, key, body):
+            bodies.append(body)
+            return reply(fcall('do_on_screen', {'task': 'напиши Азизу в телеграме что встреча отменена'}))
+        orig = G.P.run
+        G.P.run = pilot
+        try:
+            out = G.run({'text': 'напиши Азизу в телеграме что встреча отменена', 'autopilot': True, 'hands': 'autopilot'}, FakeIO(), poster)
+        finally:
+            G.P.run = orig
+        self.assertEqual(len(bodies), 1)  # the pilot's own words are the answer: no second request
+        self.assertEqual(got[0][:2], ('напиши Азизу в телеграме что встреча отменена', 'autopilot'))
+        self.assertEqual(out['say'], 'Отправил Азизу')
+        self.assertTrue(out['ok'])
+
+    def test_phrase_overrides_mode(self):
+        m = G.hands_for
+        self.assertEqual(m('покажи, куда нажать, чтобы отправить фото', 'autopilot'), 'guide')
+        self.assertEqual(m('show me where to click to send a photo', 'autopilot'), 'guide')
+        self.assertEqual(m("rasm yuborish uchun qayerni bosishni ko'rsat", 'autopilot'), 'guide')
+        self.assertEqual(m('что бы ты сделал, чтобы написать Азизу?', 'autopilot'), 'preview')
+        self.assertEqual(m('what would you do to message Aziz', 'autopilot'), 'preview')
+        self.assertEqual(m("Azizga yozish uchun nima qilarding", 'autopilot'), 'preview')
+        self.assertEqual(m('напиши Азизу', 'guide'), 'guide')
+        self.assertEqual(m('напиши Азизу', 'nonsense'), 'autopilot')

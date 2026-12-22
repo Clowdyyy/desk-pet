@@ -207,8 +207,8 @@ def scripted(path):
     return streamer
 
 
-def run(task, mode, io, streamer=None, clock=time.monotonic):
-    """Do the task on screen. -> {'ok', 'say', 'steps', 'stopped': None | 'user' | 'no' | 'limit'}"""
+def run(task, mode, io, streamer=None, clock=time.monotonic, request=None):
+    """Do the task on screen; request = the user's own words, the only thing that can name a chat or a site. -> {'ok', 'say', 'steps', 'stopped': None | 'user' | 'no' | 'limit'}"""
     if streamer is None:
         script = os.environ.get('DESK_PET_PILOT_SCRIPT')
         streamer = scripted(script) if script else model_stream
@@ -277,7 +277,7 @@ def run(task, mode, io, streamer=None, clock=time.monotonic):
                     cmd = {**cmd, 'cmd': 'click'}
                 if c == 'type':
                     state['last_text'] = cmd['text']
-                level, reason = G.gate(cmd, target, task, state)
+                level, reason = G.gate(cmd, target, request or task, state)
                 if level != 'run':
                     r = io.call('pilot_confirm', {'kind': level, 'text': card(reason, cmd, target, state), 'seconds': COUNTDOWN_S})
                     if r != 'ok':
