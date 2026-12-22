@@ -127,37 +127,38 @@ def audio_output(args, tr, objs=None, run=_run):
     objs = dump() if objs is None else objs
     outs = outputs(objs)
     if not outs:
-        return tr('Не вижу звуковых устройств.', 'I see no sound devices.')
+        return tr('Не вижу звуковых устройств.', 'I see no sound devices.', "Ovoz qurilmalarini ko'rmayapman.")
     devices = {o['id']: o for o in objs if str(o.get('type', '')).endswith(':Device')}
 
     def mode(o):
         act = profiles(devices[o['device']])[1] if o['device'] in devices else None
         if not o['bluetooth'] or not act:
             return ''
-        return tr(', режим звонка (handsfree, звук глухой)', ', call mode (handsfree, muffled)') if 'head' in act \
-            else tr(', режим музыки (стерео)', ', music mode (stereo)')
-    names = '; '.join(o['title'] + (tr(' — сейчас звук здесь', ' — in use') if o['default'] else '') + mode(o) for o in outs)
+        return tr(', режим звонка (handsfree, звук глухой)', ', call mode (handsfree, muffled)', ", qo'ng'iroq rejimi (handsfree, ovoz bo'g'iq)") if 'head' in act \
+            else tr(', режим музыки (стерео)', ', music mode (stereo)', ', musiqa rejimi (stereo)')
+    names = '; '.join(o['title'] + (tr(' — сейчас звук здесь', ' — in use', ' — hozir ovoz shu yerda') if o['default'] else '') + mode(o) for o in outs)
     if args.get('action') != 'set':
         return names
     want = str(args.get('device') or '').strip()
     target = find_output(want, outs) if want else \
         next((o for o in outs if o['default'] and o['bluetooth']), None) or next((o for o in outs if o['bluetooth']), None)
     if not target:
-        return tr(f'Не нашёл «{want}». Есть: {names}', f'No device like "{want}". There are: {names}')
+        return tr(f'Не нашёл «{want}». Есть: {names}', f'No device like "{want}". There are: {names}', f"«{want}» topilmadi. Bor: {names}")
     said = []
     if args.get('quality') in ('music', 'call') and target['device'] in devices:
         prof = pick_profile(profiles(devices[target['device']])[0], args['quality'])
         if prof and run('wpctl', 'set-profile', str(target['device']), str(prof['index'])):
             said.append(tr('режим музыки' if args['quality'] == 'music' else 'режим звонка',
-                           'music mode' if args['quality'] == 'music' else 'call mode'))
+                           'music mode' if args['quality'] == 'music' else 'call mode', 'musiqa rejimi' if args['quality'] == 'music' else "qo'ng'iroq rejimi"))
     if not target['default']:
         if not run('wpctl', 'set-default', str(target['id'])):
-            return tr('Не получилось переключить звук.', 'Could not switch the sound.')
-    return tr('Звук: ', 'Sound: ') + ', '.join([target['title']] + said)
+            return tr('Не получилось переключить звук.', 'Could not switch the sound.', "Ovozni almashtira olmadim.")
+    return tr('Звук: ', 'Sound: ', 'Ovoz: ') + ', '.join([target['title']] + said)
 
 
-# the shell switches by itself ("звук на наушники"): python3 desk_pet_audio.py <ru|en> <device> -> "ok" or "bad", then the text
+# the shell switches by itself ("звук на наушники"): python3 desk_pet_audio.py <ru|en|uz> <device> -> "ok" or "bad", then the text
 if __name__ == '__main__' and len(sys.argv) == 3:
-    text = audio_output({'action': 'set', 'device': sys.argv[2]}, lambda ru, en: en if sys.argv[1] == 'en' else ru)
-    print('ok' if text.startswith(('Звук: ', 'Sound: ')) else 'bad')
+    text = audio_output({'action': 'set', 'device': sys.argv[2]},
+                        lambda ru, en, uz=None: en if sys.argv[1] == 'en' else (uz or en) if sys.argv[1] == 'uz' else ru)
+    print('ok' if text.startswith(('Звук: ', 'Sound: ', 'Ovoz: ')) else 'bad')
     print(text)

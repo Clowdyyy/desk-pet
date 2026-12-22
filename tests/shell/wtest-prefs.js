@@ -9,7 +9,7 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 const OUT = GLib.getenv('WTEST_OUT');
 const log = m => console.log('wtest: ' + m);
 const ext = () => Main.extensionManager.lookup('desk-pet@clowdy')?.stateObj;
-const win = () => global.get_window_actors().map(a => a.meta_window).find(w => /ghostling|призрачок/i.test(w.title ?? ''));
+const win = () => global.get_window_actors().map(a => a.meta_window).find(w => /ghostling|призрачок|arvohcha/i.test(w.title ?? ''));
 const t = () => GLib.get_monotonic_time();
 let ptr;
 function shot(name) {

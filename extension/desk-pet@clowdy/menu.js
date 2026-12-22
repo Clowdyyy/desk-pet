@@ -6,8 +6,8 @@ import {LOOK, LOOK_KEY, label} from './options.js';
 import {tr, lang} from './i18n.js';
 import {MENU} from './meeting.js';
 
-const PARTS = [['glow', 'Свечение', 'Glow'], ['skin', 'Цвет тела', 'Body colour'], ['shape', 'Облик', 'Shape'], ['hat', 'Шляпа', 'Hat'],
-    ['face', 'На лицо', 'Face'], ['neck', 'На шею', 'Neck'], ['size', 'Размер', 'Size']];
+const PARTS = [['glow', 'Свечение', 'Glow', 'Nur'], ['skin', 'Цвет тела', 'Body colour', 'Tana rangi'], ['shape', 'Облик', 'Shape', 'Shakl'], ['hat', 'Шляпа', 'Hat', 'Bosh kiyim'],
+    ['face', 'На лицо', 'Face', 'Yuzga'], ['neck', 'На шею', 'Neck', "Bo'yinga"], ['size', 'Размер', 'Size', "O'lcham"]];
 
 // on: {look({key: value}), random(), toggle(key, val), ask(), train(), pasteKey(), settings(), hide(), update(), news(), meet()}
 export class PetMenu {
@@ -33,14 +33,14 @@ export class PetMenu {
         const on = this._on, s = this._s;
         this._lang = lang();
         this.menu.removeAll();
-        this._item(tr('Спросить…  (или просто щёлкни по мне)', 'Ask…  (or just click me)'), () => on.ask());
+        this._item(tr('Спросить…  (или просто щёлкни по мне)', 'Ask…  (or just click me)', "So'rash…  (yoki shunchaki ustimga bos)"), () => on.ask());
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
         this._choices = {};
-        const look = new PopupMenu.PopupSubMenuMenuItem(tr('Внешность', 'Look'));
+        const look = new PopupMenu.PopupSubMenuMenuItem(tr('Внешность', 'Look', "Ko'rinish"));
         this.menu.addMenuItem(look);
-        this._item(tr('Удиви меня!', 'Surprise me!'), () => on.random(), look.menu);
-        for (const [part, ru, en] of PARTS) {
+        this._item(tr('Удиви меня!', 'Surprise me!', 'Meni hayron qoldir!'), () => on.random(), look.menu);
+        for (const [part, ru, en, uz] of PARTS) {
             // one line per part: every click tries the next one, the name shows what is on now
             const it = new PopupMenu.PopupMenuItem('');
             it.activate = () => { // stays open while choosing
@@ -50,24 +50,24 @@ export class PetMenu {
                 this.sync();
             };
             look.menu.addMenuItem(it);
-            this._choices[part] = {it, title: tr(ru, en)};
+            this._choices[part] = {it, title: tr(ru, en, uz)};
         }
 
         this._switches = {};
-        for (const [key, ru, en] of [['onTop', 'Поверх окон', 'Above windows'], ['wander', 'Летать по экрану', 'Fly around'],
-            ['orbs', 'Огоньки', 'Flames'], ['wake', 'Звать голосом', 'Call by voice']]) {
-            const sw = new PopupMenu.PopupSwitchMenuItem(tr(ru, en), !!s[key]);
+        for (const [key, ru, en, uz] of [['onTop', 'Поверх окон', 'Above windows', 'Oynalar ustida'], ['wander', 'Летать по экрану', 'Fly around', "Ekran bo'ylab uchish"],
+            ['orbs', 'Огоньки', 'Flames', 'Olovchalar'], ['wake', 'Звать голосом', 'Call by voice', 'Ovoz bilan chaqirish']]) {
+            const sw = new PopupMenu.PopupSwitchMenuItem(tr(ru, en, uz), !!s[key]);
             this._switches[key] = sw;
             sw.connect('toggled', (i, v) => on.toggle(key, v));
             this.menu.addMenuItem(sw);
         }
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-        this._train = this._item(tr('Научить меня моему имени', 'Teach me my name'), () => on.train());
-        this._key = this._item(tr('Вставить ключ ИИ из буфера', 'Paste the AI key'), () => on.pasteKey());
-        this._item(tr('Настройки…', 'Settings…'), () => on.settings());
+        this._train = this._item(tr('Научить меня моему имени', 'Teach me my name', "Menga ismimni o'rgat"), () => on.train());
+        this._key = this._item(tr('Вставить ключ ИИ из буфера', 'Paste the AI key', "AI kalitini buferdan qo'yish"), () => on.pasteKey());
+        this._item(tr('Настройки…', 'Settings…', 'Sozlamalar…'), () => on.settings());
         this._update = this._item('', () => on.update());
         this._item(MENU(), () => on.meet());
-        this._item(tr('Спрятать до завтра', 'Hide until tomorrow'), () => on.hide());
+        this._item(tr('Спрятать до завтра', 'Hide until tomorrow', 'Ertagacha yashirish'), () => on.hide());
         this.sync();
     }
 
@@ -85,7 +85,7 @@ export class PetMenu {
             sw.setToggleState(!!this._s[key]);
         this._train.visible = !!this._s.wake;
         const news = this._on.news();
-        this._update.label.text = news ? tr(`Обновить до ${news.version}`, `Update to ${news.version}`) : tr('Проверить обновления', 'Check for updates');
+        this._update.label.text = news ? tr(`Обновить до ${news.version}`, `Update to ${news.version}`, `${news.version} versiyaga yangilash`) : tr('Проверить обновления', 'Check for updates', 'Yangilanishlarni tekshirish');
     }
 
     open() {

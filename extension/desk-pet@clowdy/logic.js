@@ -8,10 +8,10 @@ export function fmtDuration(sec) {
     sec = Math.max(0, Math.round(sec));
     const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60);
     if (d > 0)
-        return tr(`${d} д ${h} ч`, `${d} d ${h} h`);
+        return tr(`${d} д ${h} ч`, `${d} d ${h} h`, `${d} kun ${h} soat`);
     if (h > 0)
-        return tr(`${h} ч ${m} мин`, `${h} h ${m} min`);
-    return tr(`${m} мин`, `${m} min`);
+        return tr(`${h} ч ${m} мин`, `${h} h ${m} min`, `${h} soat ${m} daq`);
+    return tr(`${m} мин`, `${m} min`, `${m} daq`);
 }
 
 function readWindow(w, nowSec) {
@@ -26,19 +26,19 @@ function orbFor(key, d, nowSec) {
     const name = NAMES[key];
     const wins = [];
     if (d && typeof d === 'object') {
-        for (const [wk, title] of [['five_hour', tr('5 ч', '5 h')], ['seven_day', tr('Неделя', 'Week')]]) {
+        for (const [wk, title] of [['five_hour', tr('5 ч', '5 h', '5 soat')], ['seven_day', tr('Неделя', 'Week', 'Hafta')]]) {
             const w = readWindow(d[wk], nowSec);
             if (w)
                 wins.push({...w, title});
         }
     }
     if (!wins.length)
-        return {state: 'unknown', remaining: null, resetsAt: null, label: tr(`${name}: нет данных`, `${name}: no data`)};
+        return {state: 'unknown', remaining: null, resetsAt: null, label: tr(`${name}: нет данных`, `${name}: no data`, `${name}: ma'lumot yo'q`)};
     wins.sort((a, b) => a.remaining - b.remaining);
     const w = wins[0];
     const state = w.remaining <= 0 ? 'out' : w.remaining < 20 ? 'low' : 'ok';
-    const line = x => tr(`использовано ${x.used}%`, `${x.used}% used`) +
-        (x.resetsAt && x.used > 0 ? tr(` · сброс через ${fmtDuration(x.resetsAt - nowSec)}`, ` · resets in ${fmtDuration(x.resetsAt - nowSec)}`) : '');
+    const line = x => tr(`использовано ${x.used}%`, `${x.used}% used`, `${x.used}% ishlatildi`) +
+        (x.resetsAt && x.used > 0 ? tr(` · сброс через ${fmtDuration(x.resetsAt - nowSec)}`, ` · resets in ${fmtDuration(x.resetsAt - nowSec)}`, ` · ${fmtDuration(x.resetsAt - nowSec)} o'tib yangilanadi`) : '');
     const lines = [`${name}: ${line(w)}`];
     for (const x of wins.slice(1))
         lines.push(`${x.title}: ${line(x)}`);
@@ -87,14 +87,14 @@ export function pickFlames(left, right, agents, hasBattery) {
 // percent left of something -> the same shape as a limit
 export function metricView(kind, left, extra = {}) {
     if (!Number.isFinite(left))
-        return {state: 'unknown', remaining: null, label: tr('нет данных', 'no data')};
+        return {state: 'unknown', remaining: null, label: tr('нет данных', 'no data', "ma'lumot yo'q")};
     const remaining = Math.round(Math.min(100, Math.max(0, left)));
     const used = 100 - remaining;
     const text = {
-        battery: () => tr(`Батарея: ${remaining}%`, `Battery: ${remaining}%`) + (extra.charging ? tr(', заряжается', ', charging') : ''),
-        cpu: () => tr(`Процессор занят на ${used}%`, `CPU: ${used}% busy`),
-        memory: () => tr(`Память занята на ${used}%`, `Memory: ${used}% used`),
-        disk: () => tr(`На диске свободно ${remaining}%`, `Disk: ${remaining}% free`),
+        battery: () => tr(`Батарея: ${remaining}%`, `Battery: ${remaining}%`, `Batareya: ${remaining}%`) + (extra.charging ? tr(', заряжается', ', charging', ', quvvatlanmoqda') : ''),
+        cpu: () => tr(`Процессор занят на ${used}%`, `CPU: ${used}% busy`, `Protsessor ${used}% band`),
+        memory: () => tr(`Память занята на ${used}%`, `Memory: ${used}% used`, `Xotira ${used}% band`),
+        disk: () => tr(`На диске свободно ${remaining}%`, `Disk: ${remaining}% free`, `Diskda ${remaining}% bo'sh`),
     }[kind]?.() ?? '';
     return {state: remaining <= 3 ? 'out' : remaining < 20 ? 'low' : 'ok', remaining, label: text};
 }
@@ -243,6 +243,7 @@ export function eyesDue(activeSinceMs, nowMs, lastEyesMs) {
 // the beginning of the release notes in his language, without tables and the marks of their layout
 export function firstLines(text, language = 'ru') {
     const all = String(text ?? '').split('\n').map(l => l.replace(/^[#*\s-]+/, '').replace(/\*\*|`/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').trim()).filter(l => l && !l.startsWith('|'));
-    const own = all.filter(l => /[а-яё]/i.test(l) === (language === 'ru'));
+    const ru = language === 'ru'; // the notes are English and Russian only: Uzbek reads the English lines
+    const own = all.filter(l => /[а-яё]/i.test(l) === ru);
     return (own.length ? own : all).slice(0, 4).join('\n');
 }

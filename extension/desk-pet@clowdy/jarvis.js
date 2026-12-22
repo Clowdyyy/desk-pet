@@ -160,7 +160,7 @@ export class Jarvis {
                 req.clipboard = clip?.trim() ? clip : null;
                 if (!req.clipboard) {
                     this._busy = false;
-                    this._answer(tr('В буфере обмена нет текста', 'There is no text on the clipboard'), 'blink');
+                    this._answer(tr('В буфере обмена нет текста', 'There is no text on the clipboard', "Buferda matn yo'q"), 'blink');
                     return;
                 }
                 this._send(req, text);
@@ -225,10 +225,10 @@ export class Jarvis {
             else if (q.action === 'focus')
                 actions = [{name: 'open_app', args: {name: q.window}}];
             else
-                return [() => tr(`У ${q.window} нет открытых окон`, `${q.window} has no open windows`)];
+                return [() => tr(`У ${q.window} нет открытых окон`, `${q.window} has no open windows`, `${q.window} da ochiq oyna yo'q`)];
         } else if (q.app) { // "open X": only when X is certain
             if (q.app === '@browser')
-                return [() => openBrowser() ? tr('Открываю браузер', 'Opening the browser') : tr('Браузер не нашёл', 'I found no browser')];
+                return [() => openBrowser() ? tr('Открываю браузер', 'Opening the browser', "Brauzerni ochyapman") : tr('Браузер не нашёл', 'I found no browser', "Brauzer topilmadi")];
             if (findApp(q.app, true))
                 actions = [{name: 'open_app', args: {name: q.app}}];
             else if (q.url)
@@ -292,7 +292,7 @@ export class Jarvis {
             this._heard = null;
         this._deferred = {lock: false, hide: false};
         this._sentAt = Date.now();
-        this._thinking(req.image_path ? tr('Смотрю на экран', 'Looking at the screen') : null);
+        this._thinking(req.image_path ? tr('Смотрю на экран', 'Looking at the screen', "Ekranga qarayapman") : null);
         this._session = new AgentSession(this._dir, req, {
             status: t => this._thinking(t),
             heard: (t, reply) => {
@@ -329,14 +329,14 @@ export class Jarvis {
             case 'look_at_screen':
                 hideBubble(false);
                 GLib.timeout_add(GLib.PRIORITY_DEFAULT, 150, () => {
-                    this._captureScreen().then(path => reply(path ?? tr('нет снимка', 'no screenshot')));
+                    this._captureScreen().then(path => reply(path ?? tr('нет снимка', 'no screenshot', "skrinshot yo'q")));
                     return GLib.SOURCE_REMOVE;
                 });
                 return;
             }
             const a = normalizeAction({name, args});
             if (!a) {
-                reply(tr(`Не понял параметры для ${name}`, `Bad parameters for ${name}`), true);
+                reply(tr(`Не понял параметры для ${name}`, `Bad parameters for ${name}`, `${name} uchun parametrlarni tushunmadim`), true);
                 return;
             }
             if (a.name === 'find_file') {
@@ -345,7 +345,7 @@ export class Jarvis {
             }
             if (a.name === 'lock_screen' || a.name === 'hide_pet') {
                 this._deferred[a.name === 'lock_screen' ? 'lock' : 'hide'] = true;
-                reply(tr('сделаю сразу после ответа', 'will do right after the answer'));
+                reply(tr('сделаю сразу после ответа', 'will do right after the answer', "javobdan keyin darhol qilaman"));
                 return;
             }
             const later = ANSWERS_LATER.includes(a.name);
@@ -369,7 +369,7 @@ export class Jarvis {
                 });
         } catch (e) {
             console.warn(`desk-pet: tool ${name} failed: ${e.message}`);
-            reply(tr(`Ошибка: ${e.message}`, `Error: ${e.message}`), true);
+            reply(tr(`Ошибка: ${e.message}`, `Error: ${e.message}`, `Xato: ${e.message}`), true);
         }
     }
 
@@ -385,14 +385,14 @@ export class Jarvis {
         this._closeConfirm();
         const sf = St.ThemeContext.get_for_stage(global.stage).scale_factor;
         const card = new St.BoxLayout({style_class: 'desk-pet-confirm', orientation: Clutter.Orientation.VERTICAL, reactive: true, opacity: 0, style: cardStyle()});
-        card.add_child(new St.Label({style_class: 'desk-pet-confirm-title', text: why || tr('Можно выполнить?', 'May I run this?'), style: textStyle()}));
+        card.add_child(new St.Label({style_class: 'desk-pet-confirm-title', text: why || tr('Можно выполнить?', 'May I run this?', "Bajarsam bo'ladimi?"), style: textStyle()}));
         const code = new St.Label({style_class: 'desk-pet-confirm-code', text: command});
         code.clutter_text.line_wrap = true;
         code.clutter_text.line_wrap_mode = 2; // word-char
         card.add_child(code);
         const row = new St.BoxLayout({style_class: 'desk-pet-confirm-row', x_align: Clutter.ActorAlign.END});
-        const no = new St.Button({style_class: 'desk-pet-btn', label: tr('Отмена', 'Cancel'), can_focus: true, style: textStyle()});
-        const yes = new St.Button({style_class: 'desk-pet-btn desk-pet-btn-primary', label: tr('Выполнить', 'Run'), can_focus: true});
+        const no = new St.Button({style_class: 'desk-pet-btn', label: tr('Отмена', 'Cancel', "Bekor qilish"), can_focus: true, style: textStyle()});
+        const yes = new St.Button({style_class: 'desk-pet-btn desk-pet-btn-primary', label: tr('Выполнить', 'Run', "Bajarish"), can_focus: true});
         row.add_child(no);
         row.add_child(yes);
         card.add_child(row);
@@ -413,7 +413,7 @@ export class Jarvis {
             this._closeConfirm();
             console.log(`desk-pet: command ${ok ? 'allowed' : 'refused'}: ${command.slice(0, 200)}`);
             if (thinks)
-                this._thinking(ok ? tr('Выполняю', 'Working') : null);
+                this._thinking(ok ? tr('Выполняю', 'Working', "Bajaryapman") : null);
             reply(ok);
         };
         yes.connect('clicked', () => finish(true));
@@ -560,13 +560,13 @@ export class Jarvis {
         if (!pet || this._busy)
             return;
         if (!this._wake) {
-            this._say(tr('Голос не установлен.\nЗапусти ./install.sh --voice', 'Voice is not installed.\nRun ./install.sh --voice'), 'sleepy', 6000);
+            this._say(tr('Голос не установлен.\nЗапусти ./install.sh --voice', 'Voice is not installed.\nRun ./install.sh --voice', "Ovoz o'rnatilmagan.\n./install.sh --voice ni ishga tushir"), 'sleepy', 6000);
             return;
         }
         this._training = {left: TRAIN_TIMES, misses: 0, onStep};
         this._wakeSend(`train ${TRAIN_TIMES}`);
         const name = this._host.settings.name;
-        summon(this._host.ctx(), () => this._say(tr(`Скажи «Привет, ${name}» ${TRAIN_TIMES} раза, с паузами`, `Say “Hey, ${name}” ${TRAIN_TIMES} times, with pauses`), 'look_r', 30000));
+        summon(this._host.ctx(), () => this._say(tr(`Скажи «Привет, ${name}» ${TRAIN_TIMES} раза, с паузами`, `Say “Hey, ${name}” ${TRAIN_TIMES} times, with pauses`, `«Salom, ${name}» deb ${TRAIN_TIMES} marta ayt, to'xtab-to'xtab`), 'look_r', 30000));
     }
 
     _onLearned(msg) {
@@ -579,15 +579,15 @@ export class Jarvis {
         }
         if (msg.left <= 0) {
             this._training = null;
-            this._answer(tr('Запомнил! Теперь зови меня', 'Got it! Now you can call me'), 'happy');
+            this._answer(tr('Запомнил! Теперь зови меня', 'Got it! Now you can call me', "Esladim! Endi meni chaqiraver"), 'happy');
             this._wakeSend(`names ${JSON.stringify(s.wakeVariants)}`);
             this._wakeResume();
         } else if (!msg.variant && ++t.misses >= 6) {
             this._training = null;
-            this._answer(tr('Не разбираю. Попробуй поближе к микрофону', 'I cannot make it out. Try closer to the microphone'), 'sleepy');
+            this._answer(tr('Не разбираю. Попробуй поближе к микрофону', 'I cannot make it out. Try closer to the microphone', "Tushunolmayapman. Mikrofonga yaqinroq kelib ko'r"), 'sleepy');
             this._wakeResume();
         } else {
-            this._say(msg.variant ? tr(`Слышу! Ещё ${msg.left}`, `I hear you! ${msg.left} more`) : tr('Не разобрал, ещё раз', 'Did not catch it, once more'), msg.variant ? 'happy' : 'blink', 20000);
+            this._say(msg.variant ? tr(`Слышу! Ещё ${msg.left}`, `I hear you! ${msg.left} more`, `Eshityapman! Yana ${msg.left} marta`) : tr('Не разобрал, ещё раз', 'Did not catch it, once more', "Tushunmadim, yana bir marta"), msg.variant ? 'happy' : 'blink', 20000);
         }
         t.onStep?.(!this._training);
     }
@@ -632,12 +632,12 @@ export class Jarvis {
             pet.setFrame('look_r', 15000);
             if (!pet.flying)
                 pet.hop();
-            showBubble(pet.actor.get_parent(), pet.actor, pet.anchorPoint(), tr('● Слушаю…', '● Listening…'), 16000);
+            showBubble(pet.actor.get_parent(), pet.actor, pet.anchorPoint(), tr('● Слушаю…', '● Listening…', "● Tinglayapman…"), 16000);
             return;
         case 'silence':
             if (this._wakeActive) {
                 this._wakeActive = false;
-                this._say(tr('Не расслышал. Позови ещё раз', 'I did not catch that. Call me again'), 'blink', 3000);
+                this._say(tr('Не расслышал. Позови ещё раз', 'I did not catch that. Call me again', "Eshitmadim. Yana bir chaqir"), 'blink', 3000);
                 release(3500);
             }
             this._wakeResume();
@@ -684,12 +684,12 @@ export class Jarvis {
             this._rec = {proc, start: Date.now(), timer: 0};
         } catch (e) {
             console.warn(`desk-pet: cannot record: ${e.message}`);
-            this._say(tr('Не могу включить микрофон', 'I cannot turn on the microphone'), 'sleepy', 3000);
+            this._say(tr('Не могу включить микрофон', 'I cannot turn on the microphone', "Mikrofonni yoqolmayapman"), 'sleepy', 3000);
             return;
         }
         hideBubble(false);
         pet.setFrame('look_r', VOICE_MAX_S * 1000);
-        showBubble(pet.actor.get_parent(), pet.actor, pet.anchorPoint(), tr('● Слушаю… отпусти, когда договоришь', '● Listening… let go when you are done'), VOICE_MAX_S * 1000);
+        showBubble(pet.actor.get_parent(), pet.actor, pet.anchorPoint(), tr('● Слушаю… отпусти, когда договоришь', '● Listening… let go when you are done', "● Tinglayapman… gapirib bo'lgach, qo'yib yubor"), VOICE_MAX_S * 1000);
         this._rec.timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, VOICE_MAX_S, () => {
             this._rec.timer = 0;
             this.stopListening();
@@ -711,7 +711,7 @@ export class Jarvis {
             dbg(`voice: ${ms} ms recorded`);
             if (ms < 700) {
                 GLib.unlink(VOICE_PATH);
-                this._say(tr('Держи меня и говори, потом отпусти', 'Hold me while you speak, then let go'), 'blink', 3500);
+                this._say(tr('Держи меня и говори, потом отпусти', 'Hold me while you speak, then let go', "Meni ushlab turib gapir, keyin qo'yib yubor"), 'blink', 3500);
                 return;
             }
             this._busy = true;
@@ -773,8 +773,8 @@ export class Jarvis {
             this._quickAnswer({...quick, say: [quick.say, held].filter(Boolean).join('\n')}, heard, `«${heard}»`);
             return;
         }
-        const say = [out.say, ...notes, held].filter(Boolean).join('\n') || tr('Готово', 'Done');
-        this._remember(text ?? heard ?? tr('(голосовое сообщение)', '(voice message)'), say);
+        const say = [out.say, ...notes, held].filter(Boolean).join('\n') || tr('Готово', 'Done', "Tayyor");
+        this._remember(text ?? heard ?? tr('(голосовое сообщение)', '(voice message)', "(ovozli xabar)"), say);
         this._answer(say, out.failed ? 'sleepy' : 'happy', text === null && heard ? `«${heard}»` : null);
         if (this._deferred?.hide)
             this._after('hide_pet');
@@ -807,7 +807,7 @@ export class Jarvis {
         try {
             switch (a.name) {
             case 'open_app':
-                return openApp(g.name) ? null : tr(`Не нашёл приложение «${g.name}»`, `No app called “${g.name}”`);
+                return openApp(g.name) ? null : tr(`Не нашёл приложение «${g.name}»`, `No app called “${g.name}”`, `«${g.name}» degan ilova topilmadi`);
             case 'open_url':
                 openUri(g.url);
                 return null;
@@ -818,11 +818,11 @@ export class Jarvis {
                 this.addReminder(g.minutes * 60, g.text, g.alarm);
                 return null;
             case 'timer':
-                this.addReminder(g.seconds, tr(`Таймер: ${fmtSeconds(g.seconds)} прошло!`, `Timer: ${fmtSeconds(g.seconds)} are up!`), true);
+                this.addReminder(g.seconds, tr(`Таймер: ${fmtSeconds(g.seconds)} прошло!`, `Timer: ${fmtSeconds(g.seconds)} are up!`, `Taymer: ${fmtSeconds(g.seconds)} o'tdi!`), true);
                 return null;
             case 'cancel_reminders':
                 if (!this._host.settings.reminders?.length)
-                    return {say: tr('Напоминаний и так нет', 'There are no reminders')};
+                    return {say: tr('Напоминаний и так нет', 'There are no reminders', "Eslatmalar baribir yo'q")};
                 this._host.settings.reminders = [];
                 this._host.save();
                 this._scheduleReminders();
@@ -842,7 +842,7 @@ export class Jarvis {
             case 'brightness': {
                 const sc = Main.brightnessManager?.globalScale;
                 if (!sc)
-                    return tr('Яркость этого экрана я менять не умею', 'I cannot change the brightness of this screen');
+                    return tr('Яркость этого экрана я менять не умею', 'I cannot change the brightness of this screen', "Bu ekranning yorqinligini o'zgartira olmayman");
                 // the shell's own step is 5%: hardly visible, so "brighter"/"darker" move by 20%
                 const v = g.action === 'set' ? g.percent / 100 : sc.value + (g.action === 'up' ? 0.2 : -0.2);
                 sc.value = Math.min(1, Math.max(0.05, v));
@@ -871,7 +871,7 @@ export class Jarvis {
                 return null;
             case 'audio_output':
                 runLines(['python3', '-I', `${this._dir}/desk_pet_audio.py`, lang(), g.device], 10, lines =>
-                    tell(lines.slice(1).join('\n') || tr('Не получилось переключить звук', 'Could not switch the sound'), lines[0] === 'ok'));
+                    tell(lines.slice(1).join('\n') || tr('Не получилось переключить звук', 'Could not switch the sound', "Ovozni almashtira olmadim"), lines[0] === 'ok'));
                 return null;
             case 'look_at_screen':
                 return null;
@@ -885,7 +885,7 @@ export class Jarvis {
             }
         } catch (e) {
             console.warn(`desk-pet: action ${a.name} failed: ${e.message}`);
-            return tr('Не получилось, извини', 'That did not work, sorry');
+            return tr('Не получилось, извини', 'That did not work, sorry', "Bo'lmadi, kechirasan");
         }
         return null;
     }
@@ -900,7 +900,7 @@ export class Jarvis {
         const go = () => {
             const s = this._host.settings;
             if (g.action === 'suspend') {
-                Main.notify(s.name, tr('Усыпляю компьютер', 'Putting the computer to sleep'));
+                Main.notify(s.name, tr('Усыпляю компьютер', 'Putting the computer to sleep', "Kompyuterni uyqu rejimiga o'tkazyapman"));
                 GLib.timeout_add(GLib.PRIORITY_DEFAULT, 2000, () => {
                     spawn(POWER_CMD.suspend);
                     return GLib.SOURCE_REMOVE;
@@ -926,9 +926,9 @@ export class Jarvis {
 
     // ---------- music: find the item, then Spotify plays it (MPRIS OpenUri) ----------
     _playMusic(g, tell) {
-        const fail = () => tell(tr('Spotify не отзывается', 'Spotify does not answer'), false);
+        const fail = () => tell(tr('Spotify не отзывается', 'Spotify does not answer', "Spotify javob bermayapti"), false);
         if (!findApp('Spotify', true)) {
-            tell(tr('Для музыки мне нужен Spotify, а его здесь нет', 'I play music with Spotify, and it is not installed'), false);
+            tell(tr('Для музыки мне нужен Spotify, а его здесь нет', 'I play music with Spotify, and it is not installed', "Musiqa uchun menga Spotify kerak, u esa bu yerda yo'q"), false);
             return;
         }
         this._runHelper(['--music', g.kind, g.query], '', out => {
@@ -936,7 +936,7 @@ export class Jarvis {
             if (out?.ok) {
                 withSpotify(() => {
                     mprisOpen(out.uri);
-                    tell(tr(`Включаю: ${out.title ?? g.query}`, `Playing: ${out.title ?? g.query}`), true);
+                    tell(tr(`Включаю: ${out.title ?? g.query}`, `Playing: ${out.title ?? g.query}`, `Qo'yyapman: ${out.title ?? g.query}`), true);
                 }, fail);
                 return;
             }
@@ -952,7 +952,7 @@ export class Jarvis {
     async _playFirstSong(g, tell) {
         const fail = why => {
             console.log(`desk-pet: music autoplay skipped: ${why}`);
-            tell(tr('Открыл поиск в Spotify.\nНажми ▶ на нужном', 'Opened the Spotify search.\nPress ▶ on the right one'), false);
+            tell(tr('Открыл поиск в Spotify.\nНажми ▶ на нужном', 'Opened the Spotify search.\nPress ▶ on the right one', "Spotify'da qidiruvni ochdim.\nKeraklisida ▶ ni bos"), false);
         };
         const w = findAppWindow(/spotify/i);
         if (!w)
@@ -978,7 +978,7 @@ export class Jarvis {
                     const [status, song] = (lines[0] ?? '').split('\t');
                     console.log(`desk-pet: music autoplay -> ${status} ${song ?? ''}`);
                     if (status === 'Playing')
-                        tell(tr(`Играет: ${song}`, `Now playing: ${song}`), true);
+                        tell(tr(`Играет: ${song}`, `Now playing: ${song}`, `Hozir chalinyapti: ${song}`), true);
                     else
                         fail('not playing after the click');
                 });
@@ -1026,9 +1026,9 @@ export class Jarvis {
         const tilde = p => p.replace(GLib.get_home_dir(), '~');
         if (!paths.length) {
             if (reply)
-                reply(tr(`Ничего не нашлось по «${g.query}». Можно поискать по-другому через run_command (find).`, `Nothing found for “${g.query}”. Try another way with run_command (find).`));
+                reply(tr(`Ничего не нашлось по «${g.query}». Можно поискать по-другому через run_command (find).`, `Nothing found for “${g.query}”. Try another way with run_command (find).`, `«${g.query}» bo'yicha hech narsa topilmadi. run_command (find) orqali boshqacha qidirib ko'rsa bo'ladi.`));
             else
-                tell(tr(`Не нашёл «${g.query}»`, `No “${g.query}” found`), false);
+                tell(tr(`Не нашёл «${g.query}»`, `No “${g.query}” found`, `«${g.query}» topilmadi`), false);
             return;
         }
         const best = paths[0];
@@ -1040,12 +1040,12 @@ export class Jarvis {
         const list = paths.slice(0, 8).map(tilde).join('\n');
         if (reply) {
             reply(tr(`${isDir ? 'Открыл папку' : 'Открыл папку с файлом'} ${tilde(best)}. Все совпадения:\n${list}`,
-                `${isDir ? 'Opened the folder' : 'Opened the folder of'} ${tilde(best)}. All matches:\n${list}`));
+                `${isDir ? 'Opened the folder' : 'Opened the folder of'} ${tilde(best)}. All matches:\n${list}`, `${isDir ? 'Papkani ochdim:' : 'Fayl turgan papkani ochdim:'} ${tilde(best)}. Barcha mosliklar:\n${list}`));
             return;
         }
         const names = paths.slice(0, 3).map(p => GLib.path_get_basename(p));
-        const more = paths.length > 3 ? tr(`\n…и ещё ${paths.length - 3}`, `\n…and ${paths.length - 3} more`) : '';
-        tell(tr('Нашёл:', 'Found:') + `\n${names.join('\n')}${more}`, true);
+        const more = paths.length > 3 ? tr(`\n…и ещё ${paths.length - 3}`, `\n…and ${paths.length - 3} more`, `\n…yana ${paths.length - 3} ta`) : '';
+        tell(tr('Нашёл:', 'Found:', "Topdim:") + `\n${names.join('\n')}${more}`, true);
     }
 
     // ---------- reminders (kept in settings, survive a re-login) ----------
@@ -1136,21 +1136,21 @@ export class Jarvis {
                 GLib.file_set_contents_full(path, `${key}\n`, GLib.FileSetContentsFlags.CONSISTENT, 0o600);
             } catch (e) {
                 console.warn(`desk-pet: cannot save key: ${e.message}`);
-                onDone(tr('Не смог сохранить ключ', 'Could not save the key'), false);
+                onDone(tr('Не смог сохранить ключ', 'Could not save the key', "Kalitni saqlay olmadim"), false);
                 return;
             }
-            onDone(tr('Проверяю ключ…', 'Checking the key…'), null);
+            onDone(tr('Проверяю ключ…', 'Checking the key…', "Kalitni tekshiryapman…"), null);
             this._host.change({ai});
             this._runHelper(['--check', ai], '', out => {
                 dbg(`key check: ${JSON.stringify(out)}`);
                 if (out?.ok) {
                     St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, '');
-                    onDone(tr(`Ключ ${serviceName(ai)} работает! Щёлкни по мне и спрашивай`, `The ${serviceName(ai)} key works! Click me and ask`), true);
+                    onDone(tr(`Ключ ${serviceName(ai)} работает! Щёлкни по мне и спрашивай`, `The ${serviceName(ai)} key works! Click me and ask`, `${serviceName(ai)} kaliti ishlayapti! Ustimga bos va so'rayver`), true);
                 } else if (out?.error === 'badkey') {
                     GLib.unlink(path);
-                    onDone(tr(`${serviceName(ai)} не принял этот ключ.\nСкопируй его ещё раз целиком`, `${serviceName(ai)} did not accept this key.\nCopy the whole key again`), false);
+                    onDone(tr(`${serviceName(ai)} не принял этот ключ.\nСкопируй его ещё раз целиком`, `${serviceName(ai)} did not accept this key.\nCopy the whole key again`, `${serviceName(ai)} bu kalitni qabul qilmadi.\nUni yana bir bor to'liq nusxala`), false);
                 } else {
-                    onDone(tr('Ключ сохранил, но: ', 'The key is saved, but: ') + errorReply(out?.error, ai), false);
+                    onDone(tr('Ключ сохранил, но: ', 'The key is saved, but: ', "Kalitni saqladim, lekin: ") + errorReply(out?.error, ai), false);
                 }
             });
         });

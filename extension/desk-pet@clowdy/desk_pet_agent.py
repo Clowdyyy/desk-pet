@@ -136,9 +136,9 @@ def run_shell(command, timeout=60):
         r = subprocess.run(['bash', '-c', command], capture_output=True, text=True, timeout=timeout, cwd=HOME,
                            stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
-        return tr(f'(команда не закончилась за {timeout} с и остановлена)', f'(the command did not finish in {timeout} s and was stopped)')
+        return tr(f'(команда не закончилась за {timeout} с и остановлена)', f'(the command did not finish in {timeout} s and was stopped)', f"(buyruq {timeout} son ichida tugamadi va to'xtatildi)")
     out = (r.stdout or '') + (('\n[stderr]\n' + r.stderr) if r.stderr.strip() else '')
-    code = tr('код выхода', 'exit code')
+    code = tr('код выхода', 'exit code', 'chiqish kodi')
     return clip(f'({code} {r.returncode})\n{out.strip()}')
 
 
@@ -176,14 +176,14 @@ def tool_system_status():
 def tool_list_dir(path):
     p = resolve(path)
     if is_secret(p):
-        return tr('Эту папку я не открываю: там могут быть ключи и пароли.', 'I do not open this folder: it may hold keys and passwords.')
+        return tr('Эту папку я не открываю: там могут быть ключи и пароли.', 'I do not open this folder: it may hold keys and passwords.', "Bu papkani ochmayman: unda kalitlar va parollar bo'lishi mumkin.")
     if not p.is_dir():
-        return tr(f'Папки {p} нет.', f'There is no folder {p}.')
+        return tr(f'Папки {p} нет.', f'There is no folder {p}.', f"{p} papkasi yo'q.")
     rows = []
     try:
         entries = sorted(p.iterdir(), key=lambda e: (not e.is_dir(), e.name.lower()))
     except OSError as e:
-        return tr(f'Не могу открыть {p}: {e.strerror}', f'Cannot open {p}: {e.strerror}')
+        return tr(f'Не могу открыть {p}: {e.strerror}', f'Cannot open {p}: {e.strerror}', f'{p} ni ocha olmayman: {e.strerror}')
     for e in entries[:200]:
         if e.name.startswith('.'):
             continue
@@ -199,9 +199,9 @@ def tool_list_dir(path):
 def tool_read_file(path):
     p = resolve(path)
     if is_secret(p):
-        return tr('Этот файл я не читаю: в нём могут быть ключи или пароли.', 'I do not read this file: it may hold keys or passwords.')
+        return tr('Этот файл я не читаю: в нём могут быть ключи или пароли.', 'I do not read this file: it may hold keys or passwords.', "Bu faylni o'qimayman: unda kalitlar yoki parollar bo'lishi mumkin.")
     if not p.is_file():
-        return tr(f'Файла {p} нет.', f'There is no file {p}.')
+        return tr(f'Файла {p} нет.', f'There is no file {p}.', f"{p} fayli yo'q.")
     try:
         if p.suffix.lower() == '.pdf':
             r = subprocess.run(['pdftotext', '-l', '40', str(p), '-'], capture_output=True, text=True, timeout=30)
@@ -214,10 +214,10 @@ def tool_read_file(path):
         else:
             raw = p.read_bytes()[:400_000]
             if b'\0' in raw[:4000]:
-                return tr(f'{p.name} — не текстовый файл.', f'{p.name} is not a text file.')
+                return tr(f'{p.name} — не текстовый файл.', f'{p.name} is not a text file.', f'{p.name} matnli fayl emas.')
             text = raw.decode(errors='replace')
     except (OSError, subprocess.SubprocessError, zipfile.BadZipFile, KeyError) as e:
-        return tr(f'Не получилось прочитать {p.name}: {e}', f'Could not read {p.name}: {e}')
+        return tr(f'Не получилось прочитать {p.name}: {e}', f'Could not read {p.name}: {e}', f"{p.name} ni o'qib bo'lmadi: {e}")
     return clip(f'{p}:\n{text.strip()}', 30000)
 
 
@@ -231,29 +231,29 @@ def writable(p):
 def tool_write_file(path, content, overwrite, confirm):
     p = resolve(path)
     if not writable(p):
-        return tr(f'В {p} я писать не буду. Могу только в обычные папки внутри {HOME}.', f'I will not write to {p}, only to ordinary folders inside {HOME}.')
+        return tr(f'В {p} я писать не буду. Могу только в обычные папки внутри {HOME}.', f'I will not write to {p}, only to ordinary folders inside {HOME}.', f'{p} ga yozmayman. Faqat {HOME} ichidagi oddiy papkalarga yoza olaman.')
     if p.exists():
         if not overwrite:
-            return tr(f'{p} уже есть. Если нужно заменить, вызови с overwrite=true (спрошу у человека).', f'{p} already exists. To replace it call with overwrite=true (the user will be asked).')
-        if not confirm(tr(f'Перезаписать файл {p}', f'Overwrite {p}'), tr('Заменить содержимое файла?', 'Replace the contents of the file?')):
-            return tr('Пользователь нажал «Отмена»: файл не тронут.', 'The user pressed Cancel: the file is untouched.')
+            return tr(f'{p} уже есть. Если нужно заменить, вызови с overwrite=true (спрошу у человека).', f'{p} already exists. To replace it call with overwrite=true (the user will be asked).', f"{p} allaqachon bor. Almashtirish kerak bo'lsa, overwrite=true bilan chaqir (odamdan so'rayman).")
+        if not confirm(tr(f'Перезаписать файл {p}', f'Overwrite {p}', f'{p} faylini qayta yozish'), tr('Заменить содержимое файла?', 'Replace the contents of the file?', 'Fayl ichidagisini almashtiraymi?')):
+            return tr('Пользователь нажал «Отмена»: файл не тронут.', 'The user pressed Cancel: the file is untouched.', "Foydalanuvchi «Bekor qilish»ni bosdi: fayl o'zgarmadi.")
     try:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(str(content)[:200_000])
     except OSError as e:
-        return tr(f'Не получилось записать {p}: {e.strerror}', f'Could not write {p}: {e.strerror}')
-    return tr(f'Записал {p} ({len(str(content))} знаков).', f'Saved {p} ({len(str(content))} characters).')
+        return tr(f'Не получилось записать {p}: {e.strerror}', f'Could not write {p}: {e.strerror}', f"{p} ga yozib bo'lmadi: {e.strerror}")
+    return tr(f'Записал {p} ({len(str(content))} знаков).', f'Saved {p} ({len(str(content))} characters).', f'{p} yozildi ({len(str(content))} belgi).')
 
 
 def tool_run_command(command, why, confirm):
     command = str(command or '').strip()
     if not command:
-        return tr('Пустая команда.', 'Empty command.')
+        return tr('Пустая команда.', 'Empty command.', "Bo'sh buyruq.")
     if re.search(r'(^|\s|;|&|\|)sudo\s', ' ' + command):
-        return tr('sudo я не использую: такие команды человек запускает сам.', 'I do not use sudo: the user runs such commands.')
+        return tr('sudo я не использую: такие команды человек запускает сам.', 'I do not use sudo: the user runs such commands.', "sudo ishlatmayman: bunday buyruqlarni odam o'zi ishga tushiradi.")
     if not is_read_only(command) and not confirm(command, why):
         return tr('Пользователь нажал «Отмена». Не выполняй это и не обходи другой командой; коротко скажи, что не стал.',
-                  'The user pressed Cancel. Do not run it and do not work around it; briefly say you did not.')
+                  'The user pressed Cancel. Do not run it and do not work around it; briefly say you did not.', "Foydalanuvchi «Bekor qilish»ni bosdi. Buni bajarma va boshqa buyruq bilan aylanib o'tma; qisqacha, qilmaganingni ayt.")
     return run_shell(command)
 
 
@@ -303,15 +303,20 @@ class ShellIO:
         return bool(self.request({'type': 'confirm', 'command': command, 'why': why}).get('ok'))
 
 
-STATUS = {'system_status': ('Смотрю систему', 'Checking the system'), 'run_command': ('Выполняю', 'Working'),
-          'list_dir': ('Смотрю папку', 'Looking in the folder'), 'read_file': ('Читаю', 'Reading'),
-          'list_windows': ('Смотрю окна', 'Looking at the windows'), 'look_at_screen': ('Смотрю на экран', 'Looking at the screen'),
-          'write_file': ('Пишу файл', 'Writing the file'), 'find_file': ('Ищу', 'Searching'), 'play_music': ('Ищу музыку', 'Finding the music')}
+STATUS = {'system_status': ('Смотрю систему', 'Checking the system', "Tizimni ko'ryapman"), 'run_command': ('Выполняю', 'Working', 'Bajaryapman'),
+          'list_dir': ('Смотрю папку', 'Looking in the folder', "Papkani ko'ryapman"), 'read_file': ('Читаю', 'Reading', "O'qiyapman"),
+          'list_windows': ('Смотрю окна', 'Looking at the windows', "Oynalarni ko'ryapman"), 'look_at_screen': ('Смотрю на экран', 'Looking at the screen', 'Ekranga qarayapman'),
+          'write_file': ('Пишу файл', 'Writing the file', 'Faylni yozyapman'), 'find_file': ('Ищу', 'Searching', 'Qidiryapman'), 'play_music': ('Ищу музыку', 'Finding the music', 'Musiqa qidiryapman')}
+
+
+def status_text(name):
+    ru, en, uz = STATUS[name]
+    return tr(ru, en, uz)
 
 
 def execute(name, args, io, private=False):
-    if private and name in OUTWARD and not io.confirm(str(args.get(OUTWARD[name], '')), tr('Открыть это в браузере?', 'Open this in the browser?')):
-        return tr('Пользователь нажал «Отмена»: не открываю.', 'The user pressed Cancel: not opening it.')
+    if private and name in OUTWARD and not io.confirm(str(args.get(OUTWARD[name], '')), tr('Открыть это в браузере?', 'Open this in the browser?', 'Buni brauzerda ochaymi?')):
+        return tr('Пользователь нажал «Отмена»: не открываю.', 'The user pressed Cancel: not opening it.', 'Foydalanuvchi «Bekor qilish»ni bosdi: ochmayman.')
     if name == 'audio_output':
         return audio_output(args, tr)
     if name == 'system_status':
@@ -338,8 +343,8 @@ def look(io):
             os.unlink(path)
         except OSError:
             pass
-    return (tr('Снимок экрана приложен ниже.', 'The screenshot is attached below.') if image
-            else tr('Не получилось снять экран.', 'Could not take a screenshot.')), image
+    return (tr('Снимок экрана приложен ниже.', 'The screenshot is attached below.', 'Skrinshot quyida biriktirilgan.') if image
+            else tr('Не получилось снять экран.', 'Could not take a screenshot.', "Skrinshot olib bo'lmadi.")), image
 
 
 def model_turn(data):
@@ -438,10 +443,10 @@ def run(req, io, poster=A.post):
                 if k2:
                     content, say, calls, work, model = c2, '', k2, k2, model2
                 elif no is not None:
-                    say, model = str(no.get('why') or '').strip() or tr('Этого я пока не умею', 'I cannot do that yet'), model2
+                    say, model = str(no.get('why') or '').strip() or tr('Этого я пока не умею', 'I cannot do that yet', 'Buni hozircha qila olmayman'), model2
                     trouble.append(say)
             if not work and not trouble and A.is_lie(asked, say):
-                say = tr('Не вышло: я не понял, что нажать. Скажи иначе', 'That did not work: I am not sure what to do. Say it another way')
+                say = tr('Не вышло: я не понял, что нажать. Скажи иначе', 'That did not work: I am not sure what to do. Say it another way', "Bo'lmadi: nimani bosishni tushunmadim. Boshqacha ayt")
                 trouble.append(say)
         if not work:
             break
@@ -453,17 +458,17 @@ def run(req, io, poster=A.post):
             if name == 'reply':
                 result = 'ok'
             elif name == 'look_at_screen':
-                io.status(tr(*STATUS[name]))
+                io.status(status_text(name))
                 result, image = look(io)
                 if image:
                     extra.append({'inline_data': {'mime_type': 'image/png', 'data': image}})
             else:
                 if name in STATUS:
-                    io.status(tr(*STATUS[name]))
+                    io.status(status_text(name))
                 same = name + json.dumps(args, sort_keys=True, ensure_ascii=False)
                 if failed.get(same, 0) >= 1 or sum(failed.values()) >= 4:
                     result, bad = tr('Это уже не сработало. Не повторяй, скажи человеку, что не вышло.',
-                                     'This already failed. Do not repeat it, tell the user it did not work.'), True
+                                     'This already failed. Do not repeat it, tell the user it did not work.', "Bu allaqachon ishlamadi. Qaytarma, odamga bo'lmaganini ayt."), True
                 else:
                     io.failed = False
                     result = execute(name, args, io, private)

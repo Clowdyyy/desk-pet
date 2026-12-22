@@ -23,7 +23,7 @@ export function listWindows() {
         focused: w.has_focus(),
         minimized: w.minimized,
     }));
-    return list.length ? JSON.stringify(list) : tr('Открытых окон нет.', 'No open windows.');
+    return list.length ? JSON.stringify(list) : tr('Открытых окон нет.', 'No open windows.', "Ochiq oyna yo'q.");
 }
 
 // windows whose app name/id or title contains target (case-insensitive)
@@ -64,18 +64,18 @@ export function windowAction(target, action) {
                 ws = onDesk().filter(w => w.minimized);
             _swept = [];
         } else {
-            return bad(tr('Со всеми окнами сразу я умею только «сверни» и «верни»', 'With all windows at once I can only minimise and restore'));
+            return bad(tr('Со всеми окнами сразу я умею только «сверни» и «верни»', 'With all windows at once I can only minimise and restore', "Hamma oynalar bilan birdaniga faqat «yig'» va «qaytar»ni qila olaman"));
         }
         if (!ws.length)
-            return bad(action === 'minimize' ? tr('Открытых окон и так нет', 'There are no open windows') : tr('Свёрнутых окон нет', 'There are no minimised windows'));
+            return bad(action === 'minimize' ? tr('Открытых окон и так нет', 'There are no open windows', "Ochiq oyna o'zi yo'q") : tr('Свёрнутых окон нет', 'There are no minimised windows', "Yig'ilgan oyna yo'q"));
     } else if (target) {
         ws = matching(target);
         if (!ws.length)
-            return bad(tr(`Не нашёл окно «${target}». Открытые: ${listWindows()}`, `No window “${target}”. Open ones: ${listWindows()}`));
+            return bad(tr(`Не нашёл окно «${target}». Открытые: ${listWindows()}`, `No window “${target}”. Open ones: ${listWindows()}`, `«${target}» oynasini topmadim. Ochiqlari: ${listWindows()}`));
     } else {
         ws = [current()].filter(Boolean);
         if (!ws.length)
-            return bad(tr('Не вижу открытого окна', 'I see no open window'));
+            return bad(tr('Не вижу открытого окна', 'I see no open window', "Ochiq oynani ko'rmayapman"));
     }
     const done = act(ws, action);
     if (done)
@@ -126,7 +126,7 @@ function act(ws, action) {
         const w = ws[0], area = w.get_work_area_current_monitor(), half = Math.floor(area.width / 2);
         resize(w, false); // a maximised window says it cannot be resized
         if (!w.resizeable)
-            return tr('Размер этого окна не меняется', 'This window cannot be resized');
+            return tr('Размер этого окна не меняется', 'This window cannot be resized', "Bu oynaning o'lchami o'zgarmaydi");
         w.move_resize_frame(true, area.x + (action === 'right' ? area.width - half : 0), area.y, half, area.height);
         Main.activateWindow(w);
         return null;
@@ -134,12 +134,12 @@ function act(ws, action) {
     case 'other_monitor': {
         const n = global.display.get_n_monitors();
         if (n < 2)
-            return tr('Монитор только один', 'There is only one monitor');
+            return tr('Монитор только один', 'There is only one monitor', 'Monitor faqat bitta');
         ws.forEach(w => w.move_to_monitor((w.get_monitor() + 1) % n));
         return null;
     }
     }
-    return tr(`Не умею «${action}»`, `I cannot do “${action}”`);
+    return tr(`Не умею «${action}»`, `I cannot do “${action}”`, `«${action}»ni qila olmayman`);
 }
 
 function resize(w, full) {
@@ -159,7 +159,7 @@ export function typeText(text, done) {
     GLib.timeout_add(GLib.PRIORITY_DEFAULT, 350, () => {
         const w = global.display.focus_window;
         if (!w) {
-            done(tr('Не вижу, куда печатать: поставь курсор в поле и попроси ещё раз', 'I do not see where to type: click into a field and ask again'));
+            done(tr('Не вижу, куда печатать: поставь курсор в поле и попроси ещё раз', 'I do not see where to type: click into a field and ask again', "Qayerga yozishni ko'rmayapman: kursorni maydonga qo'yib, yana so'ra"));
             return GLib.SOURCE_REMOVE;
         }
         const cb = St.Clipboard.get_default();
@@ -178,7 +178,7 @@ export function typeText(text, done) {
                     cb.set_text(St.ClipboardType.CLIPBOARD, old);
                 return GLib.SOURCE_REMOVE;
             });
-            done(tr(`Напечатал в ${appOf(w)?.get_name() ?? 'окно'}`, `Typed into ${appOf(w)?.get_name() ?? 'the window'}`));
+            done(tr(`Напечатал в ${appOf(w)?.get_name() ?? 'окно'}`, `Typed into ${appOf(w)?.get_name() ?? 'the window'}`, `${appOf(w)?.get_name() ?? 'oyna'}ga yozdim`));
         });
         return GLib.SOURCE_REMOVE;
     });
@@ -215,13 +215,13 @@ export function openPath(path, reveal) {
         p = GLib.build_filenamev([GLib.get_home_dir(), p]);
     const f = Gio.File.new_for_path(p);
     if (!f.query_exists(null))
-        return tr(`Нет такого: ${p}`, `Not found: ${p}`);
+        return tr(`Нет такого: ${p}`, `Not found: ${p}`, `Topilmadi: ${p}`);
     if (reveal) {
         showInFiles(p);
-        return tr(`Показал ${f.get_basename()} в папке`, `Showed ${f.get_basename()} in its folder`);
+        return tr(`Показал ${f.get_basename()} в папке`, `Showed ${f.get_basename()} in its folder`, `Papkada ko'rsatdim: ${f.get_basename()}`);
     }
     Gio.AppInfo.launch_default_for_uri(f.get_uri(), global.create_app_launch_context(0, -1));
-    return tr(`Открыл ${f.get_basename()}`, `Opened ${f.get_basename()}`);
+    return tr(`Открыл ${f.get_basename()}`, `Opened ${f.get_basename()}`, `Ochdim: ${f.get_basename()}`);
 }
 
 // open the file manager with the file selected (org.freedesktop.FileManager1)

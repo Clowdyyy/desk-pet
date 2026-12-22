@@ -103,7 +103,7 @@ export default class DeskPet extends Extension {
                         return GLib.SOURCE_REMOVE;
                     });
                 } else if (n < 5) {
-                    this._say(tr('бу!', 'boo!'), 1200);
+                    this._say(tr('бу!', 'boo!', 'bu!'), 1200);
                 }
             },
             doubleClick: () => {
@@ -180,7 +180,7 @@ export default class DeskPet extends Extension {
                     this._pet?.hop();
                     return GLib.SOURCE_REMOVE;
                 });
-                peekOrLocal(this._ctx(), tr('Таймер вышел!', 'Time is up!'), 'happy');
+                peekOrLocal(this._ctx(), tr('Таймер вышел!', 'Time is up!', "Taymer tugadi!"), 'happy');
             },
             battery: b => {
                 const first = !this._state.battery;
@@ -248,7 +248,7 @@ export default class DeskPet extends Extension {
         if (this._lastPetSay && now - this._lastPetSay < 8000)
             return;
         this._lastPetSay = now;
-        const lines = [tr('Мрр… приятно', 'Purr… nice'), tr('Ещё! Ещё!', 'More! More!'), tr('Хи-хи, щекотно', 'Hee-hee, that tickles'), tr('Ты лучший', 'You are the best'), '♥'];
+        const lines = [tr('Мрр… приятно', 'Purr… nice', "Mrr… yoqimli"), tr('Ещё! Ещё!', 'More! More!', "Yana! Yana!"), tr('Хи-хи, щекотно', 'Hee-hee, that tickles', "Hi-hi, qitig'im keldi"), tr('Ты лучший', 'You are the best', "Sen eng zo'risan"), '♥'];
         this._say(lines[Math.floor(Math.random() * lines.length)], 2500);
     }
 
@@ -268,7 +268,7 @@ export default class DeskPet extends Extension {
         const at = this._pet?.anchorPoint();
         this._destroyPet();
         if (at) // one wrong click must not cost a whole day
-            showUndo(at, tr('Спрятался до завтра', 'Hidden until tomorrow'), tr('Вернуть', 'Bring back'), 12000, () => this._change({hiddenUntil: null}));
+            showUndo(at, tr('Спрятался до завтра', 'Hidden until tomorrow', "Ertagacha yashirindim"), tr('Вернуть', 'Bring back', "Qaytarish"), 12000, () => this._change({hiddenUntil: null}));
     }
 
     // every change of settings goes through here, whoever made it: menu, assistant...
@@ -343,7 +343,7 @@ export default class DeskPet extends Extension {
             let mi = a.args.place === 'here' ? global.display.get_current_monitor() : p.monitorIndex();
             if (g.place === 'other_monitor') {
                 if (mons.length < 2)
-                    return tr('У тебя только один экран', 'You have only one screen');
+                    return tr('У тебя только один экран', 'You have only one screen', "Senda faqat bitta ekran bor");
                 mi = (p.monitorIndex() + 1) % mons.length;
                 const mon = mons[mi], pos = s.pos ?? {};
                 const right = Number.isFinite(pos.right) ? pos.right : 140;
@@ -421,7 +421,7 @@ export default class DeskPet extends Extension {
             return;
         this._lastNotifSay = now;
         this._pet.hop();
-        peekOrLocal(this._ctx(), tr(`Новое в ${app}`, `New in ${app}`), 'boo');
+        peekOrLocal(this._ctx(), tr(`Новое в ${app}`, `New in ${app}`, `${app} da yangilik`), 'boo');
     }
 
     // new Gmail messages (from the desk-pet-mail service)
@@ -444,8 +444,8 @@ export default class DeskPet extends Extension {
         if (!s.mailNotify || !fresh.length || this._state.locked)
             return;
         const who = fresh[fresh.length - 1].from;
-        const text = fresh.length === 1 ? tr(`Новое письмо от ${who}`, `New mail from ${who}`)
-            : tr(`Новых писем: ${fresh.length}\nпоследнее от ${who}`, `New messages: ${fresh.length}\nthe latest from ${who}`);
+        const text = fresh.length === 1 ? tr(`Новое письмо от ${who}`, `New mail from ${who}`, `${who} dan yangi xat`)
+            : tr(`Новых писем: ${fresh.length}\nпоследнее от ${who}`, `New messages: ${fresh.length}\nthe latest from ${who}`, `Yangi xatlar: ${fresh.length}\noxirgisi ${who} dan`);
         this._lastNotifSay = Date.now();
         this._pet.hop();
         GLib.timeout_add(GLib.PRIORITY_DEFAULT, 520, () => {
@@ -554,7 +554,7 @@ export default class DeskPet extends Extension {
         for (const k of ['claude', 'codex']) {
             const now = view[k].state, prev = this._prevLimit[k];
             if (this._flames.includes(k) && (prev === 'low' || prev === 'out') && now === 'ok') {
-                const text = tr(`${NAMES[k]} снова доступен`, `${NAMES[k]} is available again`);
+                const text = tr(`${NAMES[k]} снова доступен`, `${NAMES[k]} is available again`, `${NAMES[k]} yana tayyor`);
                 Main.notify(this._settings.name, text);
                 this._pet.hop();
                 peekOrLocal(this._ctx(), text, 'happy');
@@ -599,28 +599,28 @@ export default class DeskPet extends Extension {
         const meal = mealDue(new Date(now), this._lastMealKey);
         if (s.mealReminder && meal.due) {
             this._lastMealKey = meal.key;
-            return say(meal.which === 'lunch' ? tr('Пора пообедать!', 'Time for lunch!') : tr('Пора поужинать!', 'Time for dinner!'), 'boo');
+            return say(meal.which === 'lunch' ? tr('Пора пообедать!', 'Time for lunch!', "Tushlik vaqti bo'ldi!") : tr('Пора поужинать!', 'Time for dinner!', "Kechki ovqat vaqti bo'ldi!"), 'boo');
         }
         if (s.breakReminder && breakDue(active, now, this._lastBreakNag)) {
             this._lastBreakNag = now;
-            return say(tr('Перерыв?', 'A break?'), 'stretch');
+            return say(tr('Перерыв?', 'A break?', "Tanaffus qilamizmi?"), 'stretch');
         }
         if (s.waterReminder && waterDue(this._lastWater, now)) {
             this._lastWater = now;
-            return say(tr('Попей воды', 'Drink some water'), 'happy');
+            return say(tr('Попей воды', 'Drink some water', "Suv ich"), 'happy');
         }
         if (s.eyesReminder && eyesDue(active, now, this._lastEyes)) {
             this._lastEyes = now;
-            return say(tr('Посмотри вдаль 20 секунд', 'Look into the distance for 20 seconds'), 'look_l');
+            return say(tr('Посмотри вдаль 20 секунд', 'Look into the distance for 20 seconds', "20 soniya uzoqqa qara"), 'look_l');
         }
         const n = nightDue(new Date(now), this._lastNightKey);
         if (s.nightReminder && n.due) {
             this._lastNightKey = n.key;
-            return say(tr('Может, спать?', 'Maybe go to sleep?'), 'yawn');
+            return say(tr('Может, спать?', 'Maybe go to sleep?', "Balki uxlarsan?"), 'yawn');
         }
         if (s.talk === 'chatty' && now - (this._lastChat ?? active ?? now) > 45 * 60000) {
             this._lastChat = now;
-            const lines = [tr('Я тут, если что', 'I am here if you need me'), tr('Как дела?', 'How is it going?'), tr('У тебя отлично получается', 'You are doing great'), tr('Бу! Просто проверяю', 'Boo! Just checking')];
+            const lines = [tr('Я тут, если что', 'I am here if you need me', "Kerak bo'lsam, shu yerdaman"), tr('Как дела?', 'How is it going?', "Ishlar qalay?"), tr('У тебя отлично получается', 'You are doing great', "Juda zo'r chiqyapti"), tr('Бу! Просто проверяю', 'Boo! Just checking', "Bu! Shunchaki tekshiryapman")];
             return say(lines[Math.floor(Math.random() * lines.length)], 'happy');
         }
     }
@@ -630,22 +630,22 @@ export default class DeskPet extends Extension {
         const lines = [];
         const tasks = readJson(PATHS.tasks);
         if (Array.isArray(tasks))
-            lines.push(tr('Задач осталось: ', 'Tasks left: ') + `${tasks.filter(t => !t.done).length}`);
+            lines.push(tr('Задач осталось: ', 'Tasks left: ', "Qolgan vazifalar: ") + `${tasks.filter(t => !t.done).length}`);
         const w = readJson(PATHS.weather);
         if (Number.isFinite(w?.t))
-            lines.push(tr('Сейчас ', 'Outside: ') + `${w.t < 0 ? '−' : ''}${Math.abs(w.t)}°`);
+            lines.push(tr('Сейчас ', 'Outside: ', "Hozir ") + `${w.t < 0 ? '−' : ''}${Math.abs(w.t)}°`);
         const mail = this._state.mail;
         if (mail?.ok)
-            lines.push(tr(`Непрочитанных писем сегодня: ${mail.unread_today}`, `Unread mail today: ${mail.unread_today}`));
+            lines.push(tr(`Непрочитанных писем сегодня: ${mail.unread_today}`, `Unread mail today: ${mail.unread_today}`, `Bugun o'qilmagan xatlar: ${mail.unread_today}`));
         const secs = await screenToday();
         if (secs !== null)
-            lines.push(tr(`Экран сегодня: ${fmtDuration(secs)}`, `Screen time today: ${fmtDuration(secs)}`));
+            lines.push(tr(`Экран сегодня: ${fmtDuration(secs)}`, `Screen time today: ${fmtDuration(secs)}`, `Bugun ekran oldida: ${fmtDuration(secs)}`));
         const b = this._state.battery;
         if (b)
             lines.push(metricView('battery', b.level, {charging: b.charging}).label);
         lines.push(metricView('memory', readMetric('memory')).label, metricView('disk', readMetric('disk')).label);
         if (this._sources?.activeSince)
-            lines.push(tr('Без перерыва: ', 'Without a break: ') + fmtDuration((Date.now() - this._sources.activeSince) / 1000));
+            lines.push(tr('Без перерыва: ', 'Without a break: ', "Tanaffussiz: ") + fmtDuration((Date.now() - this._sources.activeSince) / 1000));
         if (!lines.length || !this._pet)
             return;
         this._say(lines[this._infoIdx++ % lines.length]);

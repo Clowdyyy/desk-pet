@@ -12,5 +12,6 @@ jobs:
       - uses: actions/checkout@v5
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gjs gir1.2-gdkpixbuf-2.0 shellcheck
       - run: gjs -m tests/run.js
+      - run: node --test tests/strings.test.mjs
       - run: python3 -m unittest discover -s tests -v
       - run: shellcheck install.sh uninstall.sh

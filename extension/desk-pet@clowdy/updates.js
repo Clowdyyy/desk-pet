@@ -56,7 +56,7 @@ export class Updates {
             const p = this._on.ctx().pet;
             p?.spin(1, () => p.setFrame('happy', 2500));
             if (p)
-                this._on.say(tr(`Я обновился до ${this.version}! Спасибо`, `I am updated to ${this.version}! Thank you`), 8000);
+                this._on.say(tr(`Я обновился до ${this.version}! Спасибо`, `I am updated to ${this.version}! Thank you`, `${this.version} versiyaga yangilandim! Rahmat`), 8000);
             return GLib.SOURCE_REMOVE;
         });
     }
@@ -116,9 +116,9 @@ export class Updates {
                 this.offer(asked);
             else if (asked && this._on.ctx().pet)
                 this._on.say({
-                    none: tr(`У тебя самая новая версия, ${this.version}`, `You have the newest version, ${this.version}`),
-                    linked: tr('Я запущен прямо из папки проекта, её обновляет git', 'I run from the project folder; git updates it'),
-                }[a.type] ?? tr('Не получилось проверить обновления. Есть интернет?', 'Could not check for updates. Is there internet?'), 6000);
+                    none: tr(`У тебя самая новая версия, ${this.version}`, `You have the newest version, ${this.version}`, `Senda eng yangi versiya, ${this.version}`),
+                    linked: tr('Я запущен прямо из папки проекта, её обновляет git', 'I run from the project folder; git updates it', "Men to'g'ridan-to'g'ri loyiha papkasidan ishlayapman, uni git yangilaydi"),
+                }[a.type] ?? tr('Не получилось проверить обновления. Есть интернет?', 'Could not check for updates. Is there internet?', "Yangilanishlarni tekshirib bo'lmadi. Internet bormi?"), 6000);
         });
     }
 
@@ -176,24 +176,24 @@ export class Updates {
             b.connect('clicked', fn);
             return b;
         };
-        const title = new St.Label({style_class: 'desk-pet-confirm-title', text: tr(`Вышла новая версия ${n.version}! Обновить меня?`, `Version ${n.version} is out! Update me?`), style: textStyle()});
+        const title = new St.Label({style_class: 'desk-pet-confirm-title', text: tr(`Вышла новая версия ${n.version}! Обновить меня?`, `Version ${n.version} is out! Update me?`, `Yangi versiya chiqdi: ${n.version}! Yangilanaymi?`), style: textStyle()});
         const text = firstLines(n.notes, lang()), notes = text && new St.Label({style_class: 'desk-pet-notes', text, style: textStyle(true)});
         if (notes)
             notes.clutter_text.set({line_wrap: true, line_wrap_mode: Pango.WrapMode.WORD_CHAR, ellipsize: Pango.EllipsizeMode.NONE});
         const row = new St.BoxLayout({style_class: 'desk-pet-confirm-row', x_align: Clutter.ActorAlign.END});
-        row.add_child(button(tr('Позже', 'Later'), false, () => {
+        row.add_child(button(tr('Позже', 'Later', 'Keyinroq'), false, () => {
             this._on.change({updateLater: Date.now() + DAY});
             this.close();
             release(300);
         }));
-        row.add_child(button(tr('Обновить', 'Update'), true, () => this._install()));
+        row.add_child(button(tr('Обновить', 'Update', 'Yangilash'), true, () => this._install()));
         this._open(title, notes, row);
         dbg(`offer ${n.version}`);
     }
 
     _install() {
         const sf = St.ThemeContext.get_for_stage(global.stage).scale_factor;
-        const label = new St.Label({style_class: 'desk-pet-confirm-title', text: tr('Обновляюсь…', 'Updating…'), style: textStyle()});
+        const label = new St.Label({style_class: 'desk-pet-confirm-title', text: tr('Обновляюсь…', 'Updating…', 'Yangilanyapman…'), style: textStyle()});
         const box = new St.Widget({style_class: 'desk-pet-bar', width: BAR * CELL * sf}), fill = new St.Widget({style_class: 'desk-pet-bar-fill', width: 0});
         box.add_child(fill);
         this._open(label, box);
@@ -202,7 +202,7 @@ export class Updates {
         this._run('install', msg => {
             if (msg?.type === 'progress' && this._card) {
                 fill.width = Math.floor(msg.part * BAR) * CELL * sf;
-                label.text = msg.part >= 1 ? tr('Готово! Сейчас вернусь…', 'Done! Back in a moment…') : tr(`Обновляюсь… ${Math.round(msg.part * 100)}%`, `Updating… ${Math.round(msg.part * 100)}%`);
+                label.text = msg.part >= 1 ? tr('Готово! Сейчас вернусь…', 'Done! Back in a moment…', 'Tayyor! Hozir qaytaman…') : tr(`Обновляюсь… ${Math.round(msg.part * 100)}%`, `Updating… ${Math.round(msg.part * 100)}%`, `Yangilanyapman… ${Math.round(msg.part * 100)}%`);
             } else if (msg) {
                 end = msg;
             } else if (end?.type === 'done') {
@@ -218,7 +218,7 @@ export class Updates {
                 release(9000);
                 this._on.ctx().pet?.setFrame('boo', 3000);
                 if (this._on.ctx().pet)
-                    this._on.say(tr('Обновиться не вышло, я остался прежним. Попробуй ещё раз позже', 'The update did not work, I stayed as I was. Try again later'), 9000);
+                    this._on.say(tr('Обновиться не вышло, я остался прежним. Попробуй ещё раз позже', 'The update did not work, I stayed as I was. Try again later', "Yangilanib bo'lmadi, avvalgidek qoldim. Keyinroq yana urinib ko'r"), 9000);
             }
         });
     }
@@ -263,7 +263,7 @@ async function become(old, version) {
         old._updates.news = null;
         old._updates.close();
         release(9000);
-        old._updates._on.say(tr('Готово! Новая версия включится, когда ты снова войдёшь в систему', 'Done! The new version starts when you log in again'), 9000);
+        old._updates._on.say(tr('Готово! Новая версия включится, когда ты снова войдёшь в систему', 'Done! The new version starts when you log in again', 'Tayyor! Yangi versiya tizimga qayta kirganingda ishga tushadi'), 9000);
         return;
     }
     const at = old._pet && [old._pet.actor.x, old._pet.actor.y];

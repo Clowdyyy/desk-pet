@@ -59,7 +59,7 @@ export class SettingsPages {
         this._refresh = [];
         window.set_default_size(780, 840);
         window.set_search_enabled(true);
-        window.set_title(tr('Призрачок', 'Ghostling'));
+        window.set_title(tr('Призрачок', 'Ghostling', 'Arvohcha'));
         const accent = Adw.StyleManager.get_default().get_accent_color_rgba().to_string(); // not every theme names it
         const css = new Gtk.CssProvider();
         css.load_from_string(`
@@ -149,10 +149,10 @@ export class SettingsPages {
 
     // ---------- look ----------
     _lookPage() {
-        const page = new Adw.PreferencesPage({title: tr('Внешность', 'Look'), icon_name: 'applications-graphics-symbolic', name: 'look'});
+        const page = new Adw.PreferencesPage({title: tr('Внешность', 'Look', "Ko'rinish"), icon_name: 'applications-graphics-symbolic', name: 'look'});
         const away = this._group(page, '');
-        const back = new Adw.ActionRow({title: tr('Он спрятан до завтра', 'He is hidden until tomorrow')});
-        const call = new Gtk.Button({label: tr('Вернуть', 'Bring back'), valign: Gtk.Align.CENTER, css_classes: ['suggested-action']});
+        const back = new Adw.ActionRow({title: tr('Он спрятан до завтра', 'He is hidden until tomorrow', 'U ertagacha yashiringan')});
+        const call = new Gtk.Button({label: tr('Вернуть', 'Bring back', 'Qaytarish'), valign: Gtk.Align.CENTER, css_classes: ['suggested-action']});
         call.connect('clicked', () => this._set({hiddenUntil: null}));
         back.add_suffix(call);
         away.add(back);
@@ -164,9 +164,9 @@ export class SettingsPages {
         this._preview = new Gtk.Picture({can_shrink: false, halign: Gtk.Align.CENTER, margin_top: 14, width_request: 192, height_request: 192});
         stage.append(this._preview);
         const buttons = new Gtk.Box({spacing: 8, halign: Gtk.Align.CENTER, margin_bottom: 16});
-        const surprise = new Gtk.Button({label: tr('Удиви меня', 'Surprise me'), css_classes: ['pill', 'suggested-action']});
+        const surprise = new Gtk.Button({label: tr('Удиви меня', 'Surprise me', 'Meni hayron qoldir'), css_classes: ['pill', 'suggested-action']});
         surprise.connect('clicked', () => this._set(randomLook()));
-        const reset = new Gtk.Button({label: tr('Как был сначала', 'Back to the original'), css_classes: ['pill', 'plain']});
+        const reset = new Gtk.Button({label: tr('Как был сначала', 'Back to the original', 'Boshidagidek'), css_classes: ['pill', 'plain']});
         reset.connect('clicked', () => {
             const d = normalize({}, lang());
             this._set(Object.fromEntries([...Object.values(LOOK_KEY), 'dayGlow'].map(k => [k, d[k]])));
@@ -176,15 +176,15 @@ export class SettingsPages {
         stage.append(buttons);
         top.add(stage);
 
-        const tiles = [['shape', tr('Облик', 'Shape')], ['skin', tr('Цвет тела', 'Body colour')], ['glow', tr('Свечение', 'Glow')], ['eyes', tr('Глаза', 'Eyes')],
-            ['hat', tr('Шляпа', 'Hat')], ['face', tr('На лицо', 'Face')], ['neck', tr('На шею', 'Neck')]];
+        const tiles = [['shape', tr('Облик', 'Shape', 'Qiyofa')], ['skin', tr('Цвет тела', 'Body colour', 'Tana rangi')], ['glow', tr('Свечение', 'Glow', 'Nur')], ['eyes', tr('Глаза', 'Eyes', "Ko'zlar")],
+            ['hat', tr('Шляпа', 'Hat', 'Bosh kiyim')], ['face', tr('На лицо', 'Face', 'Yuzga')], ['neck', tr('На шею', 'Neck', "Bo'yinga")]];
         for (const [part, title] of tiles)
             this._tiles(this._group(page, title), part);
 
-        const more = this._group(page, tr('Ещё', 'More'));
-        this._combo(more, 'size', LOOK.size, tr('Размер', 'Size'));
-        this._combo(more, 'opacity', LOOK.opacity, tr('Прозрачность', 'Opacity'));
-        this._switch(more, 'dayGlow', tr('Свечение по времени суток', 'Glow follows the time of day'), tr('Утром коралловое, днём бирюзовое, вечером золотое, ночью фиолетовое', 'Coral in the morning, cyan by day, gold in the evening, violet at night'));
+        const more = this._group(page, tr('Ещё', 'More', 'Yana'));
+        this._combo(more, 'size', LOOK.size, tr('Размер', 'Size', "O'lcham"));
+        this._combo(more, 'opacity', LOOK.opacity, tr('Прозрачность', 'Opacity', 'Shaffoflik'));
+        this._switch(more, 'dayGlow', tr('Свечение по времени суток', 'Glow follows the time of day', 'Nur kun vaqtiga qarab'), tr('Утром коралловое, днём бирюзовое, вечером золотое, ночью фиолетовое', 'Coral in the morning, cyan by day, gold in the evening, violet at night', 'Ertalab marjon rang, kunduzi feruza, kechqurun oltin, tunda binafsha'));
         return page;
     }
 
@@ -233,9 +233,9 @@ export class SettingsPages {
 
     // ---------- behaviour ----------
     _behaviourPage() {
-        const page = new Adw.PreferencesPage({title: tr('Поведение', 'Behaviour'), icon_name: 'preferences-system-symbolic', name: 'behaviour'});
-        const me = this._group(page, tr('Знакомство', 'About him'));
-        const name = new Adw.EntryRow({title: tr('Имя (им же его зовут голосом)', 'Name (also how you call him by voice)'), show_apply_button: true});
+        const page = new Adw.PreferencesPage({title: tr('Поведение', 'Behaviour', 'Xulq-atvor'), icon_name: 'preferences-system-symbolic', name: 'behaviour'});
+        const me = this._group(page, tr('Знакомство', 'About him', 'Tanishuv'));
+        const name = new Adw.EntryRow({title: tr('Имя (им же его зовут голосом)', 'Name (also how you call him by voice)', 'Ism (ovoz bilan ham shunday chaqirasan)'), show_apply_button: true});
         name.connect('apply', () => {
             const n = cleanName(name.text);
             if (n)
@@ -246,40 +246,40 @@ export class SettingsPages {
                 name.text = this._s.name;
         });
         me.add(name);
-        this._combo(me, 'lang', BEHAVIOUR.lang, tr('Язык', 'Language'), tr('Окно настроек сменит язык после повторного открытия', 'This window changes after you open it again'));
+        this._combo(me, 'lang', BEHAVIOUR.lang, tr('Язык', 'Language', 'Til'), tr('Окно настроек сменит язык после повторного открытия', 'This window changes after you open it again', "Sozlamalar oynasi qayta ochilganda tili o'zgaradi"));
 
-        const move = this._group(page, tr('Движение', 'Movement'));
-        this._switch(move, 'onTop', tr('Поверх окон', 'Above windows'), tr('Иначе он живёт на рабочем столе, под окнами', 'Otherwise he lives on the desktop, under the windows'));
-        this._switch(move, 'wander', tr('Летать по экрану', 'Fly around'), tr('Время от времени облетает экран и возвращается домой', 'From time to time he tours the screen and comes back home'));
-        this._switch(move, 'wanderFar', tr('По всем мониторам', 'On all monitors'), tr('В полётах заглядывает и на другие экраны', 'On his flights he looks in on the other screens too'));
-        this._switch(move, 'trail', tr('Искры в полёте', 'Sparkles in flight'));
-        this._switch(move, 'gaze', tr('Следить глазами за мышкой', 'Eyes follow the pointer'));
-        this._combo(move, 'liveliness', BEHAVIOUR.liveliness, tr('Характер', 'Temper'), tr('Как часто он потягивается, зевает и летает', 'How often he stretches, yawns and flies'));
-        this._combo(move, 'bob', BEHAVIOUR.bob, tr('Парение', 'Hovering'), tr('Экономный режим почти не тратит батарею', 'Economical hardly uses the battery'));
+        const move = this._group(page, tr('Движение', 'Movement', 'Harakat'));
+        this._switch(move, 'onTop', tr('Поверх окон', 'Above windows', 'Oynalar ustida'), tr('Иначе он живёт на рабочем столе, под окнами', 'Otherwise he lives on the desktop, under the windows', 'Aks holda u ish stolida, oynalar ostida yashaydi'));
+        this._switch(move, 'wander', tr('Летать по экрану', 'Fly around', "Ekran bo'ylab uchish"), tr('Время от времени облетает экран и возвращается домой', 'From time to time he tours the screen and comes back home', 'Vaqti-vaqti bilan ekranni aylanib uchadi va uyiga qaytadi'));
+        this._switch(move, 'wanderFar', tr('По всем мониторам', 'On all monitors', "Barcha monitorlar bo'ylab"), tr('В полётах заглядывает и на другие экраны', 'On his flights he looks in on the other screens too', 'Uchganda boshqa ekranlarga ham kirib chiqadi'));
+        this._switch(move, 'trail', tr('Искры в полёте', 'Sparkles in flight', 'Uchganda uchqunlar'));
+        this._switch(move, 'gaze', tr('Следить глазами за мышкой', 'Eyes follow the pointer', "Ko'zlari bilan sichqonchani kuzatish"));
+        this._combo(move, 'liveliness', BEHAVIOUR.liveliness, tr('Характер', 'Temper', 'Tabiat'), tr('Как часто он потягивается, зевает и летает', 'How often he stretches, yawns and flies', 'U qanchalik tez-tez kerishadi, esnaydi va uchadi'));
+        this._combo(move, 'bob', BEHAVIOUR.bob, tr('Парение', 'Hovering', 'Havoda suzish'), tr('Экономный режим почти не тратит батарею', 'Economical hardly uses the battery', 'Tejamkor rejim batareyani deyarli sarflamaydi'));
 
-        const remind = this._group(page, tr('Забота', 'Care'), tr('Не больше нескольких напоминаний в час', 'A few reminders an hour at most'));
-        this._combo(remind, 'talk', BEHAVIOUR.talk, tr('Разговорчивость', 'Talkativeness'));
-        for (const [key, ru, en] of [['breakReminder', 'Перерыв после полутора часов', 'A break after an hour and a half'], ['mealReminder', 'Обед и ужин', 'Lunch and dinner'],
-            ['waterReminder', 'Попить воды', 'Drink water'], ['eyesReminder', 'Отдых для глаз', 'Rest your eyes'], ['nightReminder', 'Пора спать', 'Time to sleep']])
-            this._switch(remind, key, tr(ru, en));
+        const remind = this._group(page, tr('Забота', 'Care', "G'amxo'rlik"), tr('Не больше нескольких напоминаний в час', 'A few reminders an hour at most', 'Soatiga bir nechta eslatmadan oshmaydi'));
+        this._combo(remind, 'talk', BEHAVIOUR.talk, tr('Разговорчивость', 'Talkativeness', 'Sergaplik'));
+        for (const [key, ru, en, uz] of [['breakReminder', 'Перерыв после полутора часов', 'A break after an hour and a half', 'Bir yarim soatdan keyin tanaffus'], ['mealReminder', 'Обед и ужин', 'Lunch and dinner', 'Tushlik va kechki ovqat'],
+            ['waterReminder', 'Попить воды', 'Drink water', 'Suv ichish'], ['eyesReminder', 'Отдых для глаз', 'Rest your eyes', "Ko'zlarga dam"], ['nightReminder', 'Пора спать', 'Time to sleep', 'Uxlash vaqti']])
+            this._switch(remind, key, tr(ru, en, uz));
 
-        const news = this._group(page, tr('Новости', 'News'));
-        this._switch(news, 'appNotify', tr('Уведомления приложений', 'App notifications'), tr('Говорит только название приложения', 'He says only the name of the app'));
-        this._switch(news, 'mailNotify', tr('Новые письма Gmail', 'New Gmail messages'), tr('Нужен аккаунт Google в настройках GNOME и ./install.sh --mail', 'Needs a Google account in GNOME settings and ./install.sh --mail'));
+        const news = this._group(page, tr('Новости', 'News', 'Yangiliklar'));
+        this._switch(news, 'appNotify', tr('Уведомления приложений', 'App notifications', 'Ilova bildirishnomalari'), tr('Говорит только название приложения', 'He says only the name of the app', 'Faqat ilova nomini aytadi'));
+        this._switch(news, 'mailNotify', tr('Новые письма Gmail', 'New Gmail messages', 'Yangi Gmail xatlari'), tr('Нужен аккаунт Google в настройках GNOME и ./install.sh --mail', 'Needs a Google account in GNOME settings and ./install.sh --mail', 'GNOME sozlamalarida Google akkaunti va ./install.sh --mail kerak'));
 
-        const up = this._group(page, tr('Обновления', 'Updates'));
-        const row = new Adw.ActionRow({title: tr('Версия ', 'Version ') + VERSION});
-        const look = new Gtk.Button({label: tr('Проверить', 'Check'), valign: Gtk.Align.CENTER});
+        const up = this._group(page, tr('Обновления', 'Updates', 'Yangilanishlar'));
+        const row = new Adw.ActionRow({title: tr('Версия ', 'Version ', 'Versiya ') + VERSION});
+        const look = new Gtk.Button({label: tr('Проверить', 'Check', 'Tekshirish'), valign: Gtk.Align.CENTER});
         look.connect('clicked', () => this._checkUpdate(row, look));
         row.add_suffix(look);
         up.add(row);
-        this._switch(up, 'updates', tr('Проверять самому', 'Check by himself'), tr('Он подлетит и спросит. Без твоего «Обновить» ничего не меняется', 'He flies up and asks. Nothing changes until you say “Update”'));
+        this._switch(up, 'updates', tr('Проверять самому', 'Check by himself', "O'zi tekshirsin"), tr('Он подлетит и спросит. Без твоего «Обновить» ничего не меняется', 'He flies up and asks. Nothing changes until you say “Update”', "U uchib kelib so'raydi. Sen «Yangilash» demaguningcha hech narsa o'zgarmaydi"));
         return page;
     }
 
     _checkUpdate(row, button) {
         button.sensitive = false;
-        row.subtitle = tr('Смотрю…', 'Looking…');
+        row.subtitle = tr('Смотрю…', 'Looking…', 'Qarayapman…');
         const proc = Gio.Subprocess.new(['python3', '-I', `${HERE}/desk_pet_update.py`, 'check'], Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
         proc.communicate_utf8_async(null, null, (p, res) => {
             let a = {};
@@ -290,10 +290,10 @@ export class SettingsPages {
             }
             button.sensitive = true;
             row.subtitle = {
-                news: tr(`Вышла версия ${a.version}. Призрак сейчас предложит обновиться`, `Version ${a.version} is out. He will offer it now`),
-                none: tr('У тебя самая новая версия', 'You have the newest version'),
-                linked: tr('Он запущен прямо из папки проекта, её обновляет git', 'He runs from the project folder; git updates it'),
-            }[a.type] ?? tr('Не получилось. Есть интернет?', 'That did not work. Is there internet?');
+                news: tr(`Вышла версия ${a.version}. Призрак сейчас предложит обновиться`, `Version ${a.version} is out. He will offer it now`, `${a.version} versiyasi chiqdi. Arvoh hozir yangilashni taklif qiladi`),
+                none: tr('У тебя самая новая версия', 'You have the newest version', 'Senda eng yangi versiya'),
+                linked: tr('Он запущен прямо из папки проекта, её обновляет git', 'He runs from the project folder; git updates it', "U to'g'ridan-to'g'ri loyiha papkasidan ishga tushgan, uni git yangilaydi"),
+            }[a.type] ?? tr('Не получилось. Есть интернет?', 'That did not work. Is there internet?', "Bo'lmadi. Internet bormi?");
             if (a.type === 'news')
                 this._set({updateAsked: Date.now()});
         });
@@ -301,13 +301,13 @@ export class SettingsPages {
 
     // ---------- flames ----------
     _flamesPage() {
-        const page = new Adw.PreferencesPage({title: tr('Огоньки', 'Flames'), icon_name: 'weather-clear-night-symbolic', name: 'flames'});
-        const g = this._group(page, tr('Два огонька рядом с ним', 'Two flames beside him'),
+        const page = new Adw.PreferencesPage({title: tr('Огоньки', 'Flames', 'Olovchalar'), icon_name: 'weather-clear-night-symbolic', name: 'flames'});
+        const g = this._group(page, tr('Два огонька рядом с ним', 'Two flames beside him', 'Uning yonida ikkita olovcha'),
             tr('Чем больше огонёк, тем больше осталось. «Авто»: лимиты Claude и Codex, если они есть на этом компьютере, иначе батарея и память.',
-                'The bigger the flame, the more is left. “Auto”: Claude and Codex limits if they are on this computer, otherwise battery and memory.'));
-        this._switch(g, 'orbs', tr('Показывать огоньки', 'Show the flames'));
-        this._combo(g, 'flameLeft', FLAMES, tr('Слева', 'Left'));
-        this._combo(g, 'flameRight', FLAMES, tr('Справа', 'Right'));
+                'The bigger the flame, the more is left. “Auto”: Claude and Codex limits if they are on this computer, otherwise battery and memory.', "Olovcha qancha katta bo'lsa, shuncha ko'p qolgan. «Avto»: shu kompyuterda Claude va Codex bo'lsa, ularning limitlari, aks holda batareya va xotira."));
+        this._switch(g, 'orbs', tr('Показывать огоньки', 'Show the flames', "Olovchalarni ko'rsatish"));
+        this._combo(g, 'flameLeft', FLAMES, tr('Слева', 'Left', 'Chapda'));
+        this._combo(g, 'flameRight', FLAMES, tr('Справа', 'Right', "O'ngda"));
         return page;
     }
 
@@ -323,18 +323,18 @@ export class SettingsPages {
             } catch (e) {
                 console.warn(`desk-pet: check: ${e.message}`);
             }
-            say(out?.ok ? tr(`${serviceName(ai)} на связи`, `${serviceName(ai)} is ready`) : errorReply(out?.error, ai).replace(/\n/g, ' '));
+            say(out?.ok ? tr(`${serviceName(ai)} на связи`, `${serviceName(ai)} is ready`, `${serviceName(ai)} aloqada`) : errorReply(out?.error, ai).replace(/\n/g, ' '));
         });
     }
 
     _assistantPage(window) {
-        const page = new Adw.PreferencesPage({title: tr('Помощник', 'Assistant'), icon_name: 'user-available-symbolic', name: 'assistant'});
-        const g = this._group(page, tr('Кто отвечает', 'Who answers'), tr('Простые команды он делает сам и без интернета. Остальное спрашивает у этого ИИ.',
-            'He does simple commands by himself, offline. Everything else he asks this AI.'));
-        this._combo(g, 'ai', SERVICES, tr('ИИ', 'AI'));
+        const page = new Adw.PreferencesPage({title: tr('Помощник', 'Assistant', 'Yordamchi'), icon_name: 'user-available-symbolic', name: 'assistant'});
+        const g = this._group(page, tr('Кто отвечает', 'Who answers', 'Kim javob beradi'), tr('Простые команды он делает сам и без интернета. Остальное спрашивает у этого ИИ.',
+            'He does simple commands by himself, offline. Everything else he asks this AI.', "Oddiy buyruqlarni o'zi, internetsiz bajaradi. Qolganini shu sun'iy intellektdan so'raydi."));
+        this._combo(g, 'ai', SERVICES, tr('ИИ', 'AI', 'AI'));
         const about = new Adw.ActionRow({css_classes: ['dim-label']});
         g.add(about);
-        const address = new Adw.EntryRow({title: tr('Адрес, например https://…/v1', 'Address, for example https://…/v1'), show_apply_button: true});
+        const address = new Adw.EntryRow({title: tr('Адрес, например https://…/v1', 'Address, for example https://…/v1', 'Manzil, masalan https://…/v1'), show_apply_button: true});
         address.connect('apply', () => {
             this._set({aiUrl: address.text.trim()});
             this._checkService(window);
@@ -343,8 +343,8 @@ export class SettingsPages {
         const key = new Adw.PasswordEntryRow({show_apply_button: true});
         key.connect('apply', () => {
             const t = key.text.trim(), ai = this._s.ai, owner = serviceOfKey(t);
-            const wrong = !looksLikeKey(t) ? tr('Это не похоже на ключ', 'This does not look like a key')
-                : owner !== 'gemini' && owner !== ai && ai !== 'custom' ? tr(`Это ключ ${serviceName(owner)}, а выбран ${serviceName(ai)}`, `This key is for ${serviceName(owner)}, but ${serviceName(ai)} is chosen`) : null;
+            const wrong = !looksLikeKey(t) ? tr('Это не похоже на ключ', 'This does not look like a key', "Bu kalitga o'xshamaydi")
+                : owner !== 'gemini' && owner !== ai && ai !== 'custom' ? tr(`Это ключ ${serviceName(owner)}, а выбран ${serviceName(ai)}`, `This key is for ${serviceName(owner)}, but ${serviceName(ai)} is chosen`, `Bu ${serviceName(owner)} kaliti, lekin ${serviceName(ai)} tanlangan`) : null;
             if (wrong) {
                 window.add_toast(new Adw.Toast({title: wrong}));
                 return;
@@ -361,13 +361,13 @@ export class SettingsPages {
         get.add_suffix(new Gtk.Image({icon_name: 'adw-external-link-symbolic'}));
         get.connect('activated', () => Gio.AppInfo.launch_default_for_uri(KEY_URL[this._s.ai], null));
         g.add(get);
-        const model = new Adw.EntryRow({title: tr('Модель (пусто: выберу сам)', 'Model (empty: I choose)'), show_apply_button: true});
+        const model = new Adw.EntryRow({title: tr('Модель (пусто: выберу сам)', 'Model (empty: I choose)', "Model (bo'sh: o'zim tanlayman)"), show_apply_button: true});
         model.connect('apply', () => {
             this._set({aiModels: {...this._s.aiModels, [this._s.ai]: model.text.trim()}});
             this._checkService(window);
         });
         g.add(model);
-        const test = new Adw.ActionRow({title: tr('Проверить связь', 'Test the connection'), activatable: true});
+        const test = new Adw.ActionRow({title: tr('Проверить связь', 'Test the connection', 'Aloqani tekshirish'), activatable: true});
         test.add_suffix(new Gtk.Image({icon_name: 'go-next-symbolic'}));
         test.connect('activated', () => this._checkService(window));
         g.add(test);
@@ -377,10 +377,10 @@ export class SettingsPages {
             about.title = ABOUT()[ai];
             address.visible = ai === 'custom';
             key.visible = ai !== 'ollama';
-            key.title = has ? tr('Ключ сохранён. Вставь новый, чтобы заменить', 'The key is saved. Paste a new one to replace it')
-                : ai === 'custom' ? tr('Ключ, если нужен', 'Key, if it needs one') : tr(`Вставь сюда ключ ${n}`, `Paste the ${n} key here`);
+            key.title = has ? tr('Ключ сохранён. Вставь новый, чтобы заменить', 'The key is saved. Paste a new one to replace it', "Kalit saqlangan. Almashtirish uchun yangisini qo'y")
+                : ai === 'custom' ? tr('Ключ, если нужен', 'Key, if it needs one', "Kalit, agar kerak bo'lsa") : tr(`Вставь сюда ключ ${n}`, `Paste the ${n} key here`, `${n} kalitini shu yerga qo'y`);
             get.visible = !!KEY_URL[ai];
-            get.title = ai === 'ollama' ? tr('Какие модели бывают', 'Which models there are') : tr('Получить ключ', 'Get a key');
+            get.title = ai === 'ollama' ? tr('Какие модели бывают', 'Which models there are', 'Qanday modellar bor') : tr('Получить ключ', 'Get a key', 'Kalit olish');
             get.subtitle = (KEY_URL[ai] ?? '').replace('https://', '');
             model.visible = ai !== 'gemini';
             if (shown !== ai) { // not while somebody is typing
@@ -390,21 +390,21 @@ export class SettingsPages {
                 address.text = this._s.aiUrl;
             }
         });
-        this._combo(g, 'brain', BEHAVIOUR.brain, tr('Что важнее', 'What matters more'), tr('Быстрая модель отвечает около секунды, умная думает дольше', 'The fast model answers in about a second, the smart one thinks longer'));
+        this._combo(g, 'brain', BEHAVIOUR.brain, tr('Что важнее', 'What matters more', 'Nima muhimroq'), tr('Быстрая модель отвечает около секунды, умная думает дольше', 'The fast model answers in about a second, the smart one thinks longer', "Tez model taxminan bir soniyada javob beradi, aqllisi uzoqroq o'ylaydi"));
 
-        const v = this._group(page, tr('Голос', 'Voice'));
+        const v = this._group(page, tr('Голос', 'Voice', 'Ovoz'));
         const ready = GLib.file_test(VENV, GLib.FileTest.IS_EXECUTABLE);
-        const wake = this._switch(v, 'wake', tr('Звать голосом', 'Call him by voice'), ready
-            ? tr('«Привет» и его имя. Микрофон слушает только этот компьютер, без интернета', '“Hey” and his name. Only this computer listens to the microphone, offline')
-            : tr('Сначала установи голос: ./install.sh --voice', 'Install the voice first: ./install.sh --voice'));
+        const wake = this._switch(v, 'wake', tr('Звать голосом', 'Call him by voice', 'Ovoz bilan chaqirish'), ready
+            ? tr('«Привет» и его имя. Микрофон слушает только этот компьютер, без интернета', '“Hey” and his name. Only this computer listens to the microphone, offline', '«Salom» va uning ismi. Mikrofonni faqat shu kompyuter tinglaydi, internetsiz')
+            : tr('Сначала установи голос: ./install.sh --voice', 'Install the voice first: ./install.sh --voice', "Avval ovozni o'rnat: ./install.sh --voice"));
         wake.sensitive = ready;
-        const learned = new Adw.ActionRow({title: tr('Как он слышит своё имя', 'How he hears his name')});
-        const forget = new Gtk.Button({label: tr('Забыть', 'Forget'), valign: Gtk.Align.CENTER});
+        const learned = new Adw.ActionRow({title: tr('Как он слышит своё имя', 'How he hears his name', "U o'z ismini qanday eshitadi")});
+        const forget = new Gtk.Button({label: tr('Забыть', 'Forget', 'Unutish'), valign: Gtk.Align.CENTER});
         forget.connect('clicked', () => this._set({wakeVariants: []}));
         learned.add_suffix(forget);
         this._refresh.push(() => {
             const list = this._s.wakeVariants;
-            learned.subtitle = list.length ? list.join(', ') : tr('Плохо откликается? Правый щелчок по нему, «Научить меня моему имени»', 'Does he miss your calls? Right-click him, “Teach me my name”');
+            learned.subtitle = list.length ? list.join(', ') : tr('Плохо откликается? Правый щелчок по нему, «Научить меня моему имени»', 'Does he miss your calls? Right-click him, “Teach me my name”', "Chaqirsang yomon javob beryaptimi? Ustiga o'ng tugma bilan bos, «Menga ismimni o'rgat»");
             forget.visible = list.length > 0;
         });
         v.add(learned);
@@ -414,13 +414,13 @@ export class SettingsPages {
 
 // what to expect from each AI
 const ABOUT = () => ({
-    gemini: tr('Бесплатно. Слышит голос, видит экран, ищет музыку.', 'Free. Hears your voice, sees the screen, finds music.'),
-    claude: tr('Платный ключ, подписка на чат его не заменяет. Видит экран. Речь распознаёт сам компьютер.', 'A paid key; a chat subscription does not include it. Sees the screen. Speech is recognised on this computer.'),
-    openai: tr('Платный ключ, подписка на чат его не заменяет. Слышит голос и видит экран.', 'A paid key; a chat subscription does not include it. Hears your voice and sees the screen.'),
-    openrouter: tr('Много моделей с одним ключом, есть бесплатные. Речь распознаёт сам компьютер.', 'Many models with one key, some are free. Speech is recognised on this computer.'),
-    groq: tr('Быстрый, есть бесплатные запросы. Слышит голос и видит экран.', 'Fast, with free requests. Hears your voice and sees the screen.'),
-    ollama: tr('Всё остаётся на этом компьютере, ключ не нужен. Без видеокарты отвечает долго, экран видят не все модели.', 'Everything stays on this computer, no key. Slow without a graphics card; not every model sees the screen.'),
-    custom: tr('Любой сервер с таким же API, как у OpenAI. Речь распознаёт сам компьютер.', 'Any server with the same API as OpenAI. Speech is recognised on this computer.'),
+    gemini: tr('Бесплатно. Слышит голос, видит экран, ищет музыку.', 'Free. Hears your voice, sees the screen, finds music.', "Bepul. Ovozni eshitadi, ekranni ko'radi, musiqa topadi."),
+    claude: tr('Платный ключ, подписка на чат его не заменяет. Видит экран. Речь распознаёт сам компьютер.', 'A paid key; a chat subscription does not include it. Sees the screen. Speech is recognised on this computer.', "Pullik kalit, chat obunasi uni almashtirmaydi. Ekranni ko'radi. Nutqni kompyuterning o'zi taniydi."),
+    openai: tr('Платный ключ, подписка на чат его не заменяет. Слышит голос и видит экран.', 'A paid key; a chat subscription does not include it. Hears your voice and sees the screen.', "Pullik kalit, chat obunasi uni almashtirmaydi. Ovozni eshitadi va ekranni ko'radi."),
+    openrouter: tr('Много моделей с одним ключом, есть бесплатные. Речь распознаёт сам компьютер.', 'Many models with one key, some are free. Speech is recognised on this computer.', "Bitta kalit bilan ko'p model, bepullari ham bor. Nutqni kompyuterning o'zi taniydi."),
+    groq: tr('Быстрый, есть бесплатные запросы. Слышит голос и видит экран.', 'Fast, with free requests. Hears your voice and sees the screen.', "Tez, bepul so'rovlari bor. Ovozni eshitadi va ekranni ko'radi."),
+    ollama: tr('Всё остаётся на этом компьютере, ключ не нужен. Без видеокарты отвечает долго, экран видят не все модели.', 'Everything stays on this computer, no key. Slow without a graphics card; not every model sees the screen.', "Hammasi shu kompyuterda qoladi, kalit kerak emas. Videokartasiz sekin javob beradi, ekranni hamma modellar ham ko'rmaydi."),
+    custom: tr('Любой сервер с таким же API, как у OpenAI. Речь распознаёт сам компьютер.', 'Any server with the same API as OpenAI. Speech is recognised on this computer.', "OpenAI bilan bir xil APIga ega istalgan server. Nutqni kompyuterning o'zi taniydi."),
 });
 
 function setup() {

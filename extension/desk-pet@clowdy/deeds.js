@@ -63,7 +63,7 @@ export class Deeds {
         case 'theme': {
             const s = setting('org.gnome.desktop.interface', 'color-scheme');
             if (!s)
-                return tr('Здесь нет тёмной темы', 'There is no dark theme here');
+                return tr('Здесь нет тёмной темы', 'There is no dark theme here', "Bu yerda qorong'i mavzu yo'q");
             Main.layoutManager.screenTransition?.run();
             s.set_string('color-scheme', g.dark ? 'prefer-dark' : 'default');
             return null;
@@ -71,7 +71,7 @@ export class Deeds {
         case 'night_light': {
             const s = setting('org.gnome.settings-daemon.plugins.color', 'night-light-enabled');
             if (!s)
-                return tr('Ночного света здесь нет', 'There is no night light here');
+                return tr('Ночного света здесь нет', 'There is no night light here', "Bu yerda tungi yorug'lik yo'q");
             s.set_boolean('night-light-enabled', g.on);
             return null;
         }
@@ -83,16 +83,16 @@ export class Deeds {
             return null;
         case 'screenshot': return this._screenshot(tell);
         case 'empty_trash':
-            this._host.confirm('gio trash --empty', tr('Очистить корзину насовсем?', 'Empty the trash for good?'), ok => {
+            this._host.confirm('gio trash --empty', tr('Очистить корзину насовсем?', 'Empty the trash for good?', 'Savatni butunlay tozalaymi?'), ok => {
                 if (ok)
                     this._host.spawn(['gio', 'trash', '--empty']);
-                tell(ok ? tr('Корзина пуста', 'The trash is empty') : tr('Ладно, не трогаю', 'All right, I leave it'), true);
+                tell(ok ? tr('Корзина пуста', 'The trash is empty', "Savat bo'sh") : tr('Ладно, не трогаю', 'All right, I leave it', 'Mayli, tegmayman'), true);
             });
             return null;
         case 'note': return this._note(g.text);
         case 'open_notes':
             if (!GLib.file_test(this.notesPath, GLib.FileTest.EXISTS))
-                return tr('Заметок пока нет. Скажи: «запиши…»', 'No notes yet. Say “write down…”');
+                return tr('Заметок пока нет. Скажи: «запиши…»', 'No notes yet. Say “write down…”', "Hozircha qaydlar yo'q. Ayt: «yozib qo'y…»");
             openPath(this.notesPath, false);
             return null;
         case 'stopwatch': return this._stopwatch(g.action);
@@ -115,7 +115,7 @@ export class Deeds {
             const ws = global.workspace_manager.get_active_workspace();
             const next = ws.get_neighbor(action === 'next' ? Meta.MotionDirection.RIGHT : Meta.MotionDirection.LEFT);
             if (next === ws)
-                return tr('Дальше столов нет', 'There are no more workspaces');
+                return tr('Дальше столов нет', 'There are no more workspaces', "Boshqa ish stoli yo'q");
             next.activate(global.get_current_time());
         }
         return null;
@@ -139,20 +139,20 @@ export class Deeds {
                 action = on.length ? 'pause' : 'play';
             if (action === 'pause') {
                 on.forEach(p => control('-p', p.name, 'pause'));
-                say(on.length ? tr('Пауза', 'Paused') : tr('Сейчас и так тихо', 'Nothing is playing'));
+                say(on.length ? tr('Пауза', 'Paused', 'Pauza') : tr('Сейчас и так тихо', 'Nothing is playing', 'Hozir baribir jim'));
             } else if (action === 'play') {
                 const p = off.find(x => x.name === 'spotify') ?? off[0];
                 if (p)
                     control('-p', p.name, 'play');
                 else if (!on.length)
                     return this._music(say);
-                say(tr('Играет', 'Playing') + ((p ?? on[0]).song ? `: ${(p ?? on[0]).song}` : ''));
+                say(tr('Играет', 'Playing', 'Chalinyapti') + ((p ?? on[0]).song ? `: ${(p ?? on[0]).song}` : ''));
             } else {
                 const p = on[0] ?? off.find(x => x.name === 'spotify') ?? off[0];
                 if (!p)
-                    return say(tr('Ничего не играет', 'Nothing is playing'), false);
+                    return say(tr('Ничего не играет', 'Nothing is playing', 'Hech narsa chalinmayapti'), false);
                 control('-p', p.name, action);
-                this._after(900, () => this._players(now => say((action === 'next' ? tr('Следующий трек', 'Next track') : tr('Предыдущий трек', 'Previous track')) +
+                this._after(900, () => this._players(now => say((action === 'next' ? tr('Следующий трек', 'Next track', 'Keyingi trek') : tr('Предыдущий трек', 'Previous track', 'Oldingi trek')) +
                     (now.find(x => x.name === p.name)?.song ? `:\n${now.find(x => x.name === p.name).song}` : ''))));
             }
         });
@@ -164,31 +164,31 @@ export class Deeds {
         const check = tries => this._after(1500, () => this._players(list => {
             const p = list.find(x => x.name === 'spotify');
             if (p?.status === 'Playing')
-                return say(p.song ? tr(`Играет: ${p.song}`, `Now playing: ${p.song}`) : tr('Включил музыку', 'The music is on'));
+                return say(p.song ? tr(`Играет: ${p.song}`, `Now playing: ${p.song}`, `Chalinyapti: ${p.song}`) : tr('Включил музыку', 'The music is on', 'Musiqani yoqdim'));
             if (tries > 0) {
                 this._host.spawn(['playerctl', '-p', 'spotify', 'play']);
                 return check(tries - 1);
             }
-            say(tr('Spotify открыт, но молчит. Выбери в нём, что играть', 'Spotify is open but silent. Choose something in it'), false);
+            say(tr('Spotify открыт, но молчит. Выбери в нём, что играть', 'Spotify is open but silent. Choose something in it', "Spotify ochiq, lekin jim. Unda nima qo'yishni tanla"), false);
         }));
         const started = this._host.spotify(() => {
             this._host.spawn(['playerctl', '-p', 'spotify', 'play']);
             check(2);
-        }, () => say(tr('Spotify не отзывается', 'Spotify does not answer'), false));
+        }, () => say(tr('Spotify не отзывается', 'Spotify does not answer', 'Spotify javob bermayapti'), false));
         if (started)
             return;
         this._players(list => { // no Spotify here: whatever there is
             if (!list.length)
-                return say(tr('Не нашёл, чем включить музыку', 'I found nothing to play music with'), false);
+                return say(tr('Не нашёл, чем включить музыку', 'I found nothing to play music with', 'Musiqani nima bilan yoqishni topmadim'), false);
             this._host.spawn(['playerctl', '-p', list[0].name, 'play']);
-            say(tr('Играет', 'Playing') + (list[0].song ? `: ${list[0].song}` : ''));
+            say(tr('Играет', 'Playing', 'Chalinyapti') + (list[0].song ? `: ${list[0].song}` : ''));
         });
     }
 
     _nowPlaying(tell) {
         this._players(list => {
             const p = list.find(x => x.status === 'Playing') ?? list.find(x => x.status === 'Paused');
-            tell(!p ? tr('Сейчас ничего не играет', 'Nothing is playing now') : `${p.song || p.name}${p.status === 'Paused' ? tr(' (на паузе)', ' (paused)') : ''}`, true);
+            tell(!p ? tr('Сейчас ничего не играет', 'Nothing is playing now', 'Hozir hech narsa chalinmayapti') : `${p.song || p.name}${p.status === 'Paused' ? tr(' (на паузе)', ' (paused)', ' (pauzada)') : ''}`, true);
         });
         return null;
     }
@@ -199,7 +199,7 @@ export class Deeds {
         this._after(200, async () => {
             try {
                 const pictures = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) ?? GLib.get_home_dir();
-                const dir = GLib.build_filenamev([pictures, tr('Снимки экрана', 'Screenshots')]);
+                const dir = GLib.build_filenamev([pictures, tr('Снимки экрана', 'Screenshots', 'Skrinshotlar')]);
                 GLib.mkdir_with_parents(dir, 0o755);
                 const path = `${dir}/${GLib.DateTime.new_now_local().format('%Y-%m-%d %H-%M-%S')}.png`;
                 const r = global.display.get_monitor_geometry(global.display.get_current_monitor());
@@ -209,10 +209,10 @@ export class Deeds {
                 const bytes = stream.steal_as_bytes();
                 Gio.File.new_for_path(path).replace_contents(bytes.toArray(), null, false, Gio.FileCreateFlags.NONE, null);
                 St.Clipboard.get_default().set_content(St.ClipboardType.CLIPBOARD, 'image/png', bytes);
-                tell(tr('Снимок сохранил в «Изображения» и в буфер', 'Saved to Pictures and copied'), true);
+                tell(tr('Снимок сохранил в «Изображения» и в буфер', 'Saved to Pictures and copied', "Skrinshotni «Rasmlar»ga va buferga saqladim"), true);
             } catch (e) {
                 console.warn(`desk-pet: screenshot failed: ${e.message}`);
-                tell(tr('Снимок не получился', 'The screenshot did not work'), false);
+                tell(tr('Снимок не получился', 'The screenshot did not work', 'Skrinshot chiqmadi'), false);
             }
         });
         return null;
@@ -221,7 +221,7 @@ export class Deeds {
     // ---------- notes: one plain text file in Documents ----------
     get notesPath() {
         const dir = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOCUMENTS) ?? GLib.get_home_dir();
-        return GLib.build_filenamev([dir, tr('Заметки призрачка.txt', 'Ghostling notes.txt')]);
+        return GLib.build_filenamev([dir, tr('Заметки призрачка.txt', 'Ghostling notes.txt', 'Arvohcha qaydlari.txt')]);
     }
 
     _note(text) {
@@ -237,11 +237,11 @@ export class Deeds {
             return null;
         }
         if (!this._since)
-            return tr('Секундомер не запущен. Скажи «засеки время»', 'The stopwatch is off. Say “start the stopwatch”');
+            return tr('Секундомер не запущен. Скажи «засеки время»', 'The stopwatch is off. Say “start the stopwatch”', 'Sekundomer yoqilmagan. Ayt: «sekundomerni yoq»');
         const passed = Date.now() - this._since;
         if (action === 'stop')
             this._since = 0;
-        return {say: tr('Прошло ', 'It has been ') + fmtSeconds(Math.round(passed / 1000))};
+        return {say: tr('Прошло ', 'It has been ', "O'tgan vaqt: ") + fmtSeconds(Math.round(passed / 1000))};
     }
 }
 

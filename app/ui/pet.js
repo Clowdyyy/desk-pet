@@ -274,7 +274,7 @@ function info() {
     ghost.later('click');
     const lines = views.filter(Boolean).map(v => v.label.split('\n')[0]);
     s.reminders.forEach(r => lines.push(`⏰ ${fmtMinutes(Math.max(1, Math.round((r.at - Date.now()) / MIN)))}: ${r.text}`));
-    say(lines.join('\n') || tr('Всё спокойно', 'All is calm'), {frame: 'happy'});
+    say(lines.join('\n') || tr('Всё спокойно', 'All is calm', 'Hammasi tinch'), {frame: 'happy'});
 }
 
 // ---------- asking ----------
@@ -285,7 +285,7 @@ function openAsk() {
         return say(errorReply('busy'));
     called = false;
     const input = el('input');
-    input.placeholder = tr(`Спроси меня, я ${s.name}`, `Ask me, I am ${s.name}`);
+    input.placeholder = tr(`Спроси меня, я ${s.name}`, `Ask me, I am ${s.name}`, `Mendan so'ra, men ${s.name}`);
     input.maxLength = 2000;
     input.spellcheck = false;
     for (const a of ['autocomplete', 'autocorrect', 'autocapitalize'])
@@ -319,11 +319,11 @@ async function takeKeys(tries = 8) {
 addEventListener('blur', () => typing() && setTimeout(() => !document.hasFocus() && typing() && close(), 200));
 
 const context = () => ({
-    [tr('Время', 'Time')]: new Date().toLocaleString(tr('ru-RU', 'en-GB'), {weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'}),
-    [tr('Батарея', 'Battery')]: status.battery ? `${status.battery.level}%` : null,
-    [tr('Огоньки', 'Flames')]: views.filter(Boolean).map(v => v.label.replace(/\n/g, '; ')).join('; '),
-    [tr('Твой вид', 'Your look')]: Object.entries(LOOK_KEY).map(([p, k]) => `${p}=${s[k]}`).join(' '),
-    [tr('Напоминания', 'Reminders')]: s.reminders.map(r => r.text).join(', '),
+    [tr('Время', 'Time', 'Vaqt')]: new Date().toLocaleString(tr('ru-RU', 'en-GB', 'uz-Latn-UZ'), {weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'}),
+    [tr('Батарея', 'Battery', 'Batareya')]: status.battery ? `${status.battery.level}%` : null,
+    [tr('Огоньки', 'Flames', 'Olovchalar')]: views.filter(Boolean).map(v => v.label.replace(/\n/g, '; ')).join('; '),
+    [tr('Твой вид', 'Your look', "Sening ko'rinishing")]: Object.entries(LOOK_KEY).map(([p, k]) => `${p}=${s[k]}`).join(' '),
+    [tr('Напоминания', 'Reminders', 'Eslatmalar')]: s.reminders.map(r => r.text).join(', '),
 });
 
 async function ask(text, sound = '') {
@@ -361,8 +361,8 @@ async function ask(text, sound = '') {
         }
         const failed = out.filter(r => r.bad), own = out.filter(r => r.own); // what went wrong, and what only the deed itself knows (the song, the time)
         const words = failed.length || own.length || !said ? out.map(r => r.text) : [said];
-        const answer = [...new Set(words)].filter(Boolean).join('\n') || tr('Хм, не знаю', 'Hm, I do not know');
-        history = pushHistory(pushHistory(history, 'user', heard || tr('(сказано голосом)', '(said aloud)'), Date.now()), 'model', answer, Date.now());
+        const answer = [...new Set(words)].filter(Boolean).join('\n') || tr('Хм, не знаю', 'Hm, I do not know', 'Hmm, bilmayman');
+        history = pushHistory(pushHistory(history, 'user', heard || tr('(сказано голосом)', '(said aloud)', '(ovoz bilan aytildi)'), Date.now()), 'model', answer, Date.now());
         done();
         const card = out.find(r => r.confirm);
         if (card)
@@ -382,11 +382,11 @@ async function ask(text, sound = '') {
 function confirm(text, deed) {
     log(`confirm ${text}`);
     ghost.frame('look_r', 2000);
-    show(ghost, 'confirm', [el('p', '', text), buttons([tr('Да', 'Yes'), async () => {
+    show(ghost, 'confirm', [el('p', '', text), buttons([tr('Да', 'Yes', 'Ha'), async () => {
         close();
         const r = await deed();
         say(r.text, {frame: r.bad ? 'boo' : 'happy'});
-    }, true], [tr('Нет', 'No'), () => close()])], {ms: 20000});
+    }, true], [tr('Нет', 'No', "Yo'q"), () => close()])], {ms: 20000});
 }
 
 // What he does himself, without the AI, one thing or several in a row -> results of run() or null: not certain, so ask the AI.
@@ -422,7 +422,7 @@ async function quickStep(q) {
         else if (q.action === 'focus')
             acts = [{name: 'open_app', args: {name: q.window}}];
         else
-            return [() => tr(`У ${q.window} нет открытых окон`, `${q.window} has no open windows`)];
+            return [() => tr(`У ${q.window} нет открытых окон`, `${q.window} has no open windows`, `${q.window}da ochiq oyna yo'q`)];
     } else if (q.app) {
         if (q.app === '@browser')
             acts = [{name: 'open_url', args: {url: 'https://www.google.com'}}];
@@ -437,22 +437,22 @@ async function quickStep(q) {
     return ready.every(a => a && !['find_file', 'look_at_screen'].includes(a.name)) ? ready : null;
 }
 
-const CANNOT = () => tr('Этого на этом компьютере я пока не умею', 'I cannot do that on this computer yet');
-const NOTES = () => tr('Заметки призрачка.txt', 'Ghostling notes.txt');
+const CANNOT = () => tr('Этого на этом компьютере я пока не умею', 'I cannot do that on this computer yet', 'Bu kompyuterda buni hozircha qila olmayman');
+const NOTES = () => tr('Заметки призрачка.txt', 'Ghostling notes.txt', 'Arvohcha qaydlari.txt');
 let started = 0, planned = 0; // the stopwatch, a shutdown with a delay
 // -> {text, bad: it did not happen, own: the words are the result itself, confirm: ask first, then: after the answer}
 async function run(a) {
     const g = a.args, ok = () => ({text: actionReply(a)}), bad = (text = CANNOT()) => ({text, bad: true}), own = text => ({text, own: true});
     const does = async (name, args) => await call(name, args) ? ok() : bad();
-    const page = async panel => await call('settings_panel', {panel}) ? own(tr('Сам переключить не могу, открыл настройки', 'I cannot switch it myself, so I opened the settings')) : bad();
+    const page = async panel => await call('settings_panel', {panel}) ? own(tr('Сам переключить не могу, открыл настройки', 'I cannot switch it myself, so I opened the settings', "O'zim almashtira olmayman, sozlamalarni ochdim")) : bad();
     const remind = (seconds, text, alarm) => change({reminders: [...s.reminders, {at: Date.now() + seconds * 1000, text, ...alarm && {alarm}}]}).then(ok);
     log(`do ${a.name} ${JSON.stringify(g)}`);
     try {
         switch (a.name) {
-        case 'open_app': return await call('open_app', g) ? ok() : bad(tr(`Не нашёл программу «${g.name}»`, `I could not find “${g.name}”`));
+        case 'open_app': return await call('open_app', g) ? ok() : bad(tr(`Не нашёл программу «${g.name}»`, `I could not find “${g.name}”`, `«${g.name}» dasturini topmadim`));
         case 'open_url': await call('open_web', {url: g.url}); return ok();
         case 'web_search': await call('open_web', {url: `https://www.google.com/search?q=${encodeURIComponent(g.query)}`}); return ok();
-        case 'play_music': await call('open_web', {url: `https://open.spotify.com/search/${encodeURIComponent(g.query)}`}); return own(tr(`Нашёл в Spotify: ${g.query}. Нажми ▶`, `Found in Spotify: ${g.query}. Press ▶`));
+        case 'play_music': await call('open_web', {url: `https://open.spotify.com/search/${encodeURIComponent(g.query)}`}); return own(tr(`Нашёл в Spotify: ${g.query}. Нажми ▶`, `Found in Spotify: ${g.query}. Press ▶`, `Spotifyda topdim: ${g.query}. ▶ tugmasini bos`));
         case 'open_folder': await call('open_folder', g); return ok();
         case 'volume': case 'lock_screen': case 'theme': case 'microphone': return await does(a.name, g);
         case 'desktop': return await does('desktop', g);
@@ -467,18 +467,18 @@ async function run(a) {
                 return bad();
             close(); // he has nothing to say on the picture
             await new Promise(r => setTimeout(r, 200));
-            return await call('screenshot') ? own(tr('Снимок в «Изображения → Снимки экрана»', 'Saved to Pictures → Screenshots')) : bad();
+            return await call('screenshot') ? own(tr('Снимок в «Изображения → Снимки экрана»', 'Saved to Pictures → Screenshots', 'Skrinshot «Pictures → Screenshots» papkasida')) : bad();
         case 'window_action': return await windows(g, {ok, bad});
         case 'media': return await media(g.action, {ok, bad, own});
         case 'now_playing': {
             const song = await call('now_playing');
-            return own(!song ? tr('Сейчас ничего не играет', 'Nothing is playing now') : song.title + (song.playing ? '' : tr(' (на паузе)', ' (paused)')));
+            return own(!song ? tr('Сейчас ничего не играет', 'Nothing is playing now', "Hozir hech narsa chalinmayapti") : song.title + (song.playing ? '' : tr(' (на паузе)', ' (paused)', ' (pauzada)')));
         }
-        case 'timer': return await remind(g.seconds, tr(`Таймер: ${fmtSeconds(g.seconds)} прошло!`, `Timer: ${fmtSeconds(g.seconds)} are up!`), true);
+        case 'timer': return await remind(g.seconds, tr(`Таймер: ${fmtSeconds(g.seconds)} прошло!`, `Timer: ${fmtSeconds(g.seconds)} are up!`, `Taymer: ${fmtSeconds(g.seconds)} o'tdi!`), true);
         case 'set_reminder': return await remind(g.minutes * 60, g.text, g.alarm);
         case 'cancel_reminders':
             if (!s.reminders.length)
-                return own(tr('Напоминаний и так нет', 'There are no reminders'));
+                return own(tr('Напоминаний и так нет', 'There are no reminders', "Eslatmalar yo'q-ku"));
             await change({reminders: []});
             return ok();
         case 'stopwatch': {
@@ -487,20 +487,20 @@ async function run(a) {
                 return ok();
             }
             if (!started)
-                return bad(tr('Секундомер не запущен. Скажи «засеки время»', 'The stopwatch is off. Say “start the stopwatch”'));
+                return bad(tr('Секундомер не запущен. Скажи «засеки время»', 'The stopwatch is off. Say “start the stopwatch”', 'Sekundomer yoqilmagan. «Sekundomerni yoq» deb ayt'));
             const passed = Math.round((Date.now() - started) / 1000);
             if (g.action === 'stop')
                 started = 0;
-            return own(tr('Прошло ', 'It has been ') + fmtSeconds(passed));
+            return own(tr('Прошло ', 'It has been ', "O'tdi: ") + fmtSeconds(passed));
         }
         case 'note': {
             const d = new Date(), two = n => String(n).padStart(2, '0');
             await call('note', {file: NOTES(), line: `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}  ${g.text}`});
             return ok();
         }
-        case 'open_notes': return await call('open_notes', {file: NOTES()}) ? ok() : bad(tr('Заметок пока нет. Скажи: «запиши…»', 'No notes yet. Say “write down…”'));
-        case 'password': return await call('clipboard_set', {text: password(crypto.getRandomValues(new Uint8Array(64)))}) ? ok() : bad(tr('Буфер обмена занят, попробуй ещё раз', 'The clipboard is busy, try again'));
-        case 'empty_trash': return {text: tr('Очистить корзину насовсем?', 'Empty the trash for good?'), confirm: async () => await call('empty_trash') ? own(tr('Корзина пуста', 'The trash is empty')) : bad(tr('Не получилось', 'That did not work'))};
+        case 'open_notes': return await call('open_notes', {file: NOTES()}) ? ok() : bad(tr('Заметок пока нет. Скажи: «запиши…»', 'No notes yet. Say “write down…”', "Hozircha qaydlar yo'q. Ayt: «yozib qo'y…»"));
+        case 'password': return await call('clipboard_set', {text: password(crypto.getRandomValues(new Uint8Array(64)))}) ? ok() : bad(tr('Буфер обмена занят, попробуй ещё раз', 'The clipboard is busy, try again', "Bufer band, yana urinib ko'r"));
+        case 'empty_trash': return {text: tr('Очистить корзину насовсем?', 'Empty the trash for good?', 'Savatni butunlay tozalaymi?'), confirm: async () => await call('empty_trash') ? own(tr('Корзина пуста', 'The trash is empty', "Savat bo'sh")) : bad(tr('Не получилось', 'That did not work', "Bo'lmadi"))};
         case 'power': return power(g, {ok, bad, own});
         case 'pet_setting': await change({[g.key]: g.on}); return ok();
         case 'set_look': await change(g.part === 'random' ? randomLook() : {[LOOK_KEY[g.part]]: g.value, ...g.part === 'glow' && {dayGlow: false}}); return ok();
@@ -512,18 +512,18 @@ async function run(a) {
     } catch (e) {
         log(`failed ${a.name}: ${e}`);
     }
-    return bad(tr('Не получилось', 'That did not work'));
+    return bad(tr('Не получилось', 'That did not work', "Bo'lmadi"));
 }
 
 async function windows({target, action}, {ok, bad}) {
     if (MAC && action === 'focus' && target) // opening it again brings it to the front, without a permission
-        return await call('open_app', {name: target}) ? ok() : bad(tr(`Не нашёл программу «${target}»`, `I could not find “${target}”`));
+        return await call('open_app', {name: target}) ? ok() : bad(tr(`Не нашёл программу «${target}»`, `I could not find “${target}”`, `«${target}» dasturini topmadim`));
     const n = await call('window_action', {target, action});
     log(`windows ${n}`);
     if (n === null)
-        return bad(MAC ? tr('На Маке я умею только прятать, возвращать и закрывать программы', 'On a Mac I can only hide, bring back and quit programs') : undefined);
-    return n ? ok() : bad(target === 'all' ? action === 'minimize' ? tr('Все окна уже свёрнуты', 'All windows are down already') : tr('Возвращать нечего', 'There is nothing to bring back')
-        : target ? tr(`У ${target} нет открытых окон`, `${target} has no open windows`) : tr('Не вижу окна', 'I see no window'));
+        return bad(MAC ? tr('На Маке я умею только прятать, возвращать и закрывать программы', 'On a Mac I can only hide, bring back and quit programs', 'Macda faqat dasturlarni yashirish, qaytarish va yopishni bilaman') : undefined);
+    return n ? ok() : bad(target === 'all' ? action === 'minimize' ? tr('Все окна уже свёрнуты', 'All windows are down already', "Hamma oynalar allaqachon yig'ilgan") : tr('Возвращать нечего', 'There is nothing to bring back', "Qaytaradigan narsa yo'q")
+        : target ? tr(`У ${target} нет открытых окон`, `${target} has no open windows`, `${target}da ochiq oyna yo'q`) : tr('Не вижу окна', 'I see no window', "Oynani ko'rmayapman"));
 }
 
 // after a moment says what really plays
@@ -532,9 +532,9 @@ async function media(action, {ok, bad, own}) {
     const playing = async () => {
         await wait(700);
         const song = await now();
-        return song?.playing ? own(song.title ? tr(`Играет: ${song.title}`, `Now playing: ${song.title}`) : tr('Играет', 'Playing')) : null;
+        return song?.playing ? own(song.title ? tr(`Играет: ${song.title}`, `Now playing: ${song.title}`, `Chalinmoqda: ${song.title}`) : tr('Играет', 'Playing', 'Chalinmoqda')) : null;
     };
-    const nothing = () => bad(tr('Сейчас ничего не играет', 'Nothing is playing now'));
+    const nothing = () => bad(tr('Сейчас ничего не играет', 'Nothing is playing now', "Hozir hech narsa chalinmayapti"));
     if (action === 'play_pause')
         action = (await now())?.playing ? 'pause' : 'play';
     if (action === 'pause')
@@ -552,19 +552,19 @@ async function media(action, {ok, bad, own}) {
             return song;
     }
     if (!await call('open_app', {name: 'Spotify'}) && !(MAC && await call('open_app', {name: 'Music'})))
-        return bad(tr('Не нашёл, чем включить музыку', 'I found nothing to play music with'));
-    return await call('spotify') && await playing() || bad(tr('Плеер открыл, но он молчит. Выбери в нём, что играть', 'The player is open but silent. Choose something in it'));
+        return bad(tr('Не нашёл, чем включить музыку', 'I found nothing to play music with', "Musiqa qo'yadigan narsa topmadim"));
+    return await call('spotify') && await playing() || bad(tr('Плеер открыл, но он молчит. Выбери в нём, что играть', 'The player is open but silent. Choose something in it', 'Pleerni ochdim, lekin u jim. Unda nima chalishni tanla'));
 }
 
 function power(g, {ok, bad, own}) {
-    const go = () => call('power', {action: g.action}).then(r => r ? ok() : bad(tr('Не получилось', 'That did not work')));
+    const go = () => call('power', {action: g.action}).then(r => r ? ok() : bad(tr('Не получилось', 'That did not work', "Bo'lmadi")));
     if (g.action === 'cancel') {
         const was = planned;
         clearTimeout(planned);
         planned = 0;
-        return was ? ok() : own(tr('Отменять нечего', 'There is nothing to cancel'));
+        return was ? ok() : own(tr('Отменять нечего', 'There is nothing to cancel', "Bekor qiladigan narsa yo'q"));
     }
-    const ask = {shutdown: tr('Выключить компьютер?', 'Shut the computer down?'), reboot: tr('Перезагрузить компьютер?', 'Restart the computer?')}[g.action];
+    const ask = {shutdown: tr('Выключить компьютер?', 'Shut the computer down?', "Kompyuterni o'chiraymi?"), reboot: tr('Перезагрузить компьютер?', 'Restart the computer?', 'Kompyuterni qayta ishga tushiraymi?')}[g.action];
     if (g.minutes) {
         clearTimeout(planned);
         planned = setTimeout(() => {
@@ -573,7 +573,7 @@ function power(g, {ok, bad, own}) {
         }, g.minutes * MIN);
         return ok();
     }
-    return ask && !MAC ? {text: ask, confirm: async () => await call('power', {action: g.action}) ? own(tr('До встречи!', 'See you!')) : bad(tr('Не получилось', 'That did not work'))}
+    return ask && !MAC ? {text: ask, confirm: async () => await call('power', {action: g.action}) ? own(tr('До встречи!', 'See you!', "Ko'rishguncha!")) : bad(tr('Не получилось', 'That did not work', "Bo'lmadi"))}
         : {...ok(), then: () => setTimeout(go, 1200)}; // a Mac asks by itself
 }
 
@@ -597,22 +597,23 @@ async function move(place) {
 }
 
 // ---------- the menu ----------
-const PARTS = [['glow', 'Свечение', 'Glow'], ['skin', 'Цвет тела', 'Body colour'], ['shape', 'Облик', 'Shape'], ['eyes', 'Глаза', 'Eyes'], ['hat', 'Шляпа', 'Hat'], ['face', 'На лицо', 'Face'],
-    ['neck', 'На шею', 'Neck'], ['size', 'Размер', 'Size']];
-const SWITCHES = [['onTop', 'Поверх окон', 'Above windows'], ['wander', 'Летать по экрану', 'Fly around'], ['orbs', 'Огоньки', 'Flames'], ['wake', 'Звать голосом', 'Call by voice']];
+const PARTS = [['glow', 'Свечение', 'Glow', 'Nur'], ['skin', 'Цвет тела', 'Body colour', 'Tana rangi'], ['shape', 'Облик', 'Shape', 'Shakl'], ['eyes', 'Глаза', 'Eyes', "Ko'zlar"],
+    ['hat', 'Шляпа', 'Hat', 'Bosh kiyim'], ['face', 'На лицо', 'Face', 'Yuzga'], ['neck', 'На шею', 'Neck', "Bo'yinga"], ['size', 'Размер', 'Size', "O'lcham"]];
+const SWITCHES = [['onTop', 'Поверх окон', 'Above windows', 'Oynalar ustida'], ['wander', 'Летать по экрану', 'Fly around', "Ekran bo'ylab uchish"], ['orbs', 'Огоньки', 'Flames', 'Olovchalar'],
+    ['wake', 'Звать голосом', 'Call by voice', 'Ovoz bilan chaqirish']];
 function menuItems() {
     const away = Number.isFinite(s.hiddenUntil) && Date.now() < s.hiddenUntil, line = {};
     return [
-        away ? {id: 'back', text: tr('Вернуть', 'Bring back')} : {id: 'ask', text: tr('Спросить…', 'Ask…')}, line,
-        {text: tr('Внешность', 'Look'), items: [{id: 'random', text: tr('Удиви меня!', 'Surprise me!')}, line, ...PARTS.map(([part, ru, en]) => ({
-            text: tr(ru, en), items: LOOK[part].map(([v]) => ({id: `look ${LOOK_KEY[part]} ${v}`, text: label(LOOK[part], v, lang()), checked: s[LOOK_KEY[part]] === v}))}))]},
-        ...SWITCHES.map(([k, ru, en]) => ({id: `toggle ${k}`, text: tr(ru, en), checked: !!s[k]})), ...s.wake && !away ? [{id: 'train', text: tr('Научить меня моему имени', 'Teach me my name')}] : [], line,
-        {id: 'key', text: tr('Вставить ключ ИИ из буфера', 'Paste the AI key')},
-        {id: 'settings', text: tr('Настройки…', 'Settings…')},
+        away ? {id: 'back', text: tr('Вернуть', 'Bring back', 'Qaytarish')} : {id: 'ask', text: tr('Спросить…', 'Ask…', 'Savol berish…')}, line,
+        {text: tr('Внешность', 'Look', "Ko'rinish"), items: [{id: 'random', text: tr('Удиви меня!', 'Surprise me!', 'Meni hayron qoldir!')}, line, ...PARTS.map(([part, ru, en, uz]) => ({
+            text: tr(ru, en, uz), items: LOOK[part].map(([v]) => ({id: `look ${LOOK_KEY[part]} ${v}`, text: label(LOOK[part], v, lang()), checked: s[LOOK_KEY[part]] === v}))}))]},
+        ...SWITCHES.map(([k, ru, en, uz]) => ({id: `toggle ${k}`, text: tr(ru, en, uz), checked: !!s[k]})), ...s.wake && !away ? [{id: 'train', text: tr('Научить меня моему имени', 'Teach me my name', "Menga ismimni o'rgat")}] : [], line,
+        {id: 'key', text: tr('Вставить ключ ИИ из буфера', 'Paste the AI key', "AI kalitini buferdan qo'yish")},
+        {id: 'settings', text: tr('Настройки…', 'Settings…', 'Sozlamalar…')},
         ...away ? [] : [{id: 'meet', text: MENU()}],
-        {id: 'update', text: news ? tr(`Обновить до ${news.version}`, `Update to ${news.version}`) : tr('Проверить обновления', 'Check for updates')}, line,
-        ...away ? [] : [{id: 'hide', text: tr('Спрятать до завтра', 'Hide until tomorrow')}],
-        {id: 'quit', text: tr('Выйти', 'Quit')},
+        {id: 'update', text: news ? tr(`Обновить до ${news.version}`, `Update to ${news.version}`, `${news.version} versiyaga yangilash`) : tr('Проверить обновления', 'Check for updates', 'Yangilanishlarni tekshirish')}, line,
+        ...away ? [] : [{id: 'hide', text: tr('Спрятать до завтра', 'Hide until tomorrow', 'Ertagacha yashirish')}],
+        {id: 'quit', text: tr('Выйти', 'Quit', 'Chiqish')},
     ];
 }
 let trayShown = '';
@@ -620,7 +621,7 @@ function trayMenu() {
     const items = menuItems(), id = JSON.stringify(items);
     if (id !== trayShown) {
         trayShown = id;
-        call('tray_menu', {items, tooltip: `${s.name} · ${tr('Призрачок', 'Ghostling')}`}).catch(e => log(`tray: ${e}`));
+        call('tray_menu', {items, tooltip: `${s.name} · ${tr('Призрачок', 'Ghostling', 'Arvohcha')}`}).catch(e => log(`tray: ${e}`));
     }
 }
 function pick(id) {
@@ -629,7 +630,7 @@ function pick(id) {
     ({
         ask: openAsk, back: () => change({hiddenUntil: null}), random: () => change(randomLook()), hide, quit: () => call('quit'), key: () => pasteKey(), train, meet: () => meeting.start(),
         look: () => change({[key]: value, ...key === 'tint' && {dayGlow: false}}), toggle: () => change({[key]: !s[key]}),
-        settings: () => call('open_settings', {page: id.split(' ')[1], title: tr('Призрачок', 'Ghostling')}), update: () => news ? offer() : checkUpdate(true),
+        settings: () => call('open_settings', {page: id.split(' ')[1], title: tr('Призрачок', 'Ghostling', 'Arvohcha')}), update: () => news ? offer() : checkUpdate(true),
     })[what]?.();
 }
 on('menu', pick); // from the tray
@@ -655,7 +656,7 @@ function openMenu() {
         pick(id);
         refresh.forEach(f => f());
     };
-    const look = item(tr('Внешность', 'Look'), () => {
+    const look = item(tr('Внешность', 'Look', "Ko'rinish"), () => {
         sub.hidden = !sub.hidden;
         look.setAttribute('aria-expanded', !sub.hidden);
         position(ghost);
@@ -664,11 +665,11 @@ function openMenu() {
     look.append(arrow);
     const sub = el('div', 'sub');
     sub.hidden = true;
-    sub.append(item(tr('Удиви меня!', 'Surprise me!'), stay('random')), ...PARTS.map(([part, ru, en]) => {
+    sub.append(item(tr('Удиви меня!', 'Surprise me!', 'Meni hayron qoldir!'), stay('random')), ...PARTS.map(([part, ru, en, uz]) => {
         const list = LOOK[part], key = LOOK_KEY[part];
         const b = item(' ', () => stay(`look ${key} ${list[(list.findIndex(([v]) => v === s[key]) + 1) % list.length][0]}`)()); // every click tries the next one
         refresh.push(() => {
-            b.firstChild.textContent = `${tr(ru, en)}: ${label(list, s[key], lang()).toLowerCase()}`;
+            b.firstChild.textContent = `${tr(ru, en, uz)}: ${label(list, s[key], lang()).toLowerCase()}`;
         });
         return b;
     }));
@@ -678,7 +679,7 @@ function openMenu() {
         if (i.items)
             return [look, sub];
         if (i.checked === undefined)
-            return item(i.id === 'ask' ? tr('Спросить…  (или просто щёлкни по мне)', 'Ask…  (or just click me)') : i.text, leave(i.id));
+            return item(i.id === 'ask' ? tr('Спросить…  (или просто щёлкни по мне)', 'Ask…  (or just click me)', "Savol berish…  (yoki shunchaki ustimga bos)") : i.text, leave(i.id));
         const b = item(i.text, stay(i.id), 'menuitemcheckbox'), key = i.id.split(' ')[1];
         b.append(el('i'));
         refresh.push(() => b.setAttribute('aria-checked', !!s[key]));
@@ -709,7 +710,7 @@ on('call', () => { // the app was started a second time
     if (hidden)
         change({hiddenUntil: null});
     ghost.hop();
-    say(tr('Я тут!', 'I am here!'), {frame: 'happy'});
+    say(tr('Я тут!', 'I am here!', 'Men shu yerdaman!'), {frame: 'happy'});
 });
 
 function hide() {
@@ -727,17 +728,17 @@ async function pasteKey(tell = say) {
     await call('key_set', {ai, key: text});
     await change({ai});
     const n = serviceName(ai);
-    tell(tr('Проверяю ключ…', 'Checking the key…'), {frame: 'look_l', ms: 20000});
+    tell(tr('Проверяю ключ…', 'Checking the key…', 'Kalitni tekshiryapman…'), {frame: 'look_l', ms: 20000});
     try {
         await check((path, body, beta) => call('ai_send', {ai, path, body, beta}), ai, s.aiModels[ai] ?? '');
-        tell(tr(`Ключ ${n} работает! Щёлкни по мне и спрашивай`, `The ${n} key works! Click me and ask`), {frame: 'happy'});
+        tell(tr(`Ключ ${n} работает! Щёлкни по мне и спрашивай`, `The ${n} key works! Click me and ask`, `${n} kaliti ishlayapti! Ustimga bos va so'rayver`), {frame: 'happy'});
     } catch (e) {
         log(`key check: ${e?.kind ?? e}`);
         if (e?.kind === 'badkey') {
             await call('key_set', {ai, key: ''});
-            tell(tr(`${n} не принял этот ключ. Скопируй его ещё раз целиком`, `${n} did not accept this key. Copy the whole key again`), {frame: 'boo'});
+            tell(tr(`${n} не принял этот ключ. Скопируй его ещё раз целиком`, `${n} did not accept this key. Copy the whole key again`, `${n} bu kalitni qabul qilmadi. Uni yana to'liq nusxalab ol`), {frame: 'boo'});
         } else {
-            tell(tr('Ключ сохранил, но: ', 'The key is saved, but: ') + errorReply(e?.kind, ai), {frame: 'boo'});
+            tell(tr('Ключ сохранил, но: ', 'The key is saved, but: ', 'Kalitni saqladim, lekin: ') + errorReply(e?.kind, ai), {frame: 'boo'});
         }
     }
 }
@@ -754,11 +755,11 @@ async function checkUpdate(asked = false) {
         if (news)
             offer(asked);
         else if (asked)
-            say(tr(`У тебя самая новая версия, ${me}`, `You have the newest version, ${me}`), {frame: 'happy'});
+            say(tr(`У тебя самая новая версия, ${me}`, `You have the newest version, ${me}`, `Senda eng yangi versiya, ${me}`), {frame: 'happy'});
     } catch (e) {
         log(`update check failed: ${e}`);
         if (asked)
-            say(tr('Не получилось проверить обновления. Есть интернет?', 'Could not check for updates. Is there internet?'), {frame: 'boo'});
+            say(tr('Не получилось проверить обновления. Есть интернет?', 'Could not check for updates. Is there internet?', "Yangilanishlarni tekshirib bo'lmadi. Internet bormi?"), {frame: 'boo'});
     }
 }
 
@@ -771,9 +772,9 @@ async function offer(now = true) {
         ghost.hop();
         ghost.frame('happy', 2500);
         const notes = firstLines(news.notes, lang());
-        show(ghost, 'update', [el('p', '', tr(`Вышла новая версия ${news.version}! Обновить меня?`, `Version ${news.version} is out! Update me?`)), notes && el('p', 'small', notes), buttons(
-            [tr('Обновить', 'Update'), install, true],
-            [tr('Позже', 'Later'), () => {
+        show(ghost, 'update', [el('p', '', tr(`Вышла новая версия ${news.version}! Обновить меня?`, `Version ${news.version} is out! Update me?`, `Yangi versiya chiqdi: ${news.version}! Yangilanaymi?`)), notes && el('p', 'small', notes), buttons(
+            [tr('Обновить', 'Update', 'Yangilash'), install, true],
+            [tr('Позже', 'Later', 'Keyinroq'), () => {
                 change({later: Date.now() + 24 * 60 * MIN});
                 close();
                 ghost.goHome();
@@ -832,7 +833,7 @@ let earBar = null;
 async function fetchVoice(l) {
     if (await call('voice_ready', {lang: l}).catch(() => false))
         return true;
-    const fill = el('i'), text = el('p', '', tr('Учусь слышать…', 'Learning to hear…')), box = el('div', 'bar wait');
+    const fill = el('i'), text = el('p', '', tr('Учусь слышать…', 'Learning to hear…', "Eshitishni o'rganyapman…")), box = el('div', 'bar wait');
     box.append(fill);
     show(ghost, 'load', [text, box]);
     earBar = {fill, text, box};
@@ -846,7 +847,7 @@ async function fetchVoice(l) {
     voice = '';
     await change({wake: false});
     meeting.voice('over');
-    say(tr('Не получилось скачать голос. Проверь интернет и включи ещё раз', 'Could not download the voice. Check the internet and switch it on again'), {frame: 'boo', ms: 9000});
+    say(tr('Не получилось скачать голос. Проверь интернет и включи ещё раз', 'Could not download the voice. Check the internet and switch it on again', "Ovozni yuklab olib bo'lmadi. Internetni tekshir va yana yoq"), {frame: 'boo', ms: 9000});
     return false;
 }
 on('voice-load', part => {
@@ -854,7 +855,7 @@ on('voice-load', part => {
         return;
     earBar.box.classList.remove('wait');
     earBar.fill.style.width = `${Math.floor(part * 78) * 3}px`;
-    earBar.text.textContent = tr(`Учусь слышать… ${Math.round(part * 100)}%`, `Learning to hear… ${Math.round(part * 100)}%`);
+    earBar.text.textContent = tr(`Учусь слышать… ${Math.round(part * 100)}%`, `Learning to hear… ${Math.round(part * 100)}%`, `Eshitishni o'rganyapman… ${Math.round(part * 100)}%`);
 });
 
 const LESSONS = 4;
@@ -866,11 +867,11 @@ function train() {
     order('train');
     if (!meeting.isOpen) // then he is in front of everybody already
         come();
-    lesson(tr(`Скажи «Привет, ${s.name}» ${LESSONS} раза, с паузами`, `Say “Hey, ${s.name}” ${LESSONS} times, with pauses`));
+    lesson(tr(`Скажи «Привет, ${s.name}» ${LESSONS} раза, с паузами`, `Say “Hey, ${s.name}” ${LESSONS} times, with pauses`, `«Salom, ${s.name}» deb ${LESSONS} marta ayt, to'xtab-to'xtab`));
 }
 function lesson(text) {
     show(ghost, 'listen', [el('p', '', text)]);
-    ghost.later('lesson', 40000, () => endLesson(tr('Ладно, потом доучимся', 'All right, we will finish later'), 'blink'));
+    ghost.later('lesson', 40000, () => endLesson(tr('Ладно, потом доучимся', 'All right, we will finish later', "Mayli, keyin o'rganib bo'lamiz"), 'blink'));
 }
 function endLesson(text, frame) {
     ghost.later('lesson');
@@ -886,18 +887,18 @@ async function learned(m) {
     if (m.variant && !s.wakeVariants.includes(m.variant))
         await change({wakeVariants: [...s.wakeVariants, m.variant].slice(-12)});
     if (m.left <= 0)
-        endLesson(tr('Запомнил! Теперь зови меня', 'Got it! Now you can call me'), 'happy');
+        endLesson(tr('Запомнил! Теперь зови меня', 'Got it! Now you can call me', 'Eslab qoldim! Endi meni chaqiraver'), 'happy');
     else if (!m.variant && ++training.misses >= 6)
-        endLesson(tr('Не разбираю. Попробуй поближе к микрофону', 'I cannot make it out. Try closer to the microphone'), 'boo');
+        endLesson(tr('Не разбираю. Попробуй поближе к микрофону', 'I cannot make it out. Try closer to the microphone', "Tushunolmayapman. Mikrofonga yaqinroq kelib ko'r"), 'boo');
     else
-        lesson(m.variant ? tr(`Слышу! Ещё ${m.left}`, `I hear you! ${m.left} more`) : tr('Не разобрал, ещё раз', 'Did not catch it, once more'));
+        lesson(m.variant ? tr(`Слышу! Ещё ${m.left}`, `I hear you! ${m.left} more`, `Eshityapman! Yana ${m.left} marta`) : tr('Не разобрал, ещё раз', 'Did not catch it, once more', 'Tushunmadim, yana bir marta'));
 }
 
 function missed() {
     if (called) {
         called = false;
         ghost.base('idle');
-        say(tr('Не расслышал. Позови ещё раз', 'I did not catch that. Call me again'), {frame: 'blink', ms: 3000});
+        say(tr('Не расслышал. Позови ещё раз', 'I did not catch that. Call me again', 'Eshitmay qoldim. Yana chaqir'), {frame: 'blink', ms: 3000});
         leave(3500);
     }
     ghost.later('listen');
@@ -909,7 +910,7 @@ on('voice', async m => {
     switch (m.type) {
     case 'ready':
         if (!meeting.voice('ready') && justOn && !busy && !typing() && !meeting.isOpen)
-            say(tr(`Слушаю! Скажи «Привет, ${s.name}», и я прилечу`, `I am listening! Say “Hey, ${s.name}” and I will come`), {frame: 'happy', ms: 8000});
+            say(tr(`Слушаю! Скажи «Привет, ${s.name}», и я прилечу`, `I am listening! Say “Hey, ${s.name}” and I will come`, `Tinglayapman! «Salom, ${s.name}» de, uchib kelaman`), {frame: 'happy', ms: 8000});
         justOn = false;
         return;
     case 'nomic': {
@@ -917,9 +918,9 @@ on('voice', async m => {
         if (meeting.voice('over'))
             training = null;
         if ((silent || justOn) && (!meeting.isOpen || meeting.lesson)) {
-            say(!silent ? tr('Не нашёл микрофон. Микрофон блютус-наушников я не беру: от него портится звук', 'I found no microphone. I leave the one in Bluetooth headphones alone: it spoils their sound')
-                : MAC ? tr('Я ничего не слышу. Разреши мне микрофон: Системные настройки → Конфиденциальность и безопасность → Микрофон', 'I hear nothing. Allow me the microphone: System Settings → Privacy & Security → Microphone')
-                    : tr('Я ничего не слышу. Разреши микрофон: Параметры → Конфиденциальность и защита → Микрофон', 'I hear nothing. Allow the microphone: Settings → Privacy & security → Microphone'), {frame: 'boo', ms: 14000});
+            say(!silent ? tr('Не нашёл микрофон. Микрофон блютус-наушников я не беру: от него портится звук', 'I found no microphone. I leave the one in Bluetooth headphones alone: it spoils their sound', 'Mikrofon topmadim. Bluetooth quloqchin mikrofonini olmayman: undan ovoz buziladi')
+                : MAC ? tr('Я ничего не слышу. Разреши мне микрофон: Системные настройки → Конфиденциальность и безопасность → Микрофон', 'I hear nothing. Allow me the microphone: System Settings → Privacy & Security → Microphone', 'Hech narsa eshitmayapman. Menga mikrofonga ruxsat ber: System Settings → Privacy & Security → Microphone')
+                    : tr('Я ничего не слышу. Разреши микрофон: Параметры → Конфиденциальность и защита → Микрофон', 'I hear nothing. Allow the microphone: Settings → Privacy & security → Microphone', 'Hech narsa eshitmayapman. Mikrofonga ruxsat ber: Settings → Privacy & security → Microphone'), {frame: 'boo', ms: 14000});
         }
         justOn = false;
         return;
@@ -927,7 +928,7 @@ on('voice', async m => {
     case 'error':
         meeting.voice('over');
         if (justOn)
-            say(tr('Голос не запустился', 'The voice did not start'), {frame: 'boo'});
+            say(tr('Голос не запустился', 'The voice did not start', 'Ovoz ishga tushmadi'), {frame: 'boo'});
         justOn = false;
         return;
     case 'learned':
@@ -938,7 +939,7 @@ on('voice', async m => {
         called = true;
         ghost.base('look_r');
         ghost.hop();
-        show(ghost, 'listen', [el('p', '', tr('● Слушаю…', '● Listening…'))]);
+        show(ghost, 'listen', [el('p', '', tr('● Слушаю…', '● Listening…', '● Tinglayapman…'))]);
         ghost.later('listen', 20000, missed); // the microphone went away
         come();
         return;
@@ -966,7 +967,7 @@ on('news', n => {
 
 let bar = null;
 async function install() {
-    const fill = el('i'), text = el('p', '', tr('Обновляюсь…', 'Updating…')), box = el('div', 'bar wait');
+    const fill = el('i'), text = el('p', '', tr('Обновляюсь…', 'Updating…', 'Yangilanyapman…')), box = el('div', 'bar wait');
     box.append(fill);
     show(ghost, 'update', [text, box]);
     bar = {fill, text, box};
@@ -980,7 +981,7 @@ async function install() {
         ghost.base('idle');
         news = null;
         trayMenu();
-        say(tr('Обновиться не вышло, я остался прежним. Попробуй ещё раз позже', 'The update did not work, I stayed as I was. Try again later'), {frame: 'boo', ms: 9000});
+        say(tr('Обновиться не вышло, я остался прежним. Попробуй ещё раз позже', 'The update did not work, I stayed as I was. Try again later', "Yangilanib bo'lmadi, avvalgidek qoldim. Keyinroq yana urinib ko'r"), {frame: 'boo', ms: 9000});
     }
 }
 on('progress', part => {
@@ -988,7 +989,7 @@ on('progress', part => {
         return;
     bar.box.classList.remove('wait');
     bar.fill.style.width = `${Math.floor(part * 78) * 3}px`; // in whole pixels of the picture
-    bar.text.textContent = part >= 1 ? tr('Готово! Сейчас вернусь…', 'Done! Back in a moment…') : tr(`Обновляюсь… ${Math.round(part * 100)}%`, `Updating… ${Math.round(part * 100)}%`);
+    bar.text.textContent = part >= 1 ? tr('Готово! Сейчас вернусь…', 'Done! Back in a moment…', 'Tayyor! Hozir qaytaman…') : tr(`Обновляюсь… ${Math.round(part * 100)}%`, `Updating… ${Math.round(part * 100)}%`, `Yangilanyapman… ${Math.round(part * 100)}%`);
     if (part >= 1)
         log('loaded');
 });
@@ -1023,22 +1024,22 @@ async function minute() {
     const d = new Date(now), meal = mealDue(d, since.meal), night = nightDue(d, since.night);
     if (s.mealReminder && meal.due) {
         since.meal = meal.key;
-        tell(meal.which === 'lunch' ? tr('Пора пообедать!', 'Time for lunch!') : tr('Пора поужинать!', 'Time for dinner!'), 'boo');
+        tell(meal.which === 'lunch' ? tr('Пора пообедать!', 'Time for lunch!', "Tushlik vaqti bo'ldi!") : tr('Пора поужинать!', 'Time for dinner!', "Kechki ovqat vaqti bo'ldi!"), 'boo');
     } else if (s.breakReminder && breakDue(since.active, now, since.break)) {
         since.break = now;
-        tell(tr('Перерыв?', 'A break?'), 'stretch');
+        tell(tr('Перерыв?', 'A break?', 'Tanaffus?'), 'stretch');
     } else if (s.waterReminder && waterDue(since.water, now)) {
         since.water = now;
-        tell(tr('Попей воды', 'Drink some water'), 'happy');
+        tell(tr('Попей воды', 'Drink some water', 'Suv ich'), 'happy');
     } else if (s.eyesReminder && eyesDue(since.active, now, since.eyes)) {
         since.eyes = now;
-        tell(tr('Посмотри вдаль 20 секунд', 'Look into the distance for 20 seconds'), 'look_l');
+        tell(tr('Посмотри вдаль 20 секунд', 'Look into the distance for 20 seconds', '20 soniya uzoqqa qara'), 'look_l');
     } else if (s.nightReminder && night.due) {
         since.night = night.key;
-        tell(tr('Может, спать?', 'Maybe go to sleep?'), 'yawn');
+        tell(tr('Может, спать?', 'Maybe go to sleep?', 'Balki uxlarsan?'), 'yawn');
     } else if (s.talk === 'chatty' && now - since.chat > 45 * MIN) {
         since.chat = now;
-        const lines = [tr('Я тут, если что', 'I am here if you need me'), tr('Как дела?', 'How is it going?'), tr('У тебя отлично получается', 'You are doing great'), tr('Бу! Просто проверяю', 'Boo! Just checking')];
+        const lines = [tr('Я тут, если что', 'I am here if you need me', "Kerak bo'lsam, shu yerdaman"), tr('Как дела?', 'How is it going?', 'Ishlar qalay?'), tr('У тебя отлично получается', 'You are doing great', "Zo'r ketyapsan"), tr('Бу! Просто проверяю', 'Boo! Just checking', 'Bu! Shunchaki tekshiryapman')];
         tell(lines[Math.floor(Math.random() * lines.length)], 'happy');
     }
 }
@@ -1094,7 +1095,7 @@ if (s.lastVersion !== me) {
             meeting.start();
         } else if (!first) {
             ghost.spin(1, () => ghost.frame('happy', 2500));
-            say(tr(`Я обновился до ${me}! Спасибо`, `I am updated to ${me}! Thank you`), {ms: 8000});
+            say(tr(`Я обновился до ${me}! Спасибо`, `I am updated to ${me}! Thank you`, `${me} versiyaga yangilandim! Rahmat`), {ms: 8000});
         }
     }, 900);
 }

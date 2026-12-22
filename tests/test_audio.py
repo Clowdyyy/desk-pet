@@ -38,7 +38,7 @@ class AudioTest(unittest.TestCase):
         self.ran = []
 
     def out(self, args, objs=None):
-        return D.audio_output(args, lambda ru, en: en, objs or world(), lambda *a: self.ran.append(a) or True)
+        return D.audio_output(args, lambda ru, en, uz=None: en, objs or world(), lambda *a: self.ran.append(a) or True)
 
     def test_headset_and_monitor_are_never_microphones(self):
         self.assertEqual(D.microphones(world()), [('alsa_input.pci.Mic1', 'Digital Microphone')])

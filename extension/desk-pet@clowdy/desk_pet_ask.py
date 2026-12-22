@@ -168,7 +168,7 @@ def system_prompt(name, context, actions, voice=False, screen=False):
         'у своего человека и помогаешь ему, как маленький Джарвис. Ты не заперт в окне: ты летаешь по всему экрану '
         'и между мониторами, можешь жить под окнами или поверх них, менять цвет, форму и наряды. '
         'Тебя зовут щелчком или голосом, тебя можно гладить, водя мышкой туда-сюда.',
-        'Отвечай на языке вопроса' + tr(' (обычно по-русски)', ' (usually English)') + '. Коротко: 1–2 предложения, до 200 знаков. '
+        'Отвечай на языке вопроса' + tr(' (обычно по-русски)', ' (usually English)', " (odatda o'zbekcha)") + '. Коротко: 1–2 предложения, до 200 знаков. '
         'Если просят объяснить или рассказать подробно — до 600 знаков. '
         'Только простой текст: без markdown, звёздочек, заголовков и списков. Дружелюбно и чуть озорно, без сюсюканья.',
         'Не выдумывай: свежих новостей, курсов и погоды за окном ты не знаешь — так и скажи'
@@ -429,11 +429,11 @@ def strip_call(text, name):
 
 
 def nothing_recorded():
-    return {'ok': True, 'say': tr('Ничего не записалось. Проверь микрофон', 'Nothing was recorded. Check the microphone'), 'heard': None, 'actions': [], 'model': ''}
+    return {'ok': True, 'say': tr('Ничего не записалось. Проверь микрофон', 'Nothing was recorded. Check the microphone', "Hech narsa yozilmadi. Mikrofonni tekshir"), 'heard': None, 'actions': [], 'model': ''}
 
 
 def not_heard(model):
-    return {'ok': True, 'say': tr('Не расслышал, повтори, пожалуйста', 'I did not catch that, say it again please'), 'heard': None, 'actions': [], 'model': model}
+    return {'ok': True, 'say': tr('Не расслышал, повтори, пожалуйста', 'I did not catch that, say it again please', "Eshitmadim, iltimos, qaytar"), 'heard': None, 'actions': [], 'model': model}
 
 
 def transcribe(req, key, poster):

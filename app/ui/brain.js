@@ -73,7 +73,7 @@ export function prompt(name, context, tools, os = 'Windows') {
     return [
         `Ты — ${name}, маленький светящийся пиксельный призрак. Ты живёшь прямо на рабочем столе (${os}) у своего человека и помогаешь ему, как маленький Джарвис. `
             + 'Ты летаешь по всему экрану, можешь менять цвет, форму и наряды. Тебя зовут щелчком или голосом, тебя можно гладить, водя мышкой туда-сюда.',
-        `Отвечай на языке вопроса${tr(' (обычно по-русски)', ' (usually English)')}. Обращайся к человеку на «ты». Коротко: 1–2 предложения, до 200 знаков. `
+        `Отвечай на языке вопроса${tr(' (обычно по-русски)', ' (usually English)', " (odatda o'zbekcha)")}. Обращайся к человеку на «ты». Коротко: 1–2 предложения, до 200 знаков. `
             + 'Если просят объяснить или рассказать подробно — до 600 знаков. Только простой текст: без markdown, звёздочек, заголовков и списков. Дружелюбно и чуть озорно, без сюсюканья.',
         `Не выдумывай: свежих новостей, курсов и погоды за окном ты не знаешь — так и скажи${tools ? ' и предложи поиск (web_search).' : '.'}`,
         tools && 'Если просят что-то сделать на компьютере, вызови подходящую функцию и одной фразой скажи, что делаешь. Никогда не говори, что сделал или делаешь, если не вызвал функцию. Делай ровно то, что просят: ничего лишнего не открывай. '
@@ -132,7 +132,7 @@ export function parse(ai, data) {
         }
     } else if (ai === 'claude') {
         if (data.stop_reason === 'refusal')
-            return {say: tr('С этим я помочь не могу', 'I cannot help with this one'), calls: []};
+            return {say: tr('С этим я помочь не могу', 'I cannot help with this one', 'Bunga yordam berolmayman'), calls: []};
         for (const b of data.content ?? []) {
             if (b.type === 'text')
                 say.push(b.text);
@@ -278,9 +278,9 @@ export async function ask({port, ai, model = '', brain = 'auto', name, os, conte
         if (b?.work.length)
             a = {...b, say: b.say};
         else if (no)
-            a = {...a, say: String(no.args.why ?? '').trim() || tr('Этого я пока не умею', 'I cannot do that yet')};
+            a = {...a, say: String(no.args.why ?? '').trim() || tr('Этого я пока не умею', 'I cannot do that yet', 'Buni hozircha qila olmayman')};
         else if (lie(heard, a.say))
-            a = {...a, say: tr('Не вышло: я не понял, что нажать. Скажи иначе', 'That did not work: I am not sure what to do. Say it another way')};
+            a = {...a, say: tr('Не вышло: я не понял, что нажать. Скажи иначе', 'That did not work: I am not sure what to do. Say it another way', "Bo'lmadi: nimani bosishni tushunmadim. Boshqacha ayt")};
     }
     return {say: a.say, heard: a.heard, model: a.model, actions: a.work.filter(c => CAN.has(c.name)).map(normalizeAction).filter(Boolean).slice(0, 8)};
 }
