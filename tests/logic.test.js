@@ -561,6 +561,14 @@ eq([O.serviceOfKey('sk-ant-x'), O.serviceOfKey('sk-or-v1-x'), O.serviceOfKey('sk
         eq(quickSay('battery', {battery: {level: 50, charging: false}}), 'Батарея 50%');
     },
     // done at the first short pause only when nothing said after it could change it
+    english_song_is_not_uzbek_then() {
+        setLang('en');
+        eq(quickSteps(quickCommand('stop the song and lock the screen')).map(q => q.actions[0].name).join(), 'media,lock_screen');
+        eq(quickCommand('play song hello'), null);
+        eq(quickCommand('open spotify and play song hello'), null);
+        eq(quickSteps(quickCommand("oynalarni yig' so'ng musiqa qo'y")).length, 2); // the Uzbek "then" still works
+        setLang('ru');
+    },
     done_at_a_pause() {
         setLang('ru');
         for (const t of ['сверни все окна', 'громче', 'громкость 30', 'пауза', 'следующая песня', 'который час', 'сколько осталось батареи',

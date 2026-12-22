@@ -323,13 +323,16 @@ function one(t) {
     return r ? said(calc(r)) ?? rules(r) : null;
 }
 
-const JOIN = /\s*[,;.!]+\s+(?:(?:и|а|потом|затем|and|then|va)\s+)*|\s+(?:(?:и|а|and)\s+)?(?:потом|затем|then)\s+|\s+(?:и|and|va|so'?ng|(?<!dan )keyin)\s+/;
+const JOIN = /\s*[,;.!]+\s+(?:(?:и|а|потом|затем|and|then|va)\s+)*|\s+(?:(?:и|а|and)\s+)?(?:потом|затем|then)\s+|\s+(?:и|and|va)\s+/;
+// Uzbek "then", only in Uzbek: "so'ng" without its apostrophe is the English "song"
+const UZ_JOIN = new RegExp(`${JOIN.source}|\\s+(?:so'?ng|(?<!dan )keyin)\\s+`);
 const TALK = ['hello', 'thanks', 'mood', 'praise'];
 const steps = q => q.all ?? [q];
 
 // "сверни окна и включи музыку", "открой телеграм и спотифай" -> every part must be clear, or nothing is done
 function several(text, name) {
-    const parts = plain(looksUzbek(text) ? toLatinUz(text) : text).replace(/^\s+|[\s.!?]+$/g, '').split(JOIN).map(p => clean(p, name)).filter(p => p && !/^(пожалуйста|плиз|please)$/.test(p));
+    const uz = looksUzbek(text);
+    const parts = plain(uz ? toLatinUz(text) : text).replace(/^\s+|[\s.!?]+$/g, '').split(uz ? UZ_JOIN : JOIN).map(p => clean(p, name)).filter(p => p && !/^(пожалуйста|плиз|please)$/.test(p));
     let list = parts.length > 1 ? parts : null;
     if (!list) { // heard without commas: "сверни окна включи музыку"
         const words = clean(text, name).split(' '), starts = words.flatMap((w, i) => i && isVerb(w) ? [i] : []);
