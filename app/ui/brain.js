@@ -54,7 +54,7 @@ export const CAN = new Set(TOOLS.map(t => t.name));
 // Gemini answers with functions only (mode ANY), so it cannot say that something is done instead of doing it
 const REPLY = fn('reply', 'Your words for the human. Call it once. For a question or a chat it is the whole answer: geography, science, history, words, advice you know yourself. '
     + 'When something has to be done, call the functions that do it as well, in the same turn; reply alone does nothing.', {text: str({description: 'what you say'})});
-const REPLY_HEARD = fn('reply', REPLY.description, {heard: str({description: 'word for word what the person says in the recording, in their language; empty if there is no speech'}), ...REPLY.parameters.properties});
+const REPLY_HEARD = fn('reply', REPLY.description, {heard: str({description: 'word for word what the person says in the recording, in their language (Uzbek in Latin letters); empty if there is no speech'}), ...REPLY.parameters.properties});
 const CANNOT = fn('cannot', 'None of the functions can do what is asked.', {why: str({description: 'one short friendly sentence to the human: what you cannot do'})});
 
 const HARD = /почему|зачем|объясни|расскажи|сравни|реши|посчитай|придумай|напиши|составь|переведи|проанализируй|разбер|найди и|потом|а затем|после этого|summar|explain|why|compare|solve|write|translate|plan|analy[sz]e|and then/i;
@@ -68,12 +68,16 @@ export const emptyPromise = (asked, say) => !REFUSAL.test(say ?? '') && (COMMAND
 // asked to do, says that it does, and nothing was called even the second time
 const lie = (asked, say) => !REFUSAL.test(say) && COMMAND.test(asked) && PROMISE.test(say);
 
+// people here often mix three languages in one breath (the same words as the GNOME version)
+const MIXED = 'Человек может смешивать узбекский, русский и английский даже в одной фразе: пойми её целиком и отвечай на том языке, '
+    + "которого в ней больше. По-узбекски пиши только латиницей (o', g', sh, ch), никогда кириллицей.";
+
 export function prompt(name, context, tools, os = 'Windows') {
     const ctx = Object.entries(context ?? {}).filter(([, v]) => v !== null && v !== '').map(([k, v]) => `- ${k}: ${v}`).join('\n');
     return [
         `Ты — ${name}, маленький светящийся пиксельный призрак. Ты живёшь прямо на рабочем столе (${os}) у своего человека и помогаешь ему, как маленький Джарвис. `
             + 'Ты летаешь по всему экрану, можешь менять цвет, форму и наряды. Тебя зовут щелчком или голосом, тебя можно гладить, водя мышкой туда-сюда.',
-        `Отвечай на языке вопроса${tr(' (обычно по-русски)', ' (usually English)', " (odatda o'zbekcha)")}. Обращайся к человеку на «ты». Коротко: 1–2 предложения, до 200 знаков. `
+        `Отвечай на языке вопроса${tr(' (обычно по-русски)', ' (usually English)', ' (обычно по-узбекски)')}. ${MIXED} Обращайся к человеку на «ты». Коротко: 1–2 предложения, до 200 знаков. `
             + 'Если просят объяснить или рассказать подробно — до 600 знаков. Только простой текст: без markdown, звёздочек, заголовков и списков. Дружелюбно и чуть озорно, без сюсюканья.',
         `Не выдумывай: свежих новостей, курсов и погоды за окном ты не знаешь — так и скажи${tools ? ' и предложи поиск (web_search).' : '.'}`,
         tools && 'Если просят что-то сделать на компьютере, вызови подходящую функцию и одной фразой скажи, что делаешь. Никогда не говори, что сделал или делаешь, если не вызвал функцию. Делай ровно то, что просят: ничего лишнего не открывай. '

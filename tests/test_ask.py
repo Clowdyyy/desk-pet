@@ -71,6 +71,20 @@ class AskTest(unittest.TestCase):
             A.set_lang('ru')
         self.assertEqual(A.tr('да', 'yes', 'ha'), 'да')
 
+    def test_answers_in_the_speakers_language(self):
+        try:
+            for lang in ('ru', 'en', 'uz'):
+                A.set_lang(lang)
+                text = A.system_prompt('Boo', {}, True)
+                self.assertIn('смешивать узбекский, русский и английский', text, lang)
+                self.assertIn('По-узбекски пиши только латиницей', text, lang)
+            A.set_lang('uz')
+            self.assertIn('(обычно по-узбекски)', A.system_prompt('Boo', {}, True))
+            heard = A.transcribe_request('QUJD')['contents'][0]['parts'][0]['text']
+            self.assertIn('латиницей', heard)
+        finally:
+            A.set_lang('ru')
+
     def test_build_request_with_tools_and_context(self):
         b = A.build_request({'text': ' привет ', 'name': 'Бу', 'context': {'Время': '12:00', 'Пусто': ''},
                              'history': [{'role': 'user', 'text': 'a'}, {'role': 'model', 'text': 'b'}, {'role': 'x', 'text': 'c'}]})

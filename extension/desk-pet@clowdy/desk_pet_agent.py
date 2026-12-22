@@ -79,7 +79,7 @@ REPLY = {'name': 'reply', 'description': 'Your words for the human. Call it once
          'When something has to be done, call the functions that do it as well, in the same turn; reply alone does nothing. '
          'When you first need data (files, windows, the system), call only the data functions and reply after their results.',
          'parameters': {'type': 'object', 'properties': {'text': {'type': 'string', 'description': 'what you say'}}, 'required': ['text']}}
-HEARD = {'type': 'string', 'description': 'word for word what the person says in the recording, in their language; empty if there is no speech'}
+HEARD = {'type': 'string', 'description': 'word for word what the person says in the recording, in their language (Uzbek in Latin letters); empty if there is no speech'}
 CANNOT = {'name': 'cannot', 'description': 'None of the functions can do what is asked.',
           'parameters': {'type': 'object', 'properties': {'why': {'type': 'string', 'description': 'one short friendly sentence to the human: what you cannot do'}},
                          'required': ['why']}}

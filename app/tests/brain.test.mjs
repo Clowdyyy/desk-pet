@@ -45,6 +45,22 @@ test('a spoken request: Gemini hears the recording, the others get the words', a
     }
 });
 
+test('the answer comes in the language spoken, Uzbek in Latin letters, mixed phrases understood', async () => {
+    const {prompt} = await import('../dist/brain.js');
+    try {
+        for (const l of ['ru', 'en', 'uz']) {
+            setLang(l);
+            const p = prompt('Boo', {}, true);
+            assert.match(p, /смешивать узбекский, русский и английский/, l);
+            assert.match(p, /По-узбекски пиши только латиницей/, l);
+        }
+        setLang('uz');
+        assert.match(prompt('Boo', {}, true), /\(обычно по-узбекски\)/);
+    } finally {
+        setLang('en');
+    }
+});
+
 test('models are the ones of the GNOME version', () => {
     const py = ['desk_pet_services.py', 'desk_pet_ask.py'].map(f => readFileSync(new URL(`../../extension/desk-pet@clowdy/${f}`, import.meta.url), 'utf8')).join('\n');
     for (const [ai, {fast, smart}] of Object.entries(MODELS)) {
