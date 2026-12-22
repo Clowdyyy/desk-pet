@@ -29,7 +29,7 @@ export default class extends Extension {
                     return;
                 }
                 run(['python3', '-I', sight, '--once', '--title', 'Pilot test'], o => {
-                    log(`sight: ${o.trim().slice(0, 600)}`);
+                    log(`sight: ${o.trim().slice(0, 1500)}`);
                     try {
                         const r = JSON.parse(o.trim().split('\n').pop());
                         const send = r.elements.find(e => e.name === 'Отправить');
