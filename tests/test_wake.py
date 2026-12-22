@@ -74,6 +74,10 @@ class UzbekTest(unittest.TestCase):
         self.assertIsNone(W.find_wake(['salomat', "bo'l"], 'Асми', lang='uz'))
         self.assertIsNone(W.find_wake(['salom', 'qalaysan'], 'Асми', lang='uz'))
 
+    def test_uzbek_calls_through_the_russian_model(self):  # Windows and macOS wake an Uzbek pet with the Russian model
+        self.assertEqual(W.find_wake(['хой', 'асми', 'ойналарни'], 'Асми', lang='ru'), 2)
+        self.assertEqual(W.find_wake(['салом', 'асми'], 'Асми', lang='ru'), 2)
+
     def test_name_in_uzbek_latin(self):
         self.assertEqual(W.in_script('Асми', 'uz'), 'asmi')
         self.assertEqual(W.in_script('Ҳуршид', 'uz'), 'hurshid')

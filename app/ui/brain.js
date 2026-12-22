@@ -68,6 +68,9 @@ export const emptyPromise = (asked, say) => !REFUSAL.test(say ?? '') && (COMMAND
 // asked to do, says that it does, and nothing was called even the second time
 const lie = (asked, say) => !REFUSAL.test(say) && COMMAND.test(asked) && PROMISE.test(say);
 
+// what the app's ear wrote down: its models are Russian and English, so Uzbek speech is left to Gemini, which hears the recording
+export const spokenWords = (lang, text) => lang === 'uz' ? '' : text;
+
 // people here often mix three languages in one breath (the same words as the GNOME version)
 const MIXED = 'Человек может смешивать узбекский, русский и английский даже в одной фразе: пойми её целиком и отвечай на том языке, '
     + "которого в ней больше. По-узбекски пиши только латиницей (o', g', sh, ch), никогда кириллицей.";

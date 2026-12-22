@@ -52,8 +52,8 @@ def rms(chunk):
 
 
 # ---------------------------------------------------------------- recognising the name
-CALLS = {'эй', 'хей', 'привет', 'слушай', 'окей', 'ок', 'hey', 'hi', 'hello', 'okay', 'ok', 'listen', 'hoy', 'salom', 'eshit', 'qara', 'assalomu'}
-SOFT = {'и', 'э', 'ей', 'хэй', 'кей', 'ты', 'ай', 'a', 'he', 'they', 'oy', 'xoy'}  # how a quick "эй" / "hey" can come out: the name must be clearer then
+CALLS = {'эй', 'хей', 'привет', 'слушай', 'окей', 'ок', 'hey', 'hi', 'hello', 'okay', 'ok', 'listen', 'hoy', 'salom', 'eshit', 'qara', 'assalomu', 'хой', 'салом'}
+SOFT = {'и', 'э', 'ей', 'хэй', 'кей', 'ты', 'ай', 'a', 'he', 'they', 'oy', 'xoy', 'ой'}  # how a quick "эй" / "hey" can come out: the name must be clearer then
 RU_EN = dict(zip('абвгдеёжзийклмнопрстуфхцчшщъыьэюя',
                  'a b v g d e e zh z i y k l m n o p r s t u f h ts ch sh sh _ i _ e yu ya'.replace('_', '-').split()))
 EN_RU = {'sh': 'ш', 'ch': 'ч', 'zh': 'ж', 'th': 'т', 'ph': 'ф', 'ck': 'к', 'oo': 'у', 'ee': 'и', 'ya': 'я', 'yu': 'ю',

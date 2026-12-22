@@ -61,6 +61,13 @@ test('the answer comes in the language spoken, Uzbek in Latin letters, mixed phr
     }
 });
 
+test('Uzbek speech is not trusted to the Russian model: Gemini hears the recording itself', async () => {
+    const {spokenWords} = await import('../dist/brain.js');
+    assert.equal(spokenWords('uz', 'хой асми ойна'), '');
+    assert.equal(spokenWords('ru', 'сверни окна'), 'сверни окна');
+    assert.equal(spokenWords('en', 'hey boo'), 'hey boo');
+});
+
 test('models are the ones of the GNOME version', () => {
     const py = ['desk_pet_services.py', 'desk_pet_ask.py'].map(f => readFileSync(new URL(`../../extension/desk-pet@clowdy/${f}`, import.meta.url), 'utf8')).join('\n');
     for (const [ai, {fast, smart}] of Object.entries(MODELS)) {

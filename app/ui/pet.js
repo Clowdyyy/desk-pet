@@ -7,7 +7,7 @@ import {actionReply, bubbleMs, errorReply, fmtMinutes, fmtSeconds, keyProblem, l
 import {quickCommand, quickSay, quickSteps} from './shared/quick.js';
 import {computerText, password} from './shared/answers.js';
 import {MAC, call, load, log, on, patch, ready, version} from './bridge.js';
-import {ask as askAI} from './brain.js';
+import {ask as askAI, spokenWords} from './brain.js';
 import {W, H, Ghost, rnd} from './ghost.js';
 import {buttons, cardKind, close, colours, el, position, show} from './card.js';
 import {paint} from './draw.js';
@@ -945,18 +945,28 @@ on('voice', async m => {
         return;
     case 'silence':
         return missed();
-    case 'request':
-        if (called && !m.text && s.ai !== 'gemini')
+    case 'request': {
+        const text = spokenWords(lang(), m.text);
+        if (called && !text && s.ai !== 'gemini') {
+            if (lang() === 'uz') { // instead of "I did not catch that": say why
+                called = false;
+                ghost.base('idle');
+                say(tr('Узбекскую речь здесь понимает только Gemini: выбери его в настройках', 'Only Gemini understands Uzbek speech here: choose it in the settings',
+                    "Bu yerda o'zbekcha nutqni faqat Gemini tushunadi: sozlamalarda uni tanla"), {frame: 'boo', ms: 9000});
+                leave(9500);
+            }
             return missed();
+        }
         ghost.later('listen');
         if (called && !busy) {
             called = false;
             ghost.base('idle');
             close();
-            await ask(m.text, m.sound);
+            await ask(text, m.sound);
             leave(4000);
         }
         order('resume');
+    }
     }
 });
 
