@@ -7,7 +7,7 @@ import {fromUzbek, uzParts} from './quickuz.js';
 import {calc, chat, convert, daysUntil, digits, minutesUntil, weekdayOf} from './answers.js';
 
 const CALL = '(?:эй|хей|привет|слушай|окей|ок|hey|hi|hello|okay|ok|listen|hoy|salom|eshit|qara)';
-const POLITE = /^(?:(?:ну|а|пожалуйста|плиз|давай|можешь|можно|сможешь|будь добр|будь добра|прошу|слушай|хочу|нужно|надо|быстро|быстренько|сейчас|ты|мне|еще|please|can you|could you|would you|just|now)\s+)+|\s+(?:пожалуйста|плиз|please|for me|быстро|сейчас|now)$/g;
+const POLITE = /^(?:(?:ну|а|пожалуйста|плиз|давай|можешь|можно|сможешь|будь добр|будь добра|прошу|слушай|хочу|нужно|надо|быстро|быстренько|сейчас|ты|мне|еще|please|can you|could you|would you|just|now|iltimos)\s+)+|\s+(?:пожалуйста|плиз|please|for me|быстро|сейчас|now|iltimos)$/g;
 
 // "включить", "включите", "включишь" -> "включи"
 const VERBS = {сверни: 'свернуть свернешь сворачивай', разверни: 'развернуть развернешь', открой: 'открыть откроешь открывай', закрой: 'закрыть закроешь закрывай', включи: 'включить включишь включай вруби',

@@ -561,6 +561,20 @@ eq([O.serviceOfKey('sk-ant-x'), O.serviceOfKey('sk-or-v1-x'), O.serviceOfKey('sk
         eq(quickSay('battery', {battery: {level: 50, charging: false}}), 'Батарея 50%');
     },
     // done at the first short pause only when nothing said after it could change it
+    // the Uzbek phrase does exactly what its Russian twin does
+    uzbek_like_russian() {
+        setLang('uz');
+        for (const [uz, ru] of [["iltimos, musiqa qo'y", 'включи музыку'], ["musiqa qo'y iltimos", 'включи музыку'], ["musiqani o'chir", 'пауза'],
+            ["qo'shiqni o'chir", 'пауза'], ["qorong'i mavzu", 'тёмная тема'], ["qorong'i mavzuni yoq", 'тёмная тема'], ["yorug' mavzu", 'светлая тема'],
+            ['kompyuterni uxlat', 'усыпи компьютер'], ["o'chirishni bekor qil", 'отмени выключение'], ['protsessor yuklamasi', 'загрузка процессора'],
+            ['protsessor harorati', 'температура процессора'], ['kompyuter qalay', 'как там компьютер'],
+            ['kompyuter qancha vaqtdan beri ishlayapti', 'сколько работает компьютер'], ['eslatmalarim', 'мои напоминания'],
+            ["eslatmalarni ko'rsat", 'мои напоминания'], ["soat 7 ga budilnik qo'y", 'будильник на 7'], ['budilnik 7:30 ga', 'будильник на 7:30'],
+            ["soat 15:00 da onamga qo'ng'iroq qilishni eslat", "напомни в 15:00 onamga qo'ng'iroq qilish"], ['tojni yech', 'сними корону']])
+            eq(JSON.stringify(quickCommand(uz, 'Асми')), JSON.stringify(quickCommand(ru, 'Асми')), uz);
+        eq(quickCommand("musiqani o'chir").actions[0].name, 'media');
+        setLang('ru');
+    },
     uzbek_open_does_not_swallow_other_commands() {
         setLang('uz');
         const apps = t => quickSteps(quickCommand(t, 'Асми')).map(q => (q.url ?? q.app ?? q.actions?.[0].name ?? q.ask).toLowerCase());
