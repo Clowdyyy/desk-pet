@@ -87,6 +87,22 @@ class Install(unittest.TestCase):
         self.run_sh('uninstall.sh')
         self.assertEqual(sorted(p.name for p in (ROOT / 'extension' / UUID).iterdir()), before)
 
+    def test_voice_follows_an_uzbek_system(self):
+        fakes = self.home / 'bin'
+        for name, body in {'curl': 'echo "curl $*" >> "$HOME/log"; exit 22', 'pw-record': 'exit 0', 'bzip2': 'exit 0'}.items():
+            (fakes / name).write_text(f'#!/bin/bash\n{body}\n')
+            (fakes / name).chmod(0o755)
+        venv = self.home / '.local/share/desk-pet/venv/bin'
+        venv.mkdir(parents=True)
+        (venv / 'python').write_text('#!/bin/bash\necho "pip $*" >> "$HOME/log"\n')
+        (venv / 'python').chmod(0o755)
+        self.env['LANG'] = 'uz_UZ.UTF-8'
+        self.run_sh('install.sh', '--voice', ok=False)
+        log = (self.home / 'log').read_text()
+        self.assertIn('vosk-model-small-uz-0.22.zip', log)
+        self.assertIn('vosk==', log)
+        self.assertNotIn('zipformer-en', log)
+
     def test_bad_option(self):
         self.assertIn('unknown option', self.run_sh('install.sh', '--nope', ok=False))
         self.assertFalse(self.ext.exists())

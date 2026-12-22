@@ -617,9 +617,16 @@ export class Jarvis {
             this._micTarget = msg.source ?? null; // hold-to-talk records from the same microphone
             console.log(`desk-pet: wake word listening (microphone: ${msg.source ?? 'system default'})`);
             return;
-        case 'error':
+        case 'error': {
             console.warn(`desk-pet: wake word: ${msg.text}`);
+            const l = /^no (\w+) model$/.exec(msg.text)?.[1];
+            if (l) { // the voice of this language is not installed: say how, once, and stop trying
+                this._wakeFails = 99;
+                this._say(tr(`Голос для этого языка не установлен.\nЗапусти ./install.sh --voice=${l}`, `The voice for this language is not installed.\nRun ./install.sh --voice=${l}`,
+                    `Bu til uchun ovoz o'rnatilmagan.\n./install.sh --voice=${l} ni ishga tushir`), 'sleepy', 8000);
+            }
             return;
+        }
         case 'learned':
             this._onLearned(msg);
             return;

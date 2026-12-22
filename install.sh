@@ -2,7 +2,7 @@
 # Installs desk-pet for the current user. Nothing needs root and nothing outside your home is changed.
 #   ./install.sh                 the ghost, his flames and the settings window
 #   ./install.sh --voice         + calling him by name (about 100 MB, works offline)
-#   ./install.sh --voice=all     both languages; also: --voice=ru, --voice=en
+#   ./install.sh --voice=all     every language; also: --voice=ru, --voice=en, --voice=uz
 #   ./install.sh --mail          + new Gmail messages (the Google account from GNOME settings)
 #   ./install.sh --link          use the files of this folder directly (for development)
 set -euo pipefail
@@ -17,6 +17,8 @@ EXT="$EXTS/$UUID"
 UNITS="$CONF/systemd/user"
 MODELS=${DESK_PET_MODELS_URL:-https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models}
 SHERPA=2.0.4
+VOSK=0.3.45
+VOSK_MODELS=${DESK_PET_VOSK_URL:-https://alphacephei.com/vosk/models}
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'desk-pet: %s\n' "$*" >&2; exit 1; }
@@ -26,7 +28,7 @@ VOICE='' MAIL='' LINK=''
 for arg in "$@"; do
     case $arg in
         --voice) VOICE=auto ;;
-        --voice=ru | --voice=en | --voice=all) VOICE=${arg#*=} ;;
+        --voice=ru | --voice=en | --voice=uz | --voice=all) VOICE=${arg#*=} ;;
         --mail) MAIL=1 ;;
         --link) LINK=1 ;;
         -h | --help) sed -n '2,7p' "${BASH_SOURCE[0]}" | cut -c3-; exit 0 ;;
@@ -134,6 +136,22 @@ model() { # language, archive, sha256
     unlink "$tmp/a.tar.bz2"
     rmdir "$tmp"
 }
+# Uzbek: Vosk's small model, a zip (sherpa-onnx has no streaming Uzbek model)
+vosk_model() { # archive name, sha256
+    local to="$DATA/desk-pet/speech-uz" part="$DATA/desk-pet/.speech-uz.part" tmp
+    if [ -f "$to/conf/model.conf" ]; then
+        say "Voice model (uz) is already here."
+        return
+    fi
+    tmp=$(mktemp -d)
+    say "Downloading the voice model (uz)…"
+    curl -fL --retry 3 --progress-bar -o "$tmp/a.zip" "$VOSK_MODELS/$1.zip" || die "the download failed, try again later"
+    echo "$2  $tmp/a.zip" | sha256sum -c --quiet - || die "the voice model is damaged or was changed, not installing it"
+    rm -rf "$part" "$to"
+    python3 -I -m zipfile -e "$tmp/a.zip" "$part" || die "could not unpack the voice model"
+    mv "$part/$1" "$to" # one step: a half-unpacked model never counts as installed
+    rm -rf "$part" "$tmp"
+}
 if [ -n "$VOICE" ]; then
     need curl "sudo apt install curl"
     need bzip2 "sudo apt install bzip2"
@@ -143,12 +161,12 @@ if [ -n "$VOICE" ]; then
         VOICE=$(python3 -I -c 'import json, re, sys
 try:
     s = json.load(open(sys.argv[1]))
-    print(s["lang"] if s.get("lang") in ("ru", "en") else "ru" if re.search("[а-яё]", s.get("name", ""), re.I) else "")
+    print(s["lang"] if s.get("lang") in ("ru", "en", "uz") else "ru" if re.search("[а-яё]", s.get("name", ""), re.I) else "")
 except Exception:
     pass' "$CONF/desk-pet.json")
         case $VOICE in
-            ru | en) ;;
-            *) case ${LC_ALL:-${LC_MESSAGES:-${LANG:-}}} in ru*) VOICE=ru ;; *) VOICE=en ;; esac ;;
+            ru | en | uz) ;;
+            *) case ${LC_ALL:-${LC_MESSAGES:-${LANG:-}}} in ru*) VOICE=ru ;; uz*) VOICE=uz ;; *) VOICE=en ;; esac ;;
         esac
     fi
     mkdir -p "$DATA/desk-pet"
@@ -156,8 +174,12 @@ except Exception:
     # also repairs an environment that was made without pip
     "$VENV/bin/python" -I -m pip --version >/dev/null 2>&1 || python3 -m venv "$VENV" || die "python venv is missing: sudo apt install python3-venv"
     say "Installing speech recognition…"
-    "$VENV/bin/python" -I -m pip install --quiet --disable-pip-version-check "sherpa-onnx==$SHERPA" || die "pip could not install sherpa-onnx"
+    [ "$VOICE" = uz ] || "$VENV/bin/python" -I -m pip install --quiet --disable-pip-version-check "sherpa-onnx==$SHERPA" || die "pip could not install sherpa-onnx"
     case $VOICE in ru | all) model ru sherpa-onnx-streaming-zipformer-small-ru-vosk-int8-2025-08-16 6ba68a01ff3c5445aaf2d61e9b97b026f1149dcc9049d11af3f44f55176341d8 ;; esac
+    if [ "$VOICE" = uz ] || [ "$VOICE" = all ]; then
+        "$VENV/bin/python" -I -m pip install --quiet --disable-pip-version-check "vosk==$VOSK" || die "pip could not install vosk"
+        vosk_model vosk-model-small-uz-0.22 ffb77328df64f222a3fac6e368e0baff9dc1258f11b6b5ca5deaa82e5f688e6a
+    fi
     case $VOICE in en | all) model en sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06 c8676e5ff9ac2a85296e53ee0fd4d5fb1db6770e7a7647166eeafe349ade6834 ;; esac
 fi
 

@@ -10,9 +10,9 @@ const END_SILENCE_S: f64 = 0.8; // this much quiet after speech ends the request
 const NO_SPEECH_S: f64 = 5.0; // called but nothing said
 const MAX_S: f64 = 12.0;
 
-const CALLS: [&str; 12] = ["эй", "хей", "привет", "слушай", "окей", "ок", "hey", "hi", "hello", "okay", "ok", "listen"];
+const CALLS: [&str; 17] = ["эй", "хей", "привет", "слушай", "окей", "ок", "hey", "hi", "hello", "okay", "ok", "listen", "hoy", "salom", "eshit", "qara", "assalomu"];
 /// how a quick "эй" / "hey" can come out: the name must be clearer then
-const SOFT: [&str; 10] = ["и", "э", "ей", "хэй", "кей", "ты", "ай", "a", "he", "they"];
+const SOFT: [&str; 12] = ["и", "э", "ей", "хэй", "кей", "ты", "ай", "a", "he", "they", "oy", "xoy"];
 const VOWELS: &str = "аояеиэыйуюёaeiouy";
 const NEAR: [&str; 19] = ["аоя", "еиэый", "ую", "сз", "тд", "пб", "кг", "фв", "шжщ", "мн", "ae", "iey", "ou", "sz", "td", "pb", "kgc", "fv", "mn"];
 const RU_EN: [(char, &str); 33] = [

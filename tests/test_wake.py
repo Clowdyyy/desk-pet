@@ -66,6 +66,29 @@ class WakeTest(unittest.TestCase):
         self.assertEqual(W.find_wake(w('hey boo open firefox'), 'Boo', lang='en'), 2)
 
 
+class UzbekTest(unittest.TestCase):
+    def test_uzbek_calls_and_letters(self):
+        for words in (['hoy', 'asmi'], ['salom', 'asmi', 'oynalarni', "yig'"], ['ҳой', 'асми'], ['eshit', 'asmi'], ['asmi', 'musiqa', "qo'y"]):
+            self.assertIsNotNone(W.find_wake(words, 'Асми', lang='uz'), words)
+        self.assertEqual(W.find_wake(['salom', 'asmi', 'oynalarni', "yig'"], 'Асми', lang='uz'), 2)
+        self.assertIsNone(W.find_wake(['salomat', "bo'l"], 'Асми', lang='uz'))
+        self.assertIsNone(W.find_wake(['salom', 'qalaysan'], 'Асми', lang='uz'))
+
+    def test_name_in_uzbek_latin(self):
+        self.assertEqual(W.in_script('Асми', 'uz'), 'asmi')
+        self.assertEqual(W.in_script('Ҳуршид', 'uz'), 'hurshid')
+        self.assertEqual(W.in_script('Хуршид', 'uz'), 'xurshid')
+        self.assertEqual(W.in_script("G'ulom", 'uz'), 'gulom')
+        self.assertEqual(W.to_latin_uz('Ойналарни йиғ'), "oynalarni yig'")
+
+    def test_no_model_says_so(self):
+        with tempfile.TemporaryDirectory() as d:
+            env = {'XDG_DATA_HOME': d, 'PATH': '/usr/bin:/bin'}
+            out = subprocess.run([sys.executable, '-I', str(W.__file__), 'Асми', f'{d}/w.wav', json.dumps({'lang': 'uz'})],
+                                 env=env, capture_output=True, text=True, timeout=30).stdout
+        self.assertEqual(json.loads(out.splitlines()[0]), {'type': 'error', 'text': 'no uz model'})
+
+
 class HintsTest(unittest.TestCase):
     def test_pieces(self):
         pieces = {'\u2581', '\u2581при', 'ве', 'т', 'в', 'е', '\u2581а', 'с', 'ми', '\u2581э', 'й'}

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Wake word for the pet: listens to the microphone offline (sherpa-onnx) for "эй, <name>" / "hey, <name>".
+"""Wake word for the pet: listens to the microphone offline for "эй, <name>" / "hey, <name>" / "hoy, <name>"
+(sherpa-onnx for Russian and English, Vosk for Uzbek).
 
 Nothing leaves the computer here. After the wake phrase the request is recorded
 until the user goes quiet and saved as a WAV for the shell to send on.
@@ -51,8 +52,8 @@ def rms(chunk):
 
 
 # ---------------------------------------------------------------- recognising the name
-CALLS = {'эй', 'хей', 'привет', 'слушай', 'окей', 'ок', 'hey', 'hi', 'hello', 'okay', 'ok', 'listen'}
-SOFT = {'и', 'э', 'ей', 'хэй', 'кей', 'ты', 'ай', 'a', 'he', 'they'}  # how a quick "эй" / "hey" can come out: the name must be clearer then
+CALLS = {'эй', 'хей', 'привет', 'слушай', 'окей', 'ок', 'hey', 'hi', 'hello', 'okay', 'ok', 'listen', 'hoy', 'salom', 'eshit', 'qara', 'assalomu'}
+SOFT = {'и', 'э', 'ей', 'хэй', 'кей', 'ты', 'ай', 'a', 'he', 'they', 'oy', 'xoy'}  # how a quick "эй" / "hey" can come out: the name must be clearer then
 RU_EN = dict(zip('абвгдеёжзийклмнопрстуфхцчшщъыьэюя',
                  'a b v g d e e zh z i y k l m n o p r s t u f h ts ch sh sh _ i _ e yu ya'.replace('_', '-').split()))
 EN_RU = {'sh': 'ш', 'ch': 'ч', 'zh': 'ж', 'th': 'т', 'ph': 'ф', 'ck': 'к', 'oo': 'у', 'ee': 'и', 'ya': 'я', 'yu': 'ю',
@@ -61,12 +62,25 @@ VOWELS = 'аояеиэыйуюёaeiouy'
 NEAR = [set(x) for x in ('аоя', 'еиэый', 'ую', 'сз', 'тд', 'пб', 'кг', 'фв', 'шжщ', 'мн', 'ae', 'iey', 'ou', 'sz', 'td', 'pb', 'kgc', 'fv', 'mn')]
 
 
+UZ_LATIN = {**dict(zip('абвгдежзийклмнопрстуфхцчшщъыьэюя', 'a b v g d e j z i y k l m n o p r s t u f x s ch sh sh _ i _ e yu ya'.split())),
+            'ё': 'yo', 'ў': "o'", 'қ': 'q', 'ғ': "g'", 'ҳ': 'h', 'ъ': "'", 'ь': ''}
+
+
+def to_latin_uz(text):
+    """Uzbek in Cyrillic -> Latin, every apostrophe kind -> ' (as uzbek.js does)"""
+    t = re.sub('[‘’ʻʼ`´]', "'", str(text).lower())
+    t = re.sub('(^|[^а-яёўқғҳ]|[аеёиоуўэюяъ])е', r'\1ye', t)
+    return ''.join(UZ_LATIN.get(c, c) for c in t)
+
+
 def norm(word):
     return re.sub(r'[^а-яa-z]', '', str(word).lower().replace('ё', 'е').replace('ь', '').replace('ъ', ''))
 
 
 def in_script(name, lang):
     """The name in the letters of the recogniser's language: "Casper" for a Russian model -> "каспер"."""
+    if lang == 'uz':  # the Uzbek model writes Latin
+        return norm(''.join(RU_EN.get(c, c) for c in to_latin_uz(name))).replace('-', '')
     n = norm(name)
     if lang == 'ru' and re.search('[a-z]', n):
         return re.sub('sh|ch|zh|th|ph|ck|oo|ee|ya|yu|[a-z]', lambda m: EN_RU.get(m.group(0), ''), n)
@@ -107,6 +121,8 @@ def find_wake(words, name, variants=(), strict=False, lang='ru'):
     pieces ("асми" -> "а сми"), so up to 3 words are joined. variants: how this user's voice
     comes out (learned in training). strict: for guesses that are not final yet."""
     name = in_script(name or 'бу', lang) or 'бу'
+    if lang == 'uz':
+        words = [to_latin_uz(w) for w in words]
     known = {v for v in map(norm, variants) if len(v) >= 3}
     for i in range(-1, len(words)):
         # i = -1: the name opens the phrase ("Асми!", "Асми, открой ютуб"); else after a call word
@@ -218,6 +234,48 @@ class Recogniser:
     def replay(self, chunks):
         for c in chunks:
             self.feed(c)
+
+
+class VoskRecogniser:
+    """The Uzbek ear: Vosk's small Uzbek model (sherpa-onnx has none that streams). Same face as Recogniser."""
+
+    def __init__(self, model_dir, name='', lang='uz', hints_file=None):
+        import vosk
+        vosk.SetLogLevel(-1)
+        self.vosk, self.model = vosk, vosk.Model(str(model_dir))
+        self.reset()
+
+    def reset(self):
+        self.k, self.done = self.vosk.KaldiRecognizer(self.model, RATE), []
+
+    def feed(self, chunk):
+        """-> True at the end of a phrase"""
+        if self.k.AcceptWaveform(bytes(chunk)):
+            self.done += json.loads(self.k.Result()).get('text', '').split()
+            return True
+        return False
+
+    def words(self):
+        return self.done + json.loads(self.k.PartialResult()).get('partial', '').split()
+
+    def finish(self):
+        words = self.done + json.loads(self.k.FinalResult()).get('text', '').split()
+        self.reset()
+        return words
+
+    def replay(self, chunks):
+        for c in chunks:
+            self.feed(c)
+
+
+def recogniser(model_dir, name, lang, hints_file=None):
+    if not Path(model_dir).is_dir():
+        raise FileNotFoundError(f'no {lang} model')
+    return (VoskRecogniser if lang == 'uz' else Recogniser)(model_dir, name, lang, hints_file)
+
+
+def language(value):
+    return value if value in ('en', 'uz') else 'ru'
 
 
 # ---------------------------------------------------------------- the listener
@@ -433,7 +491,7 @@ class Mic:
 
 def read_file(path, lang, name):
     """--file: the words of a finished recording, for AI services that cannot listen."""
-    rec = Recogniser(os.environ.get('DESK_PET_SPEECH_MODEL') or DATA / f'speech-{lang}', name, lang)
+    rec = recogniser(os.environ.get('DESK_PET_SPEECH_MODEL') or DATA / f'speech-{lang}', name, lang)
     with wave.open(path, 'rb') as w:
         data = w.readframes(w.getnframes())
     words = []
@@ -446,7 +504,7 @@ def read_file(path, lang, name):
 
 def main():
     if sys.argv[1:2] == ['--file']:
-        read_file(sys.argv[2], 'en' if sys.argv[3] == 'en' else 'ru', sys.argv[4])
+        read_file(sys.argv[2], language(sys.argv[3]), sys.argv[4])
         return
     name = sys.argv[1] if len(sys.argv) > 1 else 'бу'
     out_path = Path(sys.argv[2] if len(sys.argv) > 2 else '/tmp/desk-pet-voice.wav')
@@ -454,10 +512,13 @@ def main():
         opts = json.loads(sys.argv[3]) if len(sys.argv) > 3 else {}
     except ValueError:
         opts = {}
-    lang = 'en' if opts.get('lang') == 'en' else 'ru'
+    lang = language(opts.get('lang'))
     model_dir = Path(os.environ.get('DESK_PET_SPEECH_MODEL') or DATA / f'speech-{lang}')
     try:
-        rec = Recogniser(model_dir, name, lang, out_path.with_suffix('.hints'))
+        rec = recogniser(model_dir, name, lang, out_path.with_suffix('.hints'))
+    except FileNotFoundError as e:  # the shell tells how to install it
+        say(type='error', text=str(e))
+        return
     except Exception as e:  # noqa: BLE001 - any failure means: no wake word
         say(type='error', text=f'speech model: {type(e).__name__}: {e}')
         return
