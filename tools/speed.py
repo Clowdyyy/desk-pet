@@ -13,6 +13,7 @@ at the end (the last second of quiet pushed through the model) measured on the w
 import json
 import os
 import statistics
+import subprocess
 import sys
 import tempfile
 import time
@@ -23,6 +24,19 @@ sys.path.insert(0, str(ROOT / 'extension/desk-pet@clowdy'))
 import desk_pet_wake as W  # noqa: E402
 
 NAME = 'Асми'
+QUICK = ROOT / 'extension/desk-pet@clowdy/quick.js'
+_known = {}
+
+
+def is_quick(text):
+    """Would the shell do it by itself? (quick.js, through gjs)"""
+    if text not in _known:
+        js = f"import {{quickCommand}} from 'file://{QUICK}'; print(quickCommand({json.dumps(text)}, {json.dumps(NAME)}) ? 'yes' : 'no');"
+        with tempfile.NamedTemporaryFile('w', suffix='.js') as f:
+            f.write(js)
+            f.flush()
+            _known[text] = subprocess.run(['gjs', '-m', f.name], capture_output=True, text=True).stdout.strip() == 'yes'
+    return _known[text]
 SILENCE = bytes(2 * W.RATE)  # one second
 
 
@@ -64,7 +78,8 @@ def measure(lang, model, clips_dir):
             req_end = (start + len(call) + len(SILENCE) // 4 + len(req)) / (2 * W.RATE)
             got = events(rec, [SILENCE, call, SILENCE[:len(SILENCE) // 4], req, SILENCE * 3], variants, lang, tmp)
             wake = next((t for t, _, e in got if e['type'] == 'wake'), None)
-            said = next(((t, wall, e) for t, wall, e in got if e['type'] == 'utterance'), None)
+            # the shell acts on the words at the short pause when they are a whole quick command, else on the end
+            said = next(((t, wall, e) for t, wall, e in got if e['type'] == 'utterance' or e['type'] == 'partial' and is_quick(e['text'])), None)
             if wake is None or said is None:
                 missed += 1
                 continue

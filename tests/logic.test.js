@@ -570,6 +570,9 @@ eq([O.serviceOfKey('sk-ant-x'), O.serviceOfKey('sk-or-v1-x'), O.serviceOfKey('sk
             ['oynani yop', 'window_action', {action: 'close'}],
             ['ovozni balandlat', 'volume', {action: 'up'}],
             ['ovozini balandlatib', 'volume', {action: 'up'}],
+            ['ovozini balandlatdi', 'volume', {action: 'up'}], // the ear likes the past tense
+            ['besh daqiqada taymer', 'timer', {seconds: 300}],
+            ['soat nechi', {ask: 'time'}],
             ['ovozni pasaytir', 'volume', {action: 'down'}],
             ["ovozni 30 ga qo'y", 'volume', {action: 'set', percent: 30}],
             ["ovozni o'ttizga qo'y", 'volume', {action: 'set', percent: 30}],

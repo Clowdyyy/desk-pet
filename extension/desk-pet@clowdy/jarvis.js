@@ -649,6 +649,19 @@ export class Jarvis {
             }
             this._wakeResume();
             return;
+        case 'partial': { // a short pause: if the words so far are a whole simple request, do it now
+            if (!this._wakeActive || !pet || this._busy)
+                return;
+            const quick = this._quick(msg.text, `«${msg.text}»`);
+            if (!quick)
+                return; // not whole yet: he goes on listening
+            this._wakeActive = false;
+            this._wakeSend('pause'); // the rest of the recording is not needed
+            console.log('desk-pet: wake word: done at the short pause');
+            this._quickAnswer(quick, msg.text, `«${msg.text}»`);
+            this._wakeResume();
+            return;
+        }
         case 'utterance': {
             if (!this._wakeActive || !pet || this._busy) {
                 if (msg.path)

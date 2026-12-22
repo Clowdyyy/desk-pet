@@ -10,6 +10,7 @@ stdout, one JSON per line:
   {"type": "ready", "source": mic}       model loaded, listening
   {"type": "wake"}                       the phrase was heard: the pet flies over
   {"type": "utterance", "path", "text"}  the request as 16 kHz mono WAV; text = what the local model made of it
+  {"type": "partial", "text"}            a short pause in the request: the words so far (the shell may say "pause" and act)
   {"type": "silence"}                    woken, but nothing was said
   {"type": "learned", "variant", "left"} training: how this voice says the name ("variant": null = too different)
   {"type": "error", "text"}
@@ -35,6 +36,8 @@ RATE = 16000
 STEP_S = 0.1
 CHUNK = int(RATE * STEP_S) * 2  # s16 mono
 END_SILENCE_S = 0.8             # this much quiet after speech ends the request
+EARLY_S = 0.45                  # after this much the words so far go to the shell: a whole quick command is done at once
+STEADY_S = 0.2                  # ...if the model has not changed them for this long (no half-heard last word)
 NO_SPEECH_S = 5.0               # woken but nothing said
 MAX_S = 12.0
 CHECK_MIC_S = 20                # how often to check that we still hear the microphone
@@ -377,6 +380,7 @@ class Listener:
         self.heard = list(heard)
         self.state = 'request'
         self.time, self.speech, self.quiet = 0.0, 0.5 if rest else 0.0, 0.5 if heard else 0.0
+        self.told, self.last_words, self.steady = False, None, 0.0
         return [{'type': 'wake'}]
 
     def _request(self, chunk, level):
@@ -385,9 +389,18 @@ class Listener:
         if level > self.gate:
             self.speech += STEP_S
             self.quiet = 0.0
+            self.told = False
         else:
             self.quiet += STEP_S
         self.rec.feed(chunk)  # in one piece: a new start at a pause would swallow the first words after it
+        so_far = self.heard + self.rec.words()
+        self.steady = self.steady + STEP_S if so_far == self.last_words else 0.0
+        self.last_words = so_far
+        if not self.told and EARLY_S <= self.quiet < END_SILENCE_S and self.steady >= STEADY_S - 1e-9:
+            text = ' '.join(so_far[self.find(so_far) or 0:])
+            if text:
+                self.told = True
+                return [{'type': 'partial', 'text': text}]
         if self.quiet >= END_SILENCE_S or self.time >= MAX_S:
             so_far = self.heard + self.rec.words()
             spoke = self.speech >= 0.6 or len(so_far) > (self.find(so_far) or len(so_far))

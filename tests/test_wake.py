@@ -128,6 +128,19 @@ class FakeRec:
         self.last = []
 
 
+class TalkRec(FakeRec):
+    """Also shows its words while they are said: partials = {chunk of the recording: words so far}."""
+    def __init__(self, finals, partials):
+        super().__init__(finals)
+        self.partials, self.clock = partials, 0
+
+    def words(self):
+        return max(((n, w) for n, w in self.partials.items() if n <= self.clock), default=(0, ''))[1].split()
+
+    def finish(self):
+        return self.last or self.words()
+
+
 def tone(level, seconds):
     return [array.array('h', [level, -level] * 800).tobytes()] * round(seconds * 10)
 
@@ -148,6 +161,34 @@ class ListenerTest(unittest.TestCase):
             ev = self.run_audio(audio, {22: 'эй бу'})
             self.assertEqual([e['type'] for _, e in ev], ['wake', 'utterance'], room)
             self.assertLessEqual(ev[1][0], 6.6, room)  # speech ended at 5.6 s
+
+    def run_talk(self, chunks, finals, partials):
+        with tempfile.TemporaryDirectory() as d:
+            rec = TalkRec(finals, partials)
+            ear, out = W.Listener(rec, 'Бу', Path(d) / 'x.wav'), []
+            for i, c in enumerate(chunks):
+                rec.clock = i
+                out += [(round(i / 10, 1), e) for e in ear.feed(c)]
+            return out
+
+    def test_the_words_come_early_for_a_quick_command(self):
+        # "эй бу" ends at 3.6 s, then "сверни окна" from 3.6 to 5.1 s, then the room
+        audio = tone(20, 2) + tone(4000, 1) + tone(20, .6) + tone(4000, 1.5) + tone(20, 8)
+        ev = self.run_talk(audio, {22: 'эй бу'}, {40: 'сверни', 48: 'сверни окна'})
+        self.assertEqual([e['type'] for _, e in ev], ['wake', 'partial', 'utterance'])
+        at, partial = ev[1]
+        self.assertEqual(partial['text'], 'сверни окна')
+        self.assertLessEqual(at, 5.1 + 0.55)  # the shell can act on it before the usual 0.8 s
+        self.assertGreaterEqual(at, 5.1 + 0.4)
+        self.assertGreaterEqual(ev[2][0], 5.1 + W.END_SILENCE_S)  # without the shell nothing else changes
+
+    def test_a_pause_inside_a_request_does_not_end_it(self):
+        # "напомни мне" (0.6 s pause) "через пять минут выпить воды"
+        audio = tone(20, 2) + tone(4000, 1) + tone(20, .6) + tone(4000, 1) + tone(20, .6) + tone(4000, 1.5) + tone(20, 8)
+        ev = self.run_talk(audio, {22: 'эй бу'}, {40: 'напомни мне', 55: 'напомни мне через пять минут выпить воды'})
+        self.assertEqual([e['type'] for _, e in ev], ['wake', 'partial', 'partial', 'utterance'])
+        self.assertEqual(ev[1][1]['text'], 'напомни мне')
+        self.assertEqual(ev[3][1]['text'], 'напомни мне через пять минут выпить воды')
 
     def test_silence_after_wake(self):
         ev = self.run_audio(tone(20, 1) + tone(4000, 1) + tone(20, 9), {15: 'эй бу'})

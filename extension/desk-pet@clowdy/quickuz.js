@@ -112,12 +112,12 @@ const RULES = [
     [R("diskda qancha joy (?:bor|qoldi)"), 'сколько места'],
     [R('internet bormi|internet ishlayaptimi'), 'есть интернет'],
     // time
-    [R("(?:taymer(?:ni)? )?(\\d+|yarim) (daqiqa|soniya|sekund|soat)(?: ga|ga)?(?: taymer(?:ni)?)?(?: qo'y| yoq)?"), (m, t) => /taymer/.test(t) ? (m[1] === 'yarim' ? 'таймер на полчаса' : `таймер на ${m[1]} ${UNITS[m[2]]}`) : null],
+    [R("(?:taymer(?:ni)? )?(\\d+|yarim) (daqiqa|soniya|sekund|soat)(?: ga|ga|da)?(?: taymer(?:ni)?)?(?: qo'y| yoq)?"), (m, t) => /taymer/.test(t) ? (m[1] === 'yarim' ? 'таймер на полчаса' : `таймер на ${m[1]} ${UNITS[m[2]]}`) : null],
     [R("(\\d+) (daqiqa|soat)dan (?:keyin|so'ng) (.+?)(?: deb)? eslat(?:ib qo'y)?"), m => `напомни через ${m[1]} ${UNITS[m[2]]} ${m[3].replace(/(ish)ni$/, '$1')}`],
     [R("sekundomer(?:ni)? (?:yoq|ishga tushir)|vaqtni o'lcha"), 'запусти секундомер'],
     [R("sekundomerni to'xtat"), 'останови секундомер'],
     [R("(?:barcha |hamma )?(?:eslatmalar|taymerlar)ni (?:o'chir|bekor qil)"), 'отмени напоминания'],
-    [R("soat necha(?: bo'ldi)?|vaqt qancha"), 'который час'],
+    [R("soat nechi?a?(?: bo'ldi)?|vaqt qancha"), 'который час'],
     [R("bugun (?:sana|nechanchi|qaysi kun)(?: necha)?|bugun necha"), 'какое сегодня число'],
     // himself
     [R("(?:bu yerga|menga|yonimga) (?:uch|kel)"), 'лети сюда'],
@@ -157,9 +157,15 @@ const RULES = [
     [R("([a-z0-9' .-]{2,30}?)ni yop(?:ing)?"), m => `закрой ${APPS[plainKey(m[1])] ?? m[1]}`],
 ];
 
+// Uzbek verbs end a request: "oynalarni yig' musiqa qo'y" is two
+const VERB = /^(yig'?|yop|och|qo'?y|yoq|o'?chir|qil|kiy|tak|balandlat|pasaytir|qaytar|qulfla|tashla|ayt|ko'?rsat|ol|eslat|to'?xtat|tozala)(ing)?$/;
+
+// the ear often writes a past or "-ib" form of the last verb: "balandlatdi" for "balandlat"
+const plainVerb = t => t.replace(/(\S+?)(?:di|dik|ib)$/, (w, stem) => VERB.test(stem) ? stem : w);
+
 // the Russian command an Uzbek phrase means, or null
 export function fromUzbek(text) {
-    const t = uzDigits(String(text ?? '').trim());
+    const t = plainVerb(uzDigits(String(text ?? '').trim()));
     for (const [re, to] of RULES) {
         const m = re.exec(t), said = m && (typeof to === 'function' ? to(m, t) : to);
         if (said)
@@ -168,8 +174,6 @@ export function fromUzbek(text) {
     return null;
 }
 
-// Uzbek verbs end a request: "oynalarni yig' musiqa qo'y" is two
-const VERB = /^(yig'?|yop|och|qo'?y|yoq|o'?chir|qil|kiy|tak|balandlat|pasaytir|qaytar|qulfla|tashla|ayt|ko'?rsat|ol|eslat|to'?xtat|tozala)(ing)?$/;
 export const uzParts = text => {
     const words = text.split(' '), parts = [];
     let from = 0;
