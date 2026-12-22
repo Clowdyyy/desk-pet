@@ -378,6 +378,13 @@ export function quickCommand(text, name = '') {
 // the steps of a request, one by one
 export const quickSteps = q => q ? steps(q) : [];
 
+// Can it be done at the first short pause of speech? Only when nothing said after it could change it and it is
+// undone at once: not "выключи компьютер" (…через час), "запиши молоко" (…и хлеб), "открой телеграм" (…и напиши Азизу)
+const CLOSED = ['volume', 'media', 'brightness', 'window_action', 'night_light', 'do_not_disturb', 'theme', 'microphone', 'audio_output', 'desktop', 'now_playing'];
+const CLOSED_ASK = ['time', 'date', 'battery', 'memory', 'disk', 'cpu', 'temperature', 'uptime', 'online', 'system', 'reminders'];
+const closed = q => q.window ? true : q.actions ? q.actions.every(a => CLOSED.includes(a.name)) : CLOSED_ASK.includes(q.ask);
+export const quickNow = q => !!q && steps(q).every(closed);
+
 export function quickSay(kind, {date = new Date(), battery = null, rnd = Math.random, arg = null, name = ''} = {}) {
     const pick = list => list[Math.floor(rnd() * list.length)];
     const two = n => String(n).padStart(2, '0');

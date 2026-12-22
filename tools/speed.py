@@ -29,9 +29,9 @@ _known = {}
 
 
 def is_quick(text):
-    """Would the shell do it by itself? (quick.js, through gjs)"""
+    """Would the shell do it at the short pause? (quick.js, through gjs)"""
     if text not in _known:
-        js = f"import {{quickCommand}} from 'file://{QUICK}'; print(quickCommand({json.dumps(text)}, {json.dumps(NAME)}) ? 'yes' : 'no');"
+        js = f"import {{quickCommand, quickNow}} from 'file://{QUICK}'; print(quickNow(quickCommand({json.dumps(text)}, {json.dumps(NAME)})) ? 'yes' : 'no');"
         with tempfile.NamedTemporaryFile('w', suffix='.js') as f:
             f.write(js)
             f.flush()

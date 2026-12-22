@@ -15,7 +15,7 @@ import {wantsClipboard, wantsScreen, bubbleMs, normalizeAction, actionReply, err
     splitReminders, pushHistory, remindersText, fmtMinutes, fmtSeconds, ANSWERS_LATER} from './asklogic.js';
 import {AgentSession} from './agent.js';
 import {Deeds, computer, ring} from './deeds.js';
-import {quickCommand, quickSay, quickSteps} from './quick.js';
+import {quickCommand, quickNow, quickSay, quickSteps} from './quick.js';
 import {tr, lang} from './i18n.js';
 import {hasWindow, listWindows, typeText, openPath, showInFiles, clickAt, findAppWindow} from './tools.js';
 
@@ -649,12 +649,12 @@ export class Jarvis {
             }
             this._wakeResume();
             return;
-        case 'partial': { // a short pause: if the words so far are a whole simple request, do it now
-            if (!this._wakeActive || !pet || this._busy)
-                return;
+        case 'partial': { // a short pause: if the words so far are a whole request nothing could add to, do it now
+            if (!this._wakeActive || !pet || this._busy || !quickNow(quickCommand(msg.text, this._host.settings.name)))
+                return; // not whole yet, or more may follow ("выключи компьютер… через час"): he goes on listening
             const quick = this._quick(msg.text, `«${msg.text}»`);
             if (!quick)
-                return; // not whole yet: he goes on listening
+                return;
             this._wakeActive = false;
             this._wakeSend('pause'); // the rest of the recording is not needed
             console.log('desk-pet: wake word: done at the short pause');

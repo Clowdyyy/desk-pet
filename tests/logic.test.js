@@ -1,7 +1,7 @@
 import GLib from 'gi://GLib';
 import {limitView, detectedAgents, pickFlames, metricView, memoryLeft, cpuTimes, cpuLeft, flightPath, flightEase, bezier, PetGesture, ClickBurst, Nagger, breakDue, nightDue, mealDue, waterDue, eyesDue} from '../extension/desk-pet@clowdy/logic.js';
 import {wantsClipboard, bubbleMs, normalizeAction, actionReply, errorReply, looksLikeKey, keyProblem, splitReminders, pushHistory, fmtMinutes, placeXY, wantsScreen} from '../extension/desk-pet@clowdy/asklogic.js';
-import {clean, quickCommand, quickSay, quickSteps, wordsToNumber} from '../extension/desk-pet@clowdy/quick.js';
+import {clean, quickCommand, quickNow, quickSay, quickSteps, wordsToNumber} from '../extension/desk-pet@clowdy/quick.js';
 import * as A from '../extension/desk-pet@clowdy/answers.js';
 import {toLatinUz, looksUzbek} from '../extension/desk-pet@clowdy/uzbek.js';
 import {tr, setLang, pickLang} from '../extension/desk-pet@clowdy/i18n.js';
@@ -559,6 +559,19 @@ eq([O.serviceOfKey('sk-ant-x'), O.serviceOfKey('sk-or-v1-x'), O.serviceOfKey('sk
         eq(quickSay('time', {date}), 'Сейчас 09:05');
         ok(quickSay('hello', {date, rnd: () => 0}).startsWith('Доброе утро'));
         eq(quickSay('battery', {battery: {level: 50, charging: false}}), 'Батарея 50%');
+    },
+    // done at the first short pause only when nothing said after it could change it
+    done_at_a_pause() {
+        setLang('ru');
+        for (const t of ['сверни все окна', 'громче', 'громкость 30', 'пауза', 'следующая песня', 'который час', 'сколько осталось батареи',
+            'тёмная тема', 'сверни окна и сделай громче', 'minimize all windows', "oynalarni yig'", 'soat necha'])
+            eq(quickNow(quickCommand(t, 'Асми')), true, t);
+        // each of these can go on: "...через час", "...хлеб и яйца", "...и открой телеграм"
+        for (const t of ['выключи компьютер', 'усыпи компьютер', 'запиши молоко', 'напомни через 5 минут позвонить', 'привет',
+            'открой телеграм', 'таймер на 5 минут', 'найди котиков', 'надень корону', 'заблокируй экран', '2 плюс 2', 'очисти корзину',
+            "kompyuterni o'chir", "yozib qo'y sut", 'shut down the computer', 'сверни окна и выключи компьютер'])
+            eq(quickNow(quickCommand(t, 'Асми')), false, t);
+        eq(quickNow(null), false);
     },
     uzbek_quick_commands() {
         // [what was said, what he does]: action name + args, an app, a window, a reply kind, or 'say: <answer>'
