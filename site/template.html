@@ -2,12 +2,234 @@
 <html lang="{{LANG}}">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 {{REDIRECT}}
+<title data-t="meta.title"></title>
+<meta name="description" content="{{t:meta.desc}}">
+<link rel="preload" href="{{ROOT}}fonts/tiny5.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{ROOT}}site.css">
-<title>Ghostling</title>
+<script type="module" src="{{ROOT}}js/main.js"></script>
 </head>
 <body>
-<h1 data-t="hero.title"></h1>
-<a href="{{WIN_URL}}">{{VERSION}}</a>
+
+<nav>
+  <div class="wrap">
+    <a class="logo" href="#"><canvas id="logo" class="px" width="24" height="24" role="img" aria-label="{{t:alt.pet}}"></canvas><span data-t="name"></span></a>
+    <div class="links"><a href="#how" data-t="nav.how"></a><a href="#modes" data-t="nav.modes"></a><a href="#states" data-t="nav.states"></a><a href="#play" data-t="nav.play"></a><a href="#faq" data-t="nav.faq"></a></div>
+    <div class="right">
+      <div class="langs"><a data-lang="uz" lang="uz" href="{{ROOT}}uz/" {{CUR_UZ}} data-t="lang.uz"></a><a data-lang="ru" lang="ru" href="{{ROOT}}ru/" {{CUR_RU}} data-t="lang.ru"></a><a data-lang="en" lang="en" href="{{ROOT}}" {{CUR_EN}} data-t="lang.en"></a></div>
+      <a class="note gh" href="https://github.com/Clowdyyy/desk-pet" data-t="nav.github"></a>
+      <a class="btn" href="#install" data-t="nav.dl"></a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap">
+    <div>
+      <h1 data-t="hero.title"></h1>
+      <p class="lead" data-t="hero.lead"></p>
+      <div class="cta"><a class="btn" id="dl" href="#install" data-win="{{WIN_URL}}" data-mac="{{MAC_URL}}" data-t="hero.dl.linux"></a><a class="btn ghost" href="#play" data-t="hero.play"></a></div>
+      <p class="note" data-t="hero.note"></p>
+    </div>
+    <div>
+      <div class="scene" id="scene" role="group" aria-label="{{t:alt.scene}}">
+        <div class="bar"><span class="l" data-t="scene.bar.l"></span><span data-t="scene.bar.time"></span><span class="r" aria-hidden="true" data-t="scene.bar.r"></span></div>
+        <div class="win" id="chat">
+          <div class="tb"><span data-t="scene.app.tg"></span><div class="dots"><i></i><i></i><i></i></div></div>
+          <div class="body">
+            <div class="list">
+              <div class="search" data-t="scene.search"></div>
+              <div class="row" id="r-aziz"><div class="ava" style="background:#3f78e0" data-t="scene.contact.ava"></div><div><span data-t="scene.contact"></span><small data-t="scene.contact.last"></small></div></div>
+              <div class="row"><div class="ava" style="background:#4fa84f" data-t="scene.c2.ava"></div><div><span data-t="scene.c2"></span><small data-t="scene.c2.last"></small></div></div>
+              <div class="row"><div class="ava" style="background:#ff8fab" data-t="scene.c3.ava"></div><div><span data-t="scene.c3"></span><small data-t="scene.c3.last"></small></div></div>
+            </div>
+            <div class="talk"><div class="msgs" id="msgs"><div class="msg" data-t="scene.incoming"></div></div><div class="field" id="field" data-ph="{{t:scene.field}}"></div></div>
+          </div>
+        </div>
+        <div class="win off" id="music"><div class="tb"><span data-t="scene.app.music"></span><div class="dots"><i></i><i></i><i></i></div></div><div class="art"></div><div class="t" data-t="scene.track"></div><div class="s" id="mstate" data-t="scene.paused"></div></div>
+        <div class="win off" id="page"><div class="tb"><span data-t="scene.app.web"></span><div class="dots"><i></i><i></i><i></i></div></div><div class="doc" id="doc"></div></div>
+        <div class="win off" id="prefs"><div class="tb"><span data-t="scene.app.prefs"></span><div class="dots"><i></i><i></i><i></i></div></div>
+          <div class="opt"><span data-t="scene.sound"></span><span class="switch on"></span></div><div class="opt"><span data-t="scene.night"></span><span class="switch"></span></div><div class="opt" id="dark"><span data-t="scene.dark"></span><span class="switch" id="darksw"></span></div><div class="opt"><span data-t="scene.notify"></span><span class="switch on"></span></div></div>
+        <div id="pet"><canvas class="px" width="24" height="24" role="img" aria-label="{{t:alt.pet}}"></canvas></div>
+        <div class="say off" id="say"></div>
+        <div class="pframe" id="pf" style="display:none"><b></b><i></i><i></i><i></i><i></i><span></span></div>
+        <div class="tag" id="tag" style="display:none" data-t="tag.fast"></div>
+        <div id="ask" class="off"><span class="mic"></span><span id="asktext"></span></div>
+      </div>
+      <div class="steps" id="steps"><span class="cap" aria-live="polite"></span></div>
+      <p class="note hint" data-t="hero.esc"></p>
+    </div>
+  </div>
+</header>
+
+<div class="prov"><div class="wrap"><small data-t="prov.by"></small><span data-t="prov.gemini"></span><small data-t="prov.free"></small><span data-t="prov.rest"></span><small data-t="prov.local"></small></div></div>
+
+<section id="how">
+  <div class="wrap">
+    <h2 data-t="how.h"></h2>
+    <p class="lead" data-t="how.lead"></p>
+    <div class="how">
+      <div class="st"><div class="num"></div><h3 data-t="how.1.h"></h3><canvas id="h1" class="px" width="160" height="80" role="img" aria-label="{{t:alt.h1}}"></canvas><p data-t="how.1.p"></p><ul><li data-t="how.1.l1"></li><li data-t="how.1.l2"></li><li data-t="how.1.l3"></li></ul></div>
+      <div class="st"><div class="num"></div><h3 data-t="how.2.h"></h3><canvas id="h2" class="px" width="160" height="80" role="img" aria-label="{{t:alt.h2}}"></canvas><p data-t="how.2.p"></p><ul><li data-t="how.2.l1"></li><li data-t="how.2.l2"></li></ul></div>
+      <div class="st"><div class="num"></div><h3 data-t="how.3.h"></h3><canvas id="h3" class="px" width="160" height="80" role="img" aria-label="{{t:alt.h3}}"></canvas><p data-t="how.3.p"></p><ul><li data-t="how.3.l1"></li><li data-t="how.3.l2"></li></ul></div>
+      <div class="st"><div class="num"></div><h3 data-t="how.4.h"></h3><canvas id="h4" class="px" width="160" height="80" role="img" aria-label="{{t:alt.h4}}"></canvas><p data-t="how.4.p"></p><ul><li data-t="how.4.l1"></li><li data-t="how.4.l2"></li></ul></div>
+    </div>
+  </div>
+</section>
+
+<section id="modes" class="alt">
+  <div class="wrap">
+    <h2 data-t="modes.h"></h2>
+    <p class="lead" data-t="modes.lead"></p>
+    <div class="modes">
+      <div class="mtabs" id="mtabs">
+        <button class="on" data-m="auto"><b data-t="modes.auto.h"></b><span data-t="modes.auto.p"></span></button>
+        <button data-m="guide"><b data-t="modes.guide.h"></b><span data-t="modes.guide.p"></span></button>
+        <button data-m="plan"><b data-t="modes.plan.h"></b><span data-t="modes.plan.p"></span></button>
+      </div>
+      <div class="mview" id="mview"></div>
+    </div>
+  </div>
+</section>
+
+<section id="states">
+  <div class="wrap">
+    <h2 data-t="states.h"></h2>
+    <p class="lead" data-t="states.lead"></p>
+    <div class="states" id="statesgrid">
+      <div class="state"><canvas class="px" width="40" height="32" data-frame="idle" role="img" aria-label="{{t:states.1.h}}"></canvas><h3 data-t="states.1.h"></h3><p data-t="states.1.p"></p></div>
+      <div class="state"><canvas class="px" width="40" height="32" data-frame="boo" role="img" aria-label="{{t:states.2.h}}"></canvas><h3 data-t="states.2.h"></h3><p data-t="states.2.p"></p></div>
+      <div class="state"><canvas class="px" width="40" height="32" data-frame="look_r" role="img" aria-label="{{t:states.3.h}}"></canvas><h3 data-t="states.3.h"></h3><p data-t="states.3.p"></p></div>
+      <div class="state"><canvas class="px" width="40" height="32" data-frame="happy" role="img" aria-label="{{t:states.4.h}}"></canvas><h3 data-t="states.4.h"></h3><p data-t="states.4.p"></p></div>
+      <div class="state"><canvas class="px" width="40" height="32" data-frame="shh" role="img" aria-label="{{t:states.5.h}}"></canvas><h3 data-t="states.5.h"></h3><p data-t="states.5.p"></p></div>
+      <div class="state"><canvas class="px" width="40" height="32" data-frame="dizzy" role="img" aria-label="{{t:states.6.h}}"></canvas><h3 data-t="states.6.h"></h3><p data-t="states.6.p"></p></div>
+      <div class="state"><canvas class="px" width="40" height="32" data-frame="idle" data-extra='{"headphones":true}' role="img" aria-label="{{t:states.7.h}}"></canvas><h3 data-t="states.7.h"></h3><p data-t="states.7.p"></p></div>
+      <div class="state"><canvas class="px" width="40" height="32" data-frame="sleep" role="img" aria-label="{{t:states.8.h}}"></canvas><h3 data-t="states.8.h"></h3><p data-t="states.8.p"></p></div>
+    </div>
+    <div class="flames" id="flames">
+      <div><canvas class="px" data-k="claude" data-l="full" role="img" aria-label="{{t:alt.flame.claude}}"></canvas><span data-t="flame.claude"></span></div>
+      <div><canvas class="px" data-k="codex" data-l="mid" role="img" aria-label="{{t:alt.flame.codex}}"></canvas><span data-t="flame.codex"></span></div>
+      <div><canvas class="px" data-k="battery" data-l="low" role="img" aria-label="{{t:alt.flame.battery}}"></canvas><span data-t="flame.battery"></span></div>
+    </div>
+    <p class="note center" data-t="states.flames"></p>
+  </div>
+</section>
+
+<section id="play" class="alt">
+  <div class="wrap">
+    <h2 data-t="play.h"></h2>
+    <div class="play">
+      <div class="stage" id="stage"><div class="say" id="toysay" data-t="play.hello"></div><div id="toy"><canvas class="px" width="24" height="24" role="img" aria-label="{{t:alt.pet}}"></canvas></div></div>
+      <div>
+        <p class="lead" data-t="play.lead"></p>
+        <div class="typebox"><input id="toyin" placeholder="{{t:play.ph}}" aria-label="{{t:play.ph}}" maxlength="300"><button class="btn" id="toygo" aria-label="{{t:play.send}}" data-t="play.go"></button></div>
+        <div class="chips" id="chips"></div>
+        <p class="note more" data-t="play.more"></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="uses">
+  <div class="wrap">
+    <h2 data-t="uses.h"></h2>
+    <div class="uses">
+      <div class="use"><q data-t="uses.1.q"></q><p data-t="uses.1.p"></p><span class="k" data-t="tag.auto"></span></div>
+      <div class="use"><q data-t="uses.2.q"></q><p data-t="uses.2.p"></p><span class="k fast" data-t="tag.fast"></span></div>
+      <div class="use"><q data-t="uses.3.q"></q><p data-t="uses.3.p"></p><span class="k fast" data-t="tag.fast"></span></div>
+      <div class="use"><q data-t="uses.4.q"></q><p data-t="uses.4.p"></p><span class="k fast" data-t="tag.fast"></span></div>
+      <div class="use"><q data-t="uses.5.q"></q><p data-t="uses.5.p"></p><span class="k fast" data-t="tag.fast"></span></div>
+      <div class="use"><q data-t="uses.6.q"></q><p data-t="uses.6.p"></p><span class="k" data-t="tag.ai"></span></div>
+      <div class="use"><q data-t="uses.7.q"></q><p data-t="uses.7.p"></p><span class="k" data-t="tag.ai"></span></div>
+      <div class="use"><q data-t="uses.8.q"></q><p data-t="uses.8.p"></p><span class="k" data-t="tag.hint"></span></div>
+    </div>
+  </div>
+</section>
+
+<section class="alt">
+  <div class="wrap">
+    <h2 data-t="who.h"></h2>
+    <div class="who" id="who">
+      <div><canvas class="px" width="24" height="24" data-look='{"skin":"mint","hat":"beanie"}' role="img" aria-label="{{t:alt.who.1}}"></canvas><div><h3 data-t="who.1.h"></h3><p data-t="who.1.p"></p></div></div>
+      <div><canvas class="px" width="24" height="24" data-look='{"skin":"cream","face":"glasses"}' role="img" aria-label="{{t:alt.who.2}}"></canvas><div><h3 data-t="who.2.h"></h3><p data-t="who.2.p"></p></div></div>
+      <div><canvas class="px" width="24" height="24" data-look='{"skin":"sky","neck":"scarf"}' role="img" aria-label="{{t:alt.who.3}}"></canvas><div><h3 data-t="who.3.h"></h3><p data-t="who.3.p"></p></div></div>
+      <div><canvas class="px" width="24" height="24" data-look='{"skin":"ember","hat":"cap"}' role="img" aria-label="{{t:alt.who.4}}"></canvas><div><h3 data-t="who.4.h"></h3><p data-t="who.4.p"></p></div></div>
+      <div><canvas class="px" width="24" height="24" data-look='{"skin":"lilac","hat":"wizard"}' role="img" aria-label="{{t:alt.who.5}}"></canvas><div><h3 data-t="who.5.h"></h3><p data-t="who.5.p"></p></div></div>
+      <div><canvas class="px" width="24" height="24" data-look='{"skin":"rose","shape":"cat"}' role="img" aria-label="{{t:alt.who.6}}"></canvas><div><h3 data-t="who.6.h"></h3><p data-t="who.6.p"></p></div></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2 data-t="where.h"></h2>
+    <p class="lead" data-t="where.lead"></p>
+    <div class="table">
+      <table>
+        <tr><th></th><th data-t="where.linux"></th><th data-t="where.win"></th><th data-t="where.mac"></th></tr>
+        <tr><td data-t="where.1"></td><td class="y" data-t="yes"></td><td class="y" data-t="yes"></td><td class="y" data-t="yes"></td></tr>
+        <tr><td data-t="where.2"></td><td class="y" data-t="yes"></td><td class="y" data-t="yes"></td><td class="y" data-t="yes"></td></tr>
+        <tr><td data-t="where.3"></td><td class="y" data-t="yes"></td><td class="y" data-t="yes"></td><td class="y" data-t="yes"></td></tr>
+        <tr><td data-t="where.4"></td><td class="y" data-t="yes"></td><td class="y" data-t="yes"></td><td class="y" data-t="yes"></td></tr>
+        <tr><td data-t="where.5"></td><td class="y" data-t="yes"></td><td class="y" data-t="yes"></td><td class="s" data-t="where.5.mac"></td></tr>
+        <tr><td data-t="where.6"></td><td class="y" data-t="yes"></td><td class="s" data-t="where.6.other"></td><td class="s" data-t="where.6.other"></td></tr>
+        <tr><td data-t="where.7"></td><td class="y" data-t="where.7.linux"></td><td class="y" data-t="yes"></td><td class="y" data-t="yes"></td></tr>
+        <tr><td data-t="where.8"></td><td class="y" data-t="yes"></td><td class="s" data-t="where.soon"></td><td class="s" data-t="where.soon"></td></tr>
+        <tr><td data-t="where.9"></td><td class="y" data-t="yes"></td><td class="n" data-t="where.notyet"></td><td class="n" data-t="where.notyet"></td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="alt">
+  <div class="wrap">
+    <h2 data-t="priv.h"></h2>
+    <div class="priv">
+      <div><h3 data-t="priv.stays.h"></h3><ul><li data-t="priv.stays.1"></li><li data-t="priv.stays.2"></li><li data-t="priv.stays.3"></li></ul></div>
+      <div><h3 data-t="priv.ai.h"></h3><ul><li data-t="priv.ai.1"></li><li data-t="priv.ai.2"></li></ul></div>
+      <div><h3 data-t="priv.never.h"></h3><ul><li data-t="priv.never.1"></li><li data-t="priv.never.2"></li><li data-t="priv.never.3"></li></ul></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap open">
+    <div><h2 data-t="open.h"></h2><p class="lead" data-t="open.lead"></p></div>
+    <div class="repo"><h3 data-t="open.repo"></h3><p class="note" data-t="open.desc"></p><div class="stats"><div><b>{{VERSION}}</b><span data-t="open.version"></span></div><div><b data-t="open.langs.n"></b><span data-t="open.langs"></span></div><div><b data-t="open.mit"></b><span data-t="open.license"></span></div></div><p class="go"><a class="btn ghost" href="https://github.com/Clowdyyy/desk-pet" data-t="open.gh"></a></p></div>
+  </div>
+</section>
+
+<section id="faq" class="alt">
+  <div class="wrap">
+    <h2 data-t="faq.h"></h2>
+    <div class="faqs">
+      <details open><summary data-t="faq.1.q"></summary><p data-t="faq.1.a"></p></details>
+      <details><summary data-t="faq.2.q"></summary><p data-t="faq.2.a"></p></details>
+      <details><summary data-t="faq.3.q"></summary><p data-t="faq.3.a"></p></details>
+      <details><summary data-t="faq.4.q"></summary><p data-t="faq.4.a"></p></details>
+      <details><summary data-t="faq.5.q"></summary><p data-t="faq.5.a"></p></details>
+      <details><summary data-t="faq.6.q"></summary><p data-t="faq.6.a"></p></details>
+      <details><summary data-t="faq.7.q"></summary><p data-t="faq.7.a"></p></details>
+    </div>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap">
+    <h2 data-t="install.h"></h2>
+    <div class="inst">
+      <div class="tabs" id="itabs"><button class="on" data-p="linux" data-t="install.linux"></button><button data-p="win" data-t="install.win"></button><button data-p="mac" data-t="install.mac"></button></div>
+      <div>
+        <div class="pane on" id="p-linux"><p data-t="install.linux.need"></p><pre><code data-t="install.linux.cmd"></code><button data-t="copy.do"></button></pre><p data-t="install.linux.after"></p></div>
+        <div class="pane" id="p-win"><p><a class="btn" href="{{WIN_URL}}"><span class="file"><span data-t="install.dl"></span> Ghostling-<b>{{VERSION}}</b>-windows-setup.exe</span><span class="any" data-t="hero.dl.win"></span></a></p><p class="note" data-t="install.win.note"></p></div>
+        <div class="pane" id="p-mac"><p><a class="btn" href="{{MAC_URL}}"><span class="file"><span data-t="install.dl"></span> Ghostling-<b>{{VERSION}}</b>-macos.dmg</span><span class="any" data-t="hero.dl.mac"></span></a></p><p class="note" data-t="install.mac.note"></p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer><div class="wrap"><canvas id="logo2" class="px" width="24" height="24" role="img" aria-label="{{t:alt.pet}}"></canvas><span data-t="foot.name"></span><a href="https://github.com/Clowdyyy/desk-pet" data-t="foot.github"></a><a href="https://github.com/Clowdyyy/desk-pet/releases" data-t="foot.releases"></a><a href="https://github.com/Clowdyyy/desk-pet/issues" data-t="foot.issues"></a><div class="langs"><a data-lang="uz" lang="uz" href="{{ROOT}}uz/" {{CUR_UZ}} data-t="lang.uz"></a><a data-lang="ru" lang="ru" href="{{ROOT}}ru/" {{CUR_RU}} data-t="lang.ru"></a><a data-lang="en" lang="en" href="{{ROOT}}" {{CUR_EN}} data-t="lang.en"></a></div></div></footer>
+
 </body>
 </html>

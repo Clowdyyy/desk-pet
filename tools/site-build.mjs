@@ -32,13 +32,17 @@ if (lang !== 'en')
 }
 
 export function render(template, texts, lang, release) {
-    // only leaf elements carry data-t, so the first closing tag of the same name is theirs
-    const page = template.replace(/(<([\w-]+)\b[^>]*\sdata-t="([^"]*)"[^>]*>)[\s\S]*?(<\/\2>)/g, (_, open, tag, key, close) => {
-        const text = texts[key]?.[lang];
-        if (text === undefined)
+    const text = key => {
+        const value = texts[key]?.[lang];
+        if (value === undefined)
             throw new Error(`no text: ${key}`);
-        return open + text + close;
-    });
+        return value;
+    };
+    // only leaf elements carry data-t, so the first closing tag of the same name is theirs
+    const page = template
+        .replace(/(<([\w-]+)\b[^>]*\sdata-t="([^"]*)"[^>]*>)[\s\S]*?(<\/\2>)/g, (_, open, tag, key, close) => open + text(key) + close)
+        // attributes (titles, labels, placeholders) say {{t:key}}
+        .replace(/\{\{t:([\w.-]+)\}\}/g, (_, key) => text(key).replace(/&/g, '&amp;').replace(/"/g, '&quot;'));
     const values = {
         ROOT: lang === 'en' ? './' : '../',
         LANG: lang,
@@ -47,6 +51,10 @@ export function render(template, texts, lang, release) {
         WIN_URL: release?.win ?? LATEST,
         MAC_URL: release?.mac ?? LATEST,
         LINUX_URL: release?.linux ?? LATEST,
+        // the language switch: the link to this very page says so
+        CUR_EN: lang === 'en' ? 'aria-current="page"' : '',
+        CUR_RU: lang === 'ru' ? 'aria-current="page"' : '',
+        CUR_UZ: lang === 'uz' ? 'aria-current="page"' : '',
     };
     return page.replace(/\{\{(\w+)\}\}/g, (all, name) => values[name] ?? all);
 }

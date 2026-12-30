@@ -95,3 +95,43 @@ test('safeToWipe: never the repository, a folder above it, or its folders', () =
     'extension/desk-pet@clowdy', 'tools', 'tests', 'docs', '.git'])
     assert.equal(safeToWipe(p), false, p);
 });
+test('render puts texts into attributes too, quoted safely', () => {
+  const t = {d: {ru: 'Он "сам" & быстро', en: 'He "does" it & fast', uz: 'U "o\'zi" qiladi'}};
+  assert.equal(render('<meta content="{{t:d}}">', t, 'en', null), '<meta content="He &quot;does&quot; it &amp; fast">');
+  assert.throws(() => render('<i aria-label="{{t:nope}}"></i>', t, 'en', null), /no text: nope/);
+});
+
+import {TEXTS, CHIPS} from '../site/js/texts.js';
+const TEMPLATE = readFileSync('site/template.html', 'utf8');
+
+test('every text has Russian, English and Uzbek', () => {
+  const bad = Object.entries(TEXTS).filter(([, v]) => !['ru', 'en', 'uz'].every(l => typeof v[l] === 'string' && v[l].trim())).map(([k]) => k);
+  assert.deepEqual(bad, []);
+});
+test('every key in the page has a text, and every page renders', () => {
+  for (const lang of ['en', 'ru', 'uz']) assert.doesNotThrow(() => render(TEMPLATE, TEXTS, lang, null));
+});
+test('the page asks nothing from other sites', () => {
+  const html = render(TEMPLATE, TEXTS, 'en', null), css = readFileSync('site/site.css', 'utf8');
+  assert.doesNotMatch(html, /<(script|link|img|iframe)[^>]+(src|href)="https?:\/\/(?!github\.com)/);
+  assert.doesNotMatch(css, /url\(\s*["']?https?:/);
+});
+test('the page is light', () => inTemp(async out => {
+  const {readdirSync, statSync} = await import('node:fs');
+  await build(out, {offline: true});
+  const size = d => readdirSync(d, {recursive: true}).map(f => `${d}/${f}`).filter(f => statSync(f).isFile()).reduce((s, f) => s + statSync(f).size, 0);
+  const fonts = size(`${out}/fonts`);
+  assert.ok(fonts < 80 * 1024, `fonts ${fonts}`);
+  const {gzipSync} = await import('node:zlib');
+  const gz = d => readdirSync(d, {recursive: true}).map(f => `${d}/${f}`).filter(f => statSync(f).isFile() && !f.includes('/fonts/') && !/\/(ru|uz)\//.test(f.slice(out.length)))
+    .reduce((s, f) => s + gzipSync(readFileSync(f)).length, 0);
+  assert.ok(gz(out) < 150 * 1024, `page ${gz(out)}`);
+}));
+test('the language switch marks the page it is on', () => {
+  const tpl = '<a data-lang="en" {{CUR_EN}}></a><a data-lang="ru" {{CUR_RU}}></a><a data-lang="uz" {{CUR_UZ}}></a>';
+  for (const lang of ['en', 'ru', 'uz']) {
+    const html = render(tpl, {}, lang, null);
+    assert.deepEqual([...html.matchAll(/data-lang="(\w+)" aria-current="page"/g)].map(m => m[1]), [lang]);
+    assert.doesNotMatch(html, /\{\{/);
+  }
+});
