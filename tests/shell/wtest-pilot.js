@@ -1,4 +1,5 @@
 // Headless: the autopilot's frame and cards. Parts: frame, countdown (cancel, now, silence), yes-card (yes, no, silence), stop.
+import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
@@ -58,6 +59,79 @@ async function main() {
     check('stop closes the card', await pr === 'stopped' && !UI.currentCard());
     p.destroy();
     check('frame gone after the task', !UI.currentFrame());
+    await stops(Pilot, UI);
+}
+
+// the user's own mouse and keyboard: devices of their own, not the pilot's
+const seat = () => global.stage.context.get_backend().get_default_seat();
+let userPtr = null, userKbd = null;
+function userMove(x, y) {
+    userPtr.notify_absolute_motion(GLib.get_monotonic_time(), x, y);
+}
+function userKey(keyval) {
+    const t = GLib.get_monotonic_time();
+    userKbd.notify_keyval(t, keyval, Clutter.KeyState.PRESSED);
+    userKbd.notify_keyval(t + 1000, keyval, Clutter.KeyState.RELEASED);
+}
+
+async function stops(Pilot, UI) {
+    userPtr = seat().create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
+    userKbd = seat().create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
+    await sleep(300); // new devices lose their first events
+    userMove(500, 500);
+    const make = () => new Pilot({dir: PET, pet: () => null, open: (t, d) => d('ok'), say: () => {}});
+    const startsAt = async () => {
+        userMove(500, 500);
+        await sleep(100);
+        const p = make();
+        await sleep(150);
+        return p;
+    };
+
+    let p = await startsAt();
+    check('he starts not stopped', !p.stopped);
+    userMove(700, 520);
+    const t0 = GLib.get_monotonic_time();
+    while (!p.stopped && GLib.get_monotonic_time() - t0 < 1e6)
+        await sleep(10);
+    check('the mouse stops him', p.stopped === 'mouse', `${Math.round((GLib.get_monotonic_time() - t0) / 1000)} ms`);
+    const after = await new Promise(r => p.act({cmd: 'key', keys: 'ctrl+a'}, null, r));
+    check('nothing after the mouse', after === 'stopped');
+    p.destroy();
+
+    p = await startsAt();
+    userKey(Clutter.KEY_Escape);
+    await sleep(300);
+    check('one Esc does not stop', !p.stopped);
+    await sleep(1200);
+    userKey(Clutter.KEY_Escape);
+    await sleep(300);
+    check('two Esc far apart do not stop', !p.stopped);
+    userKey(Clutter.KEY_Escape);
+    await sleep(150);
+    check('two Esc within a second stop', p.stopped === 'esc');
+    p.destroy();
+
+    p = await startsAt();
+    await new Promise(r => p.act({cmd: 'key', keys: 'Escape'}, null, r));
+    await new Promise(r => p.act({cmd: 'key', keys: 'Escape'}, null, r));
+    await sleep(200);
+    check('his own Esc does not stop him', !p.stopped);
+    p.destroy();
+
+    // a countdown: touching the mouse holds it, nothing is sent by itself
+    p = await startsAt();
+    let answer = null;
+    p.confirm('countdown', 'Отправлю Азизу: «встреча отменена»', 2, r => answer = r);
+    await sleep(400);
+    userMove(900, 300);
+    await sleep(2600);
+    check('countdown is cancelled by the mouse', answer === null && !!UI.currentCard(), `answer ${answer}, shown «${UI.currentCard()?.counter?.text}»`);
+    check('the mouse on a card does not stop him', !p.stopped);
+    UI.currentCard()?.buttons?.cancel?.emit('clicked', 1);
+    await sleep(200);
+    check('held countdown answers with its buttons', answer === 'no');
+    p.destroy();
 }
 
 export default class extends Extension {

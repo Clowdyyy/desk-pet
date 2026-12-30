@@ -109,6 +109,7 @@ MAX_S = 120
 PER_ROUND = 6       # commands done before he looks again anyway
 POOR = 5            # fewer elements than this: the screenshot is needed
 COUNTDOWN_S = 5
+STOPPED = lambda: tr('Остановился', 'Stopped', "To'xtadim")  # noqa: E731
 GUIDE_WAIT_S = 30   # in Guide mode: how long he waits for the user to do the step
 
 PROMPT = (
@@ -224,7 +225,7 @@ def run(task, mode, io, streamer=None, clock=time.monotonic, request=None):
                                  "Juda uzoq cho'zildi: to'xtadim. Keyin nima qilishni ayt"), 'limit')
         view = json.loads(io.call('pilot_look', {'image': want_image}) or '{}')
         if view.get('stopped'):
-            return end(False, '', 'user')
+            return end(False, STOPPED(), 'user')
         if not want_image and len(view.get('elements') or []) < POOR:
             view = json.loads(io.call('pilot_look', {'image': True}) or '{}')
         want_image = False
@@ -255,7 +256,7 @@ def run(task, mode, io, streamer=None, clock=time.monotonic, request=None):
                     break
                 if c == 'wait':
                     if io.call('pilot_wait_change', {'seconds': cmd['n']}) == 'stopped':
-                        return end(False, '', 'user')
+                        return end(False, STOPPED(), 'user')
                     continue
                 if mode == 'preview':
                     plan.append((cmd, target))
@@ -263,10 +264,10 @@ def run(task, mode, io, streamer=None, clock=time.monotonic, request=None):
                 if mode == 'guide':
                     r = io.call('pilot_point', {'target': target, 'text': step_text(cmd, target), 'kind': 'guide'})
                     if r == 'stopped':
-                        return end(False, '', 'user')
+                        return end(False, STOPPED(), 'user')
                     r = io.call('pilot_wait_change', {'seconds': GUIDE_WAIT_S})
                     if r == 'stopped':
-                        return end(False, '', 'user')
+                        return end(False, STOPPED(), 'user')
                     if r != 'changed':
                         return end(False, tr('Жду, пока ты сделаешь этот шаг. Позови, когда будешь готов', 'I am waiting for you to do this step. Call me when ready',
                                              "Bu qadamni qilishingni kutyapman. Tayyor bo'lsang chaqir"))
@@ -286,7 +287,7 @@ def run(task, mode, io, streamer=None, clock=time.monotonic, request=None):
                 steps += 1
                 history.append((line, r))
                 if r == 'stopped':
-                    return end(False, '', 'user')
+                    return end(False, STOPPED(), 'user')
                 if c == 'type':
                     state['typed_in'] = target or state['typed_in']
                 elif c in ('click', 'dclick') and target and target.get('role') in ('list item', 'tree item', 'table cell'):

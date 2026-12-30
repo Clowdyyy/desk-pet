@@ -7,7 +7,7 @@ import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {toScreen, scaleOf, parseCombo, beside} from './pilotlogic.js';
+import {toScreen, scaleOf, parseCombo, beside, isTakeover} from './pilotlogic.js';
 import {clickAt, typeText, pressKeys, scrollAt, warmInput} from './tools.js';
 import {showFrame, hideFrame, showCard, hideCard} from './pilotui.js';
 
@@ -16,6 +16,9 @@ const SETTLE_MS = 150;     // after an action, before asking "did the screen cha
 const OPEN_WAIT_MS = 5000; // a program opening: how long to wait for its window
 const SHOT_SIDE = 1024;    // the screenshot's long side for the model
 const PRESS_MS = 40;       // between moving the pointer and pressing
+const WATCH_MS = 50;       // how often the real mouse is checked
+const ESC_PAIR_MS = 1000;  // two Esc within this stop him
+const OWN_KEY_MS = 300;    // an Esc he pressed himself comes back through the grab: not the user's
 
 const later = (ms, fn) => GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
     fn();
@@ -32,7 +35,63 @@ export class Pilot {
         this._fresh = null;  // a look taken while checking for a change, good for the next look
         this._queue = [];
         this._proc = null;
+        this._card = null;
         warmInput();
+        this._watchStart();
+        this._escStart();
+    }
+
+    // ---------- stops: the real mouse moving, Esc twice; the voice ("стоп") comes from the shell ----------
+    _watchStart() {
+        this.ours = global.get_pointer().slice(0, 2);
+        this._watchId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, WATCH_MS, () => {
+            const now = global.get_pointer().slice(0, 2);
+            if (this._watchOff || !isTakeover(this.ours, now)) // Guide: the user's own hand is the point
+                return GLib.SOURCE_CONTINUE;
+            if (this._card) { // on a card the mouse is for its buttons: the countdown waits for them
+                this._card.hold?.();
+                this.ours = now;
+                return GLib.SOURCE_CONTINUE;
+            }
+            this.stop('mouse');
+            return GLib.SOURCE_CONTINUE;
+        });
+    }
+
+    _escStart() {
+        try {
+            this._esc = global.display.grab_accelerator('Escape', Meta.KeyBindingFlags.NONE);
+        } catch (e) {
+            this._esc = 0;
+        }
+        if (!this._esc)
+            return console.warn('desk-pet: Esc could not be taken: the mouse and "стоп" still stop him');
+        this._escName = Meta.external_binding_name_for_action(this._esc);
+        Main.wm.allowKeybinding(this._escName, Shell.ActionMode.ALL);
+        this._escSig = global.display.connect('accelerator-activated', (d, action) => {
+            if (action !== this._esc)
+                return;
+            const t = GLib.get_monotonic_time();
+            if (t - (this._ownKeyAt ?? 0) < OWN_KEY_MS * 1000)
+                return;
+            if (t - (this._lastEsc ?? 0) < ESC_PAIR_MS * 1000)
+                this.stop('esc');
+            this._lastEsc = t;
+        });
+    }
+
+    _stopsEnd() {
+        if (this._watchId)
+            GLib.source_remove(this._watchId);
+        this._watchId = 0;
+        if (this._escSig)
+            global.display.disconnect(this._escSig);
+        this._escSig = 0;
+        if (this._esc) {
+            global.display.ungrab_accelerator(this._esc);
+            Main.wm.allowKeybinding(this._escName, Shell.ActionMode.NONE);
+        }
+        this._esc = 0;
     }
 
     get stopped() {
@@ -193,6 +252,7 @@ export class Pilot {
             return reply('stopped');
         this._ghost(true);
         hideFrame();
+        this._watchOff = false;
         this._fresh = null;
         const v = this._view, before = this._signature();
         const finish = (problem = null, settle = SETTLE_MS) => later(settle, () => {
@@ -232,6 +292,7 @@ export class Pilot {
         }
         case 'key': {
             const keys = parseCombo(cmd.keys);
+            this._ownKeyAt = GLib.get_monotonic_time();
             if (!keys.length || !pressKeys(keys))
                 return reply(`unknown key ${cmd.keys}`);
             return finish();
@@ -280,6 +341,7 @@ export class Pilot {
         const t = this._box(target);
         showFrame(t, text, this._color());
         this._fly(t);
+        this._watchOff = kind === 'guide'; // now it is the user's hand that moves
         reply('ok');
     }
 
@@ -290,7 +352,9 @@ export class Pilot {
         if (target?.box && this._view?.window)
             showFrame(this._box(target), '', this._color());
         const pet = this._host.pet();
-        showCard({kind, text, seconds, near: pet ? pet.anchorPoint() : null}, r => {
+        this._card = showCard({kind, text, seconds, near: pet ? pet.anchorPoint() : null}, r => {
+            this._card = null;
+            this.ours = global.get_pointer().slice(0, 2); // the hand that pressed a button is not a takeover
             hideFrame();
             reply(this._stopped ? 'stopped' : r);
         });
@@ -323,6 +387,7 @@ export class Pilot {
 
     destroy() {
         this.stop('done');
+        this._stopsEnd();
         this._ghost(false);
         try {
             this._in?.close(null);

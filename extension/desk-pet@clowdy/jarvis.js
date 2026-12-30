@@ -383,6 +383,8 @@ export class Jarvis {
     // ---------- confirmation: the command and two buttons above the ghost ----------
     // ---------- the autopilot: one Pilot per task, its calls come from desk_pet_pilot.py through the agent ----------
     _pilotCall(name, args, reply) {
+        if (!this._pilot)
+            this._wakeSend('guard'); // while he works the ear waits only for "стоп"; _done() gives it back
         this._pilot ??= new Pilot({
             dir: this._dir,
             pet: () => this._host.pet(),
@@ -668,6 +670,10 @@ export class Jarvis {
         }
         case 'learned':
             this._onLearned(msg);
+            return;
+        case 'stop': // "стоп" / "stop" / "to'xtat" while the autopilot works
+            console.log('desk-pet: autopilot stopped by voice');
+            this._pilot?.stop('voice');
             return;
         case 'wake':
             if (!pet || this._busy || this._box || this._rec || !this._host.free())
@@ -1266,6 +1272,8 @@ export class Jarvis {
         this._closeConfirm();
         this._session?.cancel();
         this._session = null;
+        this._pilot?.destroy(); // the Esc grab and the mouse watch go with him
+        this._pilot = null;
         this._stopThinking();
         this._proc?.force_exit();
         this._proc = null;

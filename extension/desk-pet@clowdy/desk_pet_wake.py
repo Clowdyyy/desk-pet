@@ -80,6 +80,15 @@ def norm(word):
     return re.sub(r'[^а-яa-z]', '', str(word).lower().replace('ё', 'е').replace('ь', '').replace('ъ', ''))
 
 
+# while the autopilot works: any of these, alone or in a phrase, stops him (norm() spelling: apostrophes gone)
+STOP_WORDS = {'стоп', 'хватит', 'отмена', 'отмени', 'остановись', 'прекрати', 'stop', 'enough', 'cancel', 'toxtat', 'toxta', 'тохтат',
+              'тохта', 'тухтат', 'bekor', 'бекор', 'yetadi'}
+
+
+def is_stop(words):
+    return any(norm(w) in STOP_WORDS for w in words)
+
+
 def in_script(name, lang):
     """The name in the letters of the recogniser's language: "Casper" for a Russian model -> "каспер"."""
     if lang == 'uz':  # the Uzbek model writes Latin, the Uzbek way: "Boo" is "bu"
@@ -298,6 +307,7 @@ class Listener:
         self.before = deque(maxlen=6)       # sound just before speech starts
         self.train_left = 0
         self.called = 99.0                  # seconds since a lone call word ("эй" ... "Асми" with a pause)
+        self.since_stop = 99.0              # one "стоп" is told once, not again when its phrase ends
         self.set_state('idle')
 
     def set_state(self, state):
@@ -335,6 +345,7 @@ class Listener:
             self.quiet += STEP_S
         self.before.append(chunk)
         self.called += STEP_S
+        self.since_stop += STEP_S
         if self.asleep:
             return []
         self.phrase.append((chunk, level))
@@ -343,6 +354,8 @@ class Listener:
             if not self.asleep or self.state == 'request':
                 self.rec.replay(self.before)  # somebody may have begun to speak in this very moment
             return out
+        if self.state == 'guard':
+            return self._stop(self.rec.words())
         if self.state == 'idle':
             words = self.calling() + self.rec.words()
             after = self.find(words, True) if len(words) > len(self.calling()) else None
@@ -356,6 +369,8 @@ class Listener:
         phrase, self.phrase, self.hits, self.asleep = self.phrase, [], 0, self.quiet >= 1.0
         if not words:
             return []
+        if self.state == 'guard':
+            return self._stop(words)
         words = self.calling() + words
         if all(norm(w) in CALLS | SOFT for w in words):
             self.called, self.call = 0.0, words[-1:]
@@ -375,6 +390,12 @@ class Listener:
             return []
         self.phrase = phrase
         return self._wake(words, len(words) - after)
+
+    def _stop(self, words):
+        if not is_stop(words) or self.since_stop < 1.5:
+            return []
+        self.since_stop = 0.0
+        return [{'type': 'stop'}]
 
     def _wake(self, heard, rest):
         """heard: the finished phrase, or [] while it still goes on; rest: words after the name so far"""
@@ -430,6 +451,8 @@ class Listener:
             self.set_state('paused')
         elif cmd == 'resume':
             self.set_state('idle')
+        elif cmd == 'guard':  # the autopilot is at work: only "stop" counts now
+            self.set_state('guard')
         elif cmd == 'train':
             self.train_left = int(arg) if arg.isdigit() else 4
             self.set_state('train')

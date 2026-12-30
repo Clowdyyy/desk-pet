@@ -227,6 +227,42 @@ class ListenerTest(unittest.TestCase):
         self.assertEqual(ear.state, 'paused')
 
 
+class GuardTest(unittest.TestCase):
+    """While the autopilot works the ear listens only for "stop", in any of the three languages, name or not."""
+    def hear(self, finals, partials=None, state='guard'):
+        with tempfile.TemporaryDirectory() as d:
+            rec = TalkRec(finals, partials or {})
+            ear, out = W.Listener(rec, 'Асми', Path(d) / 'x.wav'), []
+            ear.command(state)
+            for i, c in enumerate(tone(20, 2) + tone(4000, 1.5) + tone(20, 3)):
+                rec.clock = i
+                out += [(round(i / 10, 1), e['type']) for e in ear.feed(c)]
+            return out, ear
+
+    def test_stop_words_stop(self):
+        for words in ('стоп', 'хватит', 'отмена', 'stop', "to'xtat", 'тохтат', 'асми стоп', 'stop it', 'всё хватит', 'бекор'):
+            out, ear = self.hear({30: words})
+            self.assertEqual([t for _, t in out], ['stop'], words)
+            self.assertEqual(ear.state, 'guard', words)  # it goes on guarding until the shell says otherwise
+
+    def test_stop_comes_before_the_phrase_ends(self):
+        out, _ = self.hear({34: 'стоп'}, {24: 'стоп'})
+        self.assertEqual(out[0][1], 'stop')
+        self.assertLessEqual(out[0][0], 2.6)
+
+    def test_other_words_and_the_name_do_nothing(self):
+        for words in ('асми', 'эй асми', 'отправь', 'стопка книг', 'остановка'):
+            out, _ = self.hear({30: words})
+            self.assertEqual(out, [], words)
+
+    def test_guard_ends_with_resume(self):
+        ear = W.Listener(FakeRec({}), 'Асми', 'x')
+        ear.command('guard')
+        self.assertEqual(ear.state, 'guard')
+        ear.command('resume')
+        self.assertEqual(ear.state, 'idle')
+
+
 class AppCases(unittest.TestCase):
     def test_the_app_is_tested_with_our_answers(self):
         tool = Path(__file__).resolve().parent.parent / 'tools/wake-cases.py'

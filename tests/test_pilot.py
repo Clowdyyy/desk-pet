@@ -165,6 +165,7 @@ class Loop(unittest.TestCase):
         self.assertEqual(io_.done(), ['click 3'])
         self.assertEqual(out['stopped'], 'user')
         self.assertEqual(io_.names()[-1], 'pilot_do')
+        self.assertEqual(out['say'], 'Остановился')  # said, so the user knows the stop was heard
 
     def test_no_at_countdown_cancels(self):
         io_ = FakeIO(confirm='no')

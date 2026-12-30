@@ -125,7 +125,20 @@ export function showCard({kind, text, seconds = 5, wait = YES_WAIT_MS, near = nu
     card.set_position(Math.round(Math.min(Math.max(ax - card.width / 2, mon.x + 8), mon.x + mon.width - card.width - 8)),
         Math.round(Math.min(Math.max(ay - h - 8, mon.y + Main.panel.height + 4), mon.y + mon.height - h - 8)));
     card.ease({opacity: 255, duration: 150, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
-    _card = {actor: card, buttons: countdown ? {cancel: no, now: yes} : {no, yes}, counter, close: () => finish('no')};
+    // the user touched the mouse: the countdown stops and waits for a button; silence is a no
+    const hold = () => {
+        if (!tick || over)
+            return;
+        GLib.source_remove(tick);
+        tick = 0;
+        counter.text = tr('жду', 'waiting', 'kutyapman');
+        timeout = GLib.timeout_add(GLib.PRIORITY_DEFAULT, wait, () => {
+            timeout = 0;
+            finish('no');
+            return GLib.SOURCE_REMOVE;
+        });
+    };
+    _card = {actor: card, buttons: countdown ? {cancel: no, now: yes} : {no, yes}, counter, hold, close: () => finish('no')};
     return _card;
 }
 
