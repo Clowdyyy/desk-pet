@@ -127,12 +127,12 @@ const PROPS = [
             rr(g, 30, 26, 7, 1, FRAME);
         }
     },
-    // waiting for yes: the card counting down
-    (g, t) => {
+    // waiting for yes: a risky step's card asks and waits, it counts nothing down (silence means no)
+    g => {
         rr(g, 27, 3, 12, 10, INK);
         rr(g, 28, 4, 10, 8, CARD);
         g.textBaseline = 'top';
-        write(g, String(5 - Math.floor(t / 1000) % 6), 31, 3, 8);
+        write(g, '?', 31, 3, 8);
     },
     // stopped: the Esc key
     g => {

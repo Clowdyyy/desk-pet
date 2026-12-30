@@ -4,6 +4,7 @@ import {TEXTS} from './texts.js';
 import {setLang} from '../pet/i18n.js';
 import {paint} from './draw.js';
 import {start as pictures} from './pics.js';
+import {systemOf} from './system.js';
 
 const lang = document.documentElement.lang;
 const t = key => TEXTS[key]?.[lang] ?? '';
@@ -45,23 +46,31 @@ for (const b of all('pre button')) {
     });
 }
 
-// a language chosen by hand wins over the browser's next time
-for (const a of all('a[data-lang]'))
-    a.addEventListener('click', () => {
+// a language chosen by hand wins over the browser's next time (a middle click opens it in a new tab: that counts too)
+for (const a of all('a[data-lang]')) {
+    const keep = () => {
         try {
             localStorage['ghostling-lang'] = a.dataset.lang;
         } catch {}
-    });
+    };
+    a.addEventListener('click', keep);
+    a.addEventListener('auxclick', e => e.button === 1 && keep());
+}
 
-// the hero's download button: the file for Windows and macOS, the install steps for Linux and the rest
+// the hero's download button: the file for Windows and macOS, the install steps for Linux,
+// and on a phone or tablet just «Скачать» to the install steps
 const dl = $('#dl');
-const platform = navigator.userAgentData?.platform || navigator.platform || '';
-for (const [re, os] of [[/win/i, 'win'], [/mac/i, 'mac']])
-    if (re.test(platform)) {
-        dl.href = dl.dataset[os];
-        dl.textContent = t(`hero.dl.${os}`);
-        break;
-    }
+const os = systemOf({
+    platform: navigator.userAgentData?.platform || navigator.platform || '',
+    ua: navigator.userAgent || '',
+    touch: navigator.maxTouchPoints || 0,
+});
+if (os === 'win' || os === 'mac') {
+    dl.href = dl.dataset[os];
+    dl.textContent = t(`hero.dl.${os}`);
+} else if (os === 'phone') {
+    dl.textContent = t('nav.dl');
+}
 
 // the scene and the play area; a failure of one is reported (the smoke check fails on it) and the rest still runs
 const parts = [

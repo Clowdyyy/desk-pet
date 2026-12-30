@@ -113,7 +113,10 @@ test('every key in the page has a text, and every page renders', () => {
 });
 test('the page asks nothing from other sites', () => {
   const html = render(TEMPLATE, TEXTS, 'en', null), css = readFileSync('site/site.css', 'utf8');
-  assert.doesNotMatch(html, /<(script|link|img|iframe)[^>]+(src|href)="https?:\/\/(?!github\.com)/);
+  // links to github.com and to the site's own address (its languages, for search engines) fetch nothing
+  assert.doesNotMatch(html, /<(script|link|img|iframe)[^>]+(src|href)="https?:\/\/(?!github\.com|clowdy\.is-a\.dev\/desk-pet\/)/);
+  assert.doesNotMatch(html, /<(script|img|iframe)[^>]+src="https?:/);
+  assert.doesNotMatch(html, /<link(?![^>]*rel="alternate")[^>]+href="https?:/);
   assert.doesNotMatch(css, /url\(\s*["']?https?:/);
 });
 test('the page is light', () => inTemp(async out => {
@@ -154,7 +157,7 @@ test('every chip is a command he really knows, in its language', () => {
     for (const chip of CHIPS[lang]) {
       const r = quickCommand(chip);
       assert.ok(r, `${lang}: ${chip} is not a quick command`);
-      assert.doesNotMatch(answer(r, tr).say, /ИИ|AI\b|AIdan|у тебя на компьютере|on your computer|kompyuteringizda/, `${lang}: ${chip}`);
+      assert.doesNotMatch(answer(r, tr).say, /ИИ|AI\b|AIdan|у тебя на компьютере|on your computer|kompyutering(iz)?da/, `${lang}: ${chip}`);
     }
   }
 });
@@ -197,3 +200,102 @@ test('what he does on the computer is named in words, never by its id', () => {
     }
   }
 });
+
+// ---- the final review's fixes ----
+import {systemOf} from '../site/js/system.js';
+import {fetchRelease} from '../tools/site-build.mjs';
+import {inflateSync} from 'node:zlib';
+
+const AI_LINE = lang => { setLang(lang); return answer(null, tr).say; };
+test('a "show me where" request that is no app gets the AI line, not "open the app"', () => {
+  for (const s of ['Покажи, где включить тёмную тему', 'покажи как поменять обои', 'покажи куда нажать']) {
+    setLang('ru');
+    assert.equal(answer(quickCommand(s), tr).say, AI_LINE('ru'), s);
+  }
+  setLang('ru');
+  assert.match(answer(quickCommand('открой телеграм'), tr).say, /открою программу/);
+});
+test('Uzbek speaks to the visitor as "sen", never "siz"', () => {
+  const uz = [...Object.values(TEXTS).map(v => v.uz), ...CHIPS.uz, readFileSync('site/js/playlogic.js', 'utf8')];
+  for (const text of uz)
+    assert.doesNotMatch(text, /[a-z'](ingiz|ngiz)\b|ingizda|ingizni|ingizga/i, text.slice(0, 80));
+});
+test('the download button: Windows, a Mac, phones and iPads, the rest', () => {
+  assert.equal(systemOf({platform: 'Win32', ua: '', touch: 0}), 'win');
+  assert.equal(systemOf({platform: 'Windows', ua: '', touch: 0}), 'win');
+  assert.equal(systemOf({platform: 'MacIntel', ua: 'Macintosh', touch: 0}), 'mac');
+  assert.equal(systemOf({platform: 'macOS', ua: '', touch: 0}), 'mac');
+  assert.equal(systemOf({platform: 'MacIntel', ua: 'Macintosh', touch: 5}), 'phone'); // iPadOS asks for a desktop page
+  assert.equal(systemOf({platform: 'iPhone', ua: 'iPhone', touch: 5}), 'phone');
+  assert.equal(systemOf({platform: 'Linux armv8l', ua: 'Mozilla/5.0 (Linux; Android 14)', touch: 5}), 'phone');
+  assert.equal(systemOf({platform: 'Android', ua: '', touch: 5}), 'phone');
+  assert.equal(systemOf({platform: 'Linux x86_64', ua: 'X11; Linux x86_64', touch: 0}), 'linux');
+  assert.equal(systemOf({platform: '', ua: '', touch: 0}), 'linux');
+});
+test('a build that could not ask GitHub says so in its log', async () => {
+  const {fetch: realFetch} = globalThis, {warn} = console, said = [];
+  console.warn = (...a) => said.push(a.join(' '));
+  try {
+    globalThis.fetch = async () => ({ok: false, status: 403, json: async () => ({})});
+    assert.equal(await fetchRelease(), null);
+    globalThis.fetch = async () => { throw new Error('offline'); };
+    assert.equal(await fetchRelease(), null);
+  } finally {
+    globalThis.fetch = realFetch;
+    console.warn = warn;
+  }
+  assert.equal(said.length, 2, said.join('\n'));
+  assert.match(said[0], /403/);
+  assert.match(said[1], /offline/);
+});
+test('the caption is quiet unless a dot is clicked, and the content sits in <main>', () => {
+  const html = render(TEMPLATE, TEXTS, 'ru', null);
+  assert.match(html, /<span class="cap" aria-live="off">/);
+  assert.match(html, /<\/nav>\s*<main>[\s\S]*<\/main>\s*<footer>/);
+});
+test('every page links its other languages and has a preview and an icon', () => {
+  const urls = {en: 'https://clowdy.is-a.dev/desk-pet/', ru: 'https://clowdy.is-a.dev/desk-pet/ru/', uz: 'https://clowdy.is-a.dev/desk-pet/uz/'};
+  for (const lang of ['en', 'ru', 'uz']) {
+    const html = render(TEMPLATE, TEXTS, lang, null);
+    for (const [l, u] of Object.entries(urls))
+      assert.ok(html.includes(`<link rel="alternate" hreflang="${l}" href="${u}">`), `${lang}: ${l}`);
+    assert.ok(html.includes(`<link rel="alternate" hreflang="x-default" href="${urls.en}">`), lang);
+    assert.ok(html.includes(`<meta property="og:url" content="${urls[lang]}">`), lang);
+    assert.ok(html.includes('<meta property="og:type" content="website">'), lang);
+    assert.ok(html.includes('<meta property="og:image" content="https://clowdy.is-a.dev/desk-pet/og.png">'), lang);
+    const attr = s => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+    assert.ok(html.includes(`<meta property="og:title" content="${attr(TEXTS['meta.title'][lang])}">`), lang);
+    assert.ok(html.includes(`<meta property="og:description" content="${attr(TEXTS['meta.desc'][lang])}">`), lang);
+    assert.match(html, new RegExp(`<link rel="icon" type="image/png" href="${lang === 'en' ? '\\./' : '\\.\\./'}icon\\.png">`), lang);
+  }
+});
+// a PNG's size and its pixels, read back (8-bit RGBA, no interlace, as the build writes them)
+function readPng(buf) {
+  assert.deepEqual([...buf.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+  let at = 8, w, h, idat = [];
+  while (at < buf.length) {
+    const len = buf.readUInt32BE(at), type = buf.toString('latin1', at + 4, at + 8), data = buf.subarray(at + 8, at + 8 + len);
+    if (type === 'IHDR') { w = data.readUInt32BE(0); h = data.readUInt32BE(4); assert.deepEqual([...data.subarray(8)], [8, 6, 0, 0, 0]); }
+    if (type === 'IDAT') idat.push(data);
+    at += 12 + len;
+  }
+  const raw = inflateSync(Buffer.concat(idat));
+  assert.equal(raw.length, h * (1 + w * 4));
+  const px = (x, y) => [...raw.subarray(y * (1 + w * 4) + 1 + x * 4, y * (1 + w * 4) + 5 + x * 4)];
+  return {w, h, px};
+}
+test('build draws the icon and the link preview from the pet\'s own sprite', () => inTemp(async out => {
+  await build(out, {offline: true});
+  const icon = readPng(readFileSync(`${out}/icon.png`)), og = readPng(readFileSync(`${out}/og.png`));
+  assert.deepEqual([icon.w, icon.h], [48, 48]);
+  assert.deepEqual([og.w, og.h], [1200, 630]);
+  assert.deepEqual(og.px(0, 0), [0xee, 0xf1, 0xfb, 255]); // --mist
+  assert.deepEqual(icon.px(0, 0)[3], 0);                  // a clear corner
+  const {petSprite} = await import('../extension/desk-pet@clowdy/sprites.js');
+  const pet = petSprite({skin: 'classic', shape: 'ghost', eyes: 'classic', hat: 'none', face: 'none', neck: 'none'}, 'idle');
+  // the icon is the sprite twice as big, pixel for pixel
+  for (let y = 0; y < 24; y++)
+    for (let x = 0; x < 24; x++)
+      if (pet.data[(y * 24 + x) * 4 + 3] === 255)
+        assert.deepEqual(icon.px(x * 2 + 1, y * 2 + 1), [...pet.data.subarray((y * 24 + x) * 4, (y * 24 + x) * 4 + 4)], `${x},${y}`);
+}));

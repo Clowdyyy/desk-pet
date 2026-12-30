@@ -53,13 +53,19 @@ const what = (name, tr) => ({
 })[name];
 
 // «Это я сделаю у тебя на компьютере: громкость», or without the colon part when no name is known
-const computer = (names, tr) => tr('Это я сделаю у тебя на компьютере', "That I'll do on your computer", 'Buni kompyuteringizda qilaman') + (names.length ? `: ${names.join(', ')}` : '.');
+const computer = (names, tr) => tr('Это я сделаю у тебя на компьютере', "That I'll do on your computer", 'Buni kompyuteringda qilaman') + (names.length ? `: ${names.join(', ')}` : '.');
+// what is no quick command goes to the AI in the program
+const toAI = tr => tr('Это я спрошу у ИИ, когда буду у тебя на компьютере.', "That one I'll ask the AI, once I'm on your computer.", "Buni kompyuteringda bo'lganimda AIdan so'rayman.");
+// «покажи, где включить тёмную тему» comes back as {app: 'где включить…'}: no app by that name, a question for the AI
+const QUESTION = /^(где|куда|как|qayerda|qayerga|qanday|where|how)(\s|$)/i;
 
 // one {actions}, {app}, {window} or {ask} result
 function one(r, tr, talk, rnd) {
     const looks = [], away = [], says = [];
     let headphones = false;
-    if (r.ask === 'say')
+    if (r.app && !r.url && QUESTION.test(r.app))
+        says.push(toAI(tr));
+    else if (r.ask === 'say')
         says.push(String(r.arg ?? ''));
     else if (r.ask)
         TALK.includes(r.ask) && talk ? says.push(String(talk(r.ask, r.arg) ?? '')) : away.push('computer');
@@ -90,7 +96,7 @@ function one(r, tr, talk, rnd) {
 // parts of looks: hat, face, neck, shape, skin, eyes go into the sprite; glow and size the page puts on the pet itself
 export function answer(result, tr, talk = null, rnd = Math.random) {
     if (!result)
-        return {looks: [], say: tr('Это я спрошу у ИИ, когда буду у тебя на компьютере.', "That one I'll ask the AI, once I'm on your computer.", "Buni kompyuteringizda bo'lganimda AIdan so'rayman.")};
+        return {looks: [], say: toAI(tr)};
     const parts = (result.all ?? [result]).map(r => one(r, tr, talk, rnd));
     const looks = parts.flatMap(p => p.looks), says = parts.flatMap(p => p.says).filter(Boolean);
     // lines joined into one: each but the last ends like a sentence

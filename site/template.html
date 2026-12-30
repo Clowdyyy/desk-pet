@@ -6,6 +6,20 @@
 {{REDIRECT}}
 <title data-t="meta.title"></title>
 <meta name="description" content="{{t:meta.desc}}">
+<link rel="icon" type="image/png" href="{{ROOT}}icon.png">
+<link rel="alternate" hreflang="en" href="{{SITE_URL}}">
+<link rel="alternate" hreflang="ru" href="{{SITE_URL}}ru/">
+<link rel="alternate" hreflang="uz" href="{{SITE_URL}}uz/">
+<link rel="alternate" hreflang="x-default" href="{{SITE_URL}}">
+<meta property="og:type" content="website">
+<meta property="og:url" content="{{URL}}">
+<meta property="og:title" content="{{t:meta.title}}">
+<meta property="og:description" content="{{t:meta.desc}}">
+<meta property="og:image" content="{{SITE_URL}}og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{{t:alt.pet}}">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="{{ROOT}}fonts/tiny5.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{ROOT}}site.css">
 <script type="module" src="{{ROOT}}js/main.js"></script>
@@ -24,6 +38,7 @@
   </div>
 </nav>
 
+<main>
 <header class="hero">
   <div class="wrap">
     <div>
@@ -57,7 +72,7 @@
         <div class="tag" id="tag" style="display:none" data-t="tag.fast"></div>
         <div id="ask" class="off"><span class="mic"></span><span id="asktext"></span></div>
       </div>
-      <div class="steps" id="steps"><span class="cap" aria-live="polite"></span></div>
+      <div class="steps" id="steps"><span class="cap" aria-live="off"></span></div>
       <p class="note hint" data-t="hero.esc"></p>
     </div>
   </div>
@@ -140,8 +155,8 @@
       <div class="use"><q data-t="uses.3.q"></q><p data-t="uses.3.p"></p><span class="k fast" data-t="tag.fast"></span></div>
       <div class="use"><q data-t="uses.4.q"></q><p data-t="uses.4.p"></p><span class="k fast" data-t="tag.fast"></span></div>
       <div class="use"><q data-t="uses.5.q"></q><p data-t="uses.5.p"></p><span class="k fast" data-t="tag.fast"></span></div>
-      <div class="use"><q data-t="uses.6.q"></q><p data-t="uses.6.p"></p><span class="k" data-t="tag.ai"></span></div>
-      <div class="use"><q data-t="uses.7.q"></q><p data-t="uses.7.p"></p><span class="k" data-t="tag.ai"></span></div>
+      <div class="use"><q data-t="uses.6.q"></q><p data-t="uses.6.p"></p><span class="k" data-t="tag.ai.linux"></span></div>
+      <div class="use"><q data-t="uses.7.q"></q><p data-t="uses.7.p"></p><span class="k" data-t="tag.ai.linux"></span></div>
       <div class="use"><q data-t="uses.8.q"></q><p data-t="uses.8.p"></p><span class="k" data-t="tag.hint"></span></div>
     </div>
   </div>
@@ -187,7 +202,7 @@
     <h2 data-t="priv.h"></h2>
     <div class="priv">
       <div><h3 data-t="priv.stays.h"></h3><ul><li data-t="priv.stays.1"></li><li data-t="priv.stays.2"></li><li data-t="priv.stays.3"></li></ul></div>
-      <div><h3 data-t="priv.ai.h"></h3><ul><li data-t="priv.ai.1"></li><li data-t="priv.ai.2"></li></ul></div>
+      <div><h3 data-t="priv.ai.h"></h3><ul><li data-t="priv.ai.1"></li><li data-t="priv.ai.3"></li><li data-t="priv.ai.2"></li></ul></div>
       <div><h3 data-t="priv.never.h"></h3><ul><li data-t="priv.never.1"></li><li data-t="priv.never.2"></li><li data-t="priv.never.3"></li></ul></div>
     </div>
   </div>
@@ -228,6 +243,7 @@
     </div>
   </div>
 </section>
+</main>
 
 <footer><div class="wrap"><canvas id="logo2" class="px" width="24" height="24" role="img" aria-label="{{t:alt.pet}}"></canvas><span data-t="foot.name"></span><a href="https://github.com/Clowdyyy/desk-pet" data-t="foot.github"></a><a href="https://github.com/Clowdyyy/desk-pet/releases" data-t="foot.releases"></a><a href="https://github.com/Clowdyyy/desk-pet/issues" data-t="foot.issues"></a><div class="langs"><a data-lang="uz" lang="uz" href="{{ROOT}}uz/" {{CUR_UZ}} data-t="lang.uz"></a><a data-lang="ru" lang="ru" href="{{ROOT}}ru/" {{CUR_RU}} data-t="lang.ru"></a><a data-lang="en" lang="en" href="{{ROOT}}" {{CUR_EN}} data-t="lang.en"></a></div></div></footer>
 

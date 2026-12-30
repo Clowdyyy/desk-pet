@@ -298,10 +298,21 @@ export async function start(root, lang) {
         const b = el('button');
         b.type = 'button';
         b.setAttribute('aria-label', t(s.cap));
-        b.addEventListener('click', () => go(i));
+        b.addEventListener('click', () => {
+            speak();
+            go(i);
+        });
         return b;
     });
     cap.before(...dots);
+
+    // the caption is read out only when the visitor changed it (a dot, Esc Esc), never as the loop goes on by itself
+    let hush = 0;
+    const speak = () => {
+        clearTimeout(hush);
+        cap.setAttribute('aria-live', 'polite');
+        hush = setTimeout(() => cap.setAttribute('aria-live', 'off'), 1000);
+    };
 
     // run: the current scenario's number; every wait of an older one throws, and drop() forgets them anyway
     let run = 0, cur = 0;
@@ -349,6 +360,8 @@ export async function start(root, lang) {
         clear();
         pose('idle');
         say(t('scene.stopped'));
+        speak();
+        cap.textContent = t('scene.stopped');
         root.dataset.state = 'stopped';
         wait(2500).then(() => {
             if (r === run)

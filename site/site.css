@@ -104,8 +104,9 @@ nav .btn { font-size: 15px; padding: 7px 12px; box-shadow: 3px 3px 0 var(--glow)
 .pcard .b button.go { background: var(--ink); color: #fff; }
 .tag { position: absolute; z-index: 7; top: 36px; right: 12px; font: 12px var(--txt); background: #fff; border: 1.5px solid var(--ok); color: #227a43; padding: 2px 8px; border-radius: 10px; }
 .steps { display: flex; gap: 8px; justify-content: center; margin-top: 18px; align-items: center; min-height: 22px; }
-.steps button { width: 34px; height: 8px; border: 0; background: var(--line); cursor: pointer; padding: 0; }
-.steps button.on { background: var(--ink); }
+/* the bar is 8 px, the button around it 24 px high, so it is easy to hit */
+.steps button { width: 34px; height: 24px; border: 0; background: linear-gradient(var(--line), var(--line)) center / 100% 8px no-repeat; cursor: pointer; padding: 0; }
+.steps button.on { background-image: linear-gradient(var(--ink), var(--ink)); }
 .steps .cap { font-size: 14px; color: var(--ink2); margin-left: 10px; }
 
 /* providers */
@@ -172,7 +173,7 @@ nav .btn { font-size: 15px; padding: 7px 12px; box-shadow: 3px 3px 0 var(--glow)
 table { width: 100%; border-collapse: collapse; background: #fff; font-size: 16px; }
 th, td { padding: 13px 16px; border-bottom: 1px solid var(--line); text-align: left; }
 th { font: 20px var(--px); font-weight: 400; border-bottom: 2px solid var(--ink); }
-td.y { color: #227a43; font-weight: 600; } td.n { color: #9097ad; } td.s { color: var(--flame); }
+td.y { color: #227a43; font-weight: 600; } td.n { color: #5f6680; } td.s { color: #a8501a; } /* both at least 4.5:1 on white */
 
 /* privacy */
 .priv { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 40px; }
@@ -240,4 +241,4 @@ footer .langs a[aria-current="page"] { background: #fff; color: var(--ink); }
   footer .langs { margin-left: 0; }
   pre { padding-top: 46px; }
 }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
