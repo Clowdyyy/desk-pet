@@ -2,7 +2,7 @@
 # Smoke check of a built site: bash tools/site-smoke.sh out/site/desk-pet
 # Serves the build under its own folder name (as Pages does), opens each language page in headless Chrome
 # and fails on a script error or console message, a page whose scripts did not all start,
-# a headline in the wrong language, or a page wider than a 390 px phone.
+# a headline in the wrong language, a hero scene that is not running, or a page wider than a 390 px phone.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -12,8 +12,8 @@ base=$(basename "$built")
 chrome=${CHROME:-$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || command -v chromium-browser || true)}
 [ -n "$chrome" ] || { echo "smoke: no Chrome found (set CHROME)" >&2; exit 1; }
 
-# files under the build that may answer 404 for now: Tasks 4 and 5 add them (Task 5 empties this list)
-NOT_YET_BUILT="js/scene.js js/play.js"
+# files under the build that may answer 404 for now: Task 5 adds it (and empties this list)
+NOT_YET_BUILT="js/play.js"
 
 work=$(mktemp -d)
 server=
@@ -37,7 +37,8 @@ const copy = setInterval(() => {
     if (!body?.dataset.ready || !body.dataset.wide)
         return;
     clearInterval(copy);
-    Object.assign(document.body.dataset, {ready: body.dataset.ready, wide: body.dataset.wide});
+    const scene = f.contentDocument.querySelector('#scene')?.dataset.state ?? '';
+    Object.assign(document.body.dataset, {ready: body.dataset.ready, wide: body.dataset.wide, scene});
     document.body.append(f.contentDocument.querySelector('h1')?.cloneNode(true) ?? '');
 }, 100);
 </script>
@@ -96,6 +97,9 @@ for (const [file, size] of [[wide, ''], [narrow, ' at 390px']]) {
     const dom = readFileSync(file, 'utf8');
     if (!/<body[^>]*\sdata-ready="1"/.test(dom))
         no(`no data-ready${size}`);
+    const scene = size ? /<body[^>]*\sdata-scene="(\w*)"/.exec(dom)?.[1] : /<div\b(?=[^>]*\sid="scene")[^>]*\sdata-state="(\w*)"/.exec(dom)?.[1];
+    if (scene !== 'running')
+        no(`the hero scene is ${JSON.stringify(scene ?? null)}, not "running"${size}`);
     const h1 = /<h1\b[^>]*>([\s\S]*?)<\/h1>/.exec(dom)?.[1];
     if (h1 === undefined || plain(h1) !== plain(TEXTS['hero.title'][lang]))
         no(`headline is ${JSON.stringify(h1 && plain(h1))}, not ${JSON.stringify(plain(TEXTS['hero.title'][lang]))}${size}`);

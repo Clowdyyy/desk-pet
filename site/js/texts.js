@@ -81,6 +81,32 @@ export const TEXTS = {
     'scene.night': {ru: 'Ночной свет', en: 'Night light', uz: "Tungi yorug'lik"},
     'scene.dark': {ru: 'Тёмная тема', en: 'Dark theme', uz: "Qorong'i mavzu"},
     'scene.notify': {ru: 'Уведомления', en: 'Notifications', uz: 'Bildirishnomalar'},
+    // the four scenarios: the caption under the scene, what you ask, what he says and shows
+    'scene.cap.tg': {ru: 'Автопилот: пишет в Telegram', en: 'Autopilot: writes in Telegram', uz: 'Avtopilot: Telegramda yozadi'},
+    'scene.cap.music': {ru: 'Быстрая команда: музыка', en: 'Quick command: music', uz: 'Tezkor buyruq: musiqa'},
+    'scene.cap.scroll': {ru: 'Мгновенно: пролистать страницу', en: 'At once: scroll the page', uz: 'Darhol: sahifani aylantirish'},
+    'scene.cap.guide': {ru: 'Подсказка: показывает, куда нажать', en: 'Guide: shows where to click', uz: "Ko'rsatma: qayerni bosishni ko'rsatadi"},
+    'scene.ask.tg': {ru: '«Напиши Азизу, что встреча отменена»', en: '“Tell Aziz the meeting is cancelled”', uz: '«Azizga uchrashuv bekor qilindi deb yoz»'},
+    'scene.ask.music': {ru: '«Включи музыку»', en: '“Play some music”', uz: "«Musiqa qo'y»"},
+    'scene.ask.scroll': {ru: '«Пролистай вниз»', en: '“Scroll down”', uz: '«Pastga aylantir»'},
+    'scene.ask.guide': {ru: '«Покажи, где включить тёмную тему»', en: '“Show me where to turn on the dark theme”', uz: "«Qorong'i mavzuni qayerda yoqishni ko'rsat»"},
+    'scene.card': {ru: 'Отправляю в «Азиз»: «Встреча отменена»', en: 'Sending to “Aziz”: “Meeting cancelled”', uz: '«Aziz»ga yuboryapman: «Uchrashuv bekor qilindi»'},
+    'scene.sent': {ru: 'Отправил Азизу', en: 'Sent it to Aziz', uz: 'Azizga yubordim'},
+    'scene.cancelled': {ru: 'Хорошо, не отправляю', en: "OK, I won't send it", uz: 'Mayli, yubormayman'},
+    // the program's own words for these two
+    'scene.playing': {ru: '▶ Играет', en: '▶ Playing', uz: '▶ Chalinyapti'},
+    'scene.music.on': {ru: 'Включил музыку', en: 'The music is on', uz: 'Musiqani yoqdim'},
+    'scene.doc.h': {ru: 'Глава {n}', en: 'Chapter {n}', uz: '{n}-bob'},
+    'scene.doc.p': {
+        ru: 'Пиксельный призрак живёт на рабочем столе и помогает с делами. Он летает, моргает и засыпает, когда ты уходишь.',
+        en: 'A pixel ghost lives on your desktop and helps you get things done. He flies, blinks and falls asleep when you leave.',
+        uz: "Piksel arvoh ish stolingda yashaydi va ishlaringga yordam beradi. U uchadi, ko'zini pirpiratadi va sen ketganingda uxlab qoladi.",
+    },
+    'scene.here': {ru: 'Нажми сюда', en: 'Click here', uz: 'Shu yerni bos'},
+    'scene.this': {ru: 'Вот этот переключатель', en: 'This switch here', uz: 'Mana shu tugmacha'},
+    'scene.did': {ru: 'Получилось!', en: 'You did it!', uz: 'Uddalading!'},
+    // what the program says after Esc Esc
+    'scene.stopped': {ru: 'Остановился', en: 'Stopped', uz: "To'xtadim"},
 
     // tags: how a request gets done
     'tag.fast': {ru: 'сразу, без ИИ', en: 'at once, no AI', uz: 'darhol, AI siz'},

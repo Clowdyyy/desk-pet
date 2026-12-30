@@ -135,3 +135,11 @@ test('the language switch marks the page it is on', () => {
     assert.doesNotMatch(html, /\{\{/);
   }
 });
+
+import {escStop} from '../site/js/scene.js';
+test('double Esc stops him only when it should', () => {
+  assert.equal(escStop(1000, 1800, false, true), true);
+  assert.equal(escStop(1000, 2100, false, true), false);
+  assert.equal(escStop(1000, 1800, true, true), false);   // typing in the play box
+  assert.equal(escStop(1000, 1800, false, false), false); // scene off screen
+});
