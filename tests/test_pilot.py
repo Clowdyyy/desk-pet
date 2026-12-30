@@ -141,7 +141,7 @@ class Loop(unittest.TestCase):
         self.assertEqual(io_.done(), ['open', 'click 3', 'type 5', 'click 6'])
         confirm = [a for n, a in io_.calls if n == 'pilot_confirm']
         self.assertEqual([c['kind'] for c in confirm], ['countdown'])  # only before "Отправить", Азиз was named
-        self.assertIn('Азиз', confirm[0]['text'])
+        self.assertTrue(confirm[0]['text'].startswith('Отправляю в «Азиз»'), confirm[0]['text'])
         self.assertIn('встреча отменена', confirm[0]['text'])
         self.assertLess(io_.names().index('pilot_confirm'), len(io_.names()) - 1 - io_.names()[::-1].index('pilot_do'))
 
@@ -247,6 +247,21 @@ class Loop(unittest.TestCase):
         out = P.run(TASK, 'autopilot', io_, script('done "Отправил"'))
         self.assertEqual(out['say'], 'Отправил')
         self.assertNotIn('pilot_say', io_.names())
+
+    def test_typed_text_is_kept_as_said(self):
+        model = script('done "ok"')
+        P.run(TASK, 'autopilot', FakeIO(), model)
+        system = model.seen[0]['systemInstruction']['parts'][0]['text']
+        self.assertIn('не транслитерируй', system)  # «встреча отменена» was once typed as "vstrecha otmenena"
+        self.assertNotIn('никогда кириллицей', system)  # the assistant's Uzbek rule must not reach the typed text
+
+    def test_the_summary_comes_in_the_pets_language(self):
+        for lang, word in (('ru', 'по-русски'), ('en', 'in English'), ('uz', "o'zbekcha")):
+            A.set_lang(lang)
+            model = script('done "ok"')
+            P.run(TASK, 'autopilot', FakeIO(), model)
+            self.assertIn(word, json.dumps(model.seen[0], ensure_ascii=False), lang)
+        A.set_lang('ru')
 
     def test_scripted_model_from_a_file(self):
         import tempfile

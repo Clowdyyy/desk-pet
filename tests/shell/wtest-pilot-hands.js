@@ -63,6 +63,19 @@ async function main() {
     t0 = GLib.get_monotonic_time();
     v = await look(true);
     log(`${(v.image ?? '').length > 1000 ? 'PASS' : 'FAIL'} picture ${Math.round((GLib.get_monotonic_time() - t0) / 1000)} ms, ${(v.image ?? '').length} chars, ${p._view.img}`);
+    { // from the line to the press in the window
+        v = await look(false);
+        const mum = el('Mum'), k = events().filter(e => e.event === 'press').length, t1 = GLib.get_monotonic_time();
+        p.act({cmd: 'click', id: mum.id}, mum, () => {});
+        while (events().filter(e => e.event === 'press').length === k && GLib.get_monotonic_time() - t1 < 2e6)
+            await sleep(5);
+        const ms = Math.round((GLib.get_monotonic_time() - t1) / 1000);
+        log(`${ms < 100 ? 'PASS' : 'FAIL'} the press comes ${ms} ms after the line`);
+        await sleep(400);
+        const speed = Gio.Subprocess.new(['python3', '-I', `${DIR}/../../tools/pilot-speed.py`, '--look', 'Pilot test'], Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_MERGE);
+        const out = await new Promise(r => speed.communicate_utf8_async(null, null, (pr, res) => r(pr.communicate_utf8_finish(res)[1] ?? '')));
+        log(`speed ${out.trim()}`);
+    }
     const before = events().length;
     p.stop('user');
     [res] = await act({cmd: 'click', id: send.id}, send);
