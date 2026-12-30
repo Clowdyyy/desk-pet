@@ -99,7 +99,7 @@ nav .btn { font-size: 15px; padding: 7px 12px; box-shadow: 3px 3px 0 var(--glow)
 .pframe span { position: absolute; left: -4px; top: calc(100% + 8px); background: var(--frame); color: #fff; font: 12px var(--txt); padding: 3px 8px; white-space: nowrap; }
 .pcard { position: absolute; z-index: 8; background: var(--card); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); padding: 10px 12px; font: 13px var(--txt); width: 230px; }
 .pcard .n { font: 22px var(--px); float: right; margin-left: 8px; }
-.pcard .b { display: flex; gap: 8px; margin-top: 8px; clear: both; }
+.pcard .b { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; clear: both; }
 .pcard .b button { font: 13px var(--px); border: 2px solid var(--ink); background: #fff; padding: 3px 9px; cursor: pointer; }
 .pcard .b button.go { background: var(--ink); color: #fff; }
 .tag { position: absolute; z-index: 7; top: 36px; right: 12px; font: 12px var(--txt); background: #fff; border: 1.5px solid var(--ok); color: #227a43; padding: 2px 8px; border-radius: 10px; }
@@ -196,7 +196,7 @@ summary::after { content: '+'; } details[open] summary::after { content: '−'; 
 details p { color: var(--ink2); max-width: 760px; }
 
 /* install */
-.inst { display: grid; grid-template-columns: 220px 1fr; gap: 30px; margin-top: 40px; }
+.inst { display: grid; grid-template-columns: 220px 1fr; gap: 30px; margin-top: 40px; } .inst > * { min-width: 0; } /* the command scrolls in its box, the page does not */
 .inst .tabs { display: flex; flex-direction: column; gap: 10px; }
 .inst .tabs button { font: 22px var(--px); text-align: left; border: 2px solid var(--line); background: #fff; padding: 12px 16px; cursor: pointer; }
 .inst .tabs button.on { border-color: var(--ink); box-shadow: 4px 4px 0 var(--glow); }

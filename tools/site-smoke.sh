@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# Smoke check of a built site: bash tools/site-smoke.sh out/site/desk-pet
+# Serves the build under its own folder name (as Pages does), opens each language page in headless Chrome
+# and fails on a script error or console message, a page whose scripts did not all start,
+# a headline in the wrong language, or a page wider than a 390 px phone.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+[ $# -eq 1 ] && [ -f "$1/index.html" ] || { echo "usage: bash tools/site-smoke.sh <built dir>" >&2; exit 1; }
+built=$(realpath "$1")
+base=$(basename "$built")
+chrome=${CHROME:-$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || command -v chromium-browser || true)}
+[ -n "$chrome" ] || { echo "smoke: no Chrome found (set CHROME)" >&2; exit 1; }
+
+work=$(mktemp -d)
+server=
+cleanup() {
+    [ -n "$server" ] && kill "$server" 2>/dev/null || true
+    rm -rf "$work"
+}
+trap cleanup EXIT
+
+# headless Chrome makes no window narrower than 500 px, so the phone is a 390 px frame
+# on a page of the smoke check's own, which copies out what the check reads
+mkdir "$work/www"
+ln -s "$built" "$work/www/$base"
+cat >"$work/www/narrow.html" <<'HTML'
+<!doctype html>
+<iframe id="f" style="width:390px;height:844px;border:0"></iframe>
+<script>
+f.src = location.search.slice(1);
+const copy = setInterval(() => {
+    const body = f.contentDocument?.body;
+    if (!body?.dataset.ready || !body.dataset.wide)
+        return;
+    clearInterval(copy);
+    Object.assign(document.body.dataset, {ready: body.dataset.ready, wide: body.dataset.wide});
+    document.body.append(f.contentDocument.querySelector('h1')?.cloneNode(true) ?? '');
+}, 100);
+</script>
+HTML
+port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+python3 -m http.server "$port" --bind 127.0.0.1 -d "$work/www" >"$work/server.log" 2>&1 &
+server=$!
+for _ in $(seq 50); do
+    curl -fs -o /dev/null "http://127.0.0.1:$port/$base/" && break
+    sleep 0.1
+done
+
+# visit <name> <url path>: the dumped DOM goes to $work/<name>.html, Chrome's log to $work/<name>.log
+# (a fresh profile each time, so no language is saved; the browser asks for English, so / stays English)
+visit() {
+    "$chrome" --headless=new --disable-gpu --no-first-run --user-data-dir="$work/profile-$1" \
+        --accept-lang=en-US,en --window-size=1440,900 --hide-scrollbars \
+        --enable-logging=stderr --v=0 --virtual-time-budget=6000 \
+        --dump-dom "http://127.0.0.1:$port/$2" >"$work/$1.html" 2>"$work/$1.log"
+}
+
+fail=0
+for lang in en ru uz; do
+    path=$([ "$lang" = en ] && echo '' || echo "$lang/")
+    visit "$lang" "$base/$path"
+    visit "$lang-390" "narrow.html?$base/$path"
+    for run in "$lang" "$lang-390"; do
+        # Chrome writes every console message as CONSOLE:<line> (older ones CONSOLE(<line>)) with no level, so the page logs nothing at all
+        if grep -E 'Uncaught|CONSOLE[(:]' "$work/$run.log"; then
+            echo "smoke: console output on $base/$path ($run)"
+            fail=1
+        fi
+    done
+    node --input-type=module - "$work/$lang.html" "$work/$lang-390.html" "$lang" "$base/$path" <<'JS' || fail=1
+import {readFileSync} from 'node:fs';
+import {TEXTS} from './site/js/texts.js';
+const [wide, narrow, lang, where] = process.argv.slice(2);
+const plain = html => html.replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, '\u00a0').trim();
+let ok = true;
+const no = text => { console.log(`smoke: ${text} on ${where}`); ok = false; };
+for (const [file, size] of [[wide, ''], [narrow, ' at 390px']]) {
+    const dom = readFileSync(file, 'utf8');
+    if (!/<body[^>]*\sdata-ready="1"/.test(dom))
+        no(`no data-ready${size}`);
+    const h1 = /<h1\b[^>]*>([\s\S]*?)<\/h1>/.exec(dom)?.[1];
+    if (h1 === undefined || plain(h1) !== plain(TEXTS['hero.title'][lang]))
+        no(`headline is ${JSON.stringify(h1 && plain(h1))}, not ${JSON.stringify(plain(TEXTS['hero.title'][lang]))}${size}`);
+}
+const width = Number(/<body[^>]*\sdata-wide="(\d+)"/.exec(readFileSync(narrow, 'utf8'))?.[1]);
+if (!(width <= 390))
+    no(`page is ${width || '?'} px wide at 390`);
+process.exit(ok ? 0 : 1);
+JS
+done
+
+[ "$fail" = 0 ] || exit 1
+echo "smoke ok: en ru uz, 390px"
