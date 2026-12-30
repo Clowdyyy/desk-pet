@@ -69,6 +69,16 @@ class Install(unittest.TestCase):
         self.assertEqual(list(self.units.iterdir()), [])
         self.assertTrue(settings.exists())
 
+    def test_uninstall_restores_reading(self):
+        self.run_sh('install.sh')
+        (self.home / 'bin/python3').write_text('#!/bin/bash\necho "python3 $*" >> "$HOME/log"\n')
+        (self.home / 'bin/python3').chmod(0o755)
+        self.run_sh('uninstall.sh')
+        log = (self.home / 'log').read_text()
+        self.assertIn('desk_pet_a11y.py off', log)
+        self.assertLess(log.index('desk_pet_a11y.py off'), len(log))
+        self.assertFalse(self.ext.exists())
+
     def test_links_never_touch_the_repository(self):
         before = sorted(p.name for p in (ROOT / 'extension' / UUID).iterdir())
         self.run_sh('install.sh', '--link')

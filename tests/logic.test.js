@@ -996,4 +996,10 @@ eq([O.serviceOfKey('sk-ant-x'), O.serviceOfKey('sk-or-v1-x'), O.serviceOfKey('sk
         ok(quickNow(quickCommand('следующая вкладка')), 'a tab too');
         ok(!quickNow(quickCommand('назад')), '"назад" may go on ("назад в папку загрузки"): it waits for the end');
     },
+    autopilot_settings_default_off() {
+        eq(O.DEFAULTS.autopilot, false);
+        eq(O.DEFAULTS.hands, 'autopilot');
+        eq(O.BEHAVIOUR.hands.map(([v]) => v).join(), 'autopilot,guide,preview');
+        ok(O.BEHAVIOUR.hands.every(r => r.length === 4 && r.slice(1).every(Boolean)), 'every mode in ru, en and uz');
+    },
 };

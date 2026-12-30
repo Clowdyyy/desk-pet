@@ -34,6 +34,8 @@ export const BEHAVIOUR = {
     talk: [['quiet', 'Молчун', 'Quiet', 'Kamgap'], ['normal', 'Обычный', 'Normal', 'Oddiy'], ['chatty', 'Болтун', 'Chatty', 'Sergap']],
     lang: [['auto', 'Как в системе', 'Same as the system', 'Tizimdagidek'], ['ru', 'Русский', 'Русский', 'Русский'], ['en', 'English', 'English', 'English'], ['uz', "O'zbekcha", "O'zbekcha", 'O\'zbekcha']],
     brain: [['auto', 'Сам решает', 'Decides by itself', 'O\'zi hal qiladi'], ['fast', 'Быстрее', 'Faster', 'Tezroq'], ['smart', 'Умнее', 'Smarter', 'Aqlliroq']],
+    hands: [['autopilot', 'Делает сам', 'Does it himself', "O'zi qiladi"], ['guide', 'Показывает, куда нажать', 'Shows where to click', "Qayerni bosishni ko'rsatadi"],
+        ['preview', 'Сначала показывает план', 'Shows the plan first', "Avval rejani ko'rsatadi"]],
 };
 
 // who answers the questions: [name, Russian, English, Uzbek]; the addresses and models are in desk_pet_services.py
@@ -68,7 +70,7 @@ export const DEFAULTS = {
     dayGlow: false, trail: false, bob: 'auto', liveliness: 'normal', talk: 'normal', gaze: true,
     onTop: false, wander: true, wanderFar: false, orbs: true, flameLeft: 'auto', flameRight: 'auto',
     mailNotify: true, appNotify: true, breakReminder: true, mealReminder: true, waterReminder: true, eyesReminder: true, nightReminder: true,
-    wake: false, wakeVariants: [], brain: 'auto', ai: 'gemini', aiModels: {}, aiUrl: '',
+    wake: false, wakeVariants: [], brain: 'auto', ai: 'gemini', aiModels: {}, aiUrl: '', autopilot: false, hands: 'autopilot',
     updates: true, updateLater: 0, updateAsked: 0, lastVersion: '',
     lastMailUid: null, hiddenUntil: null, reminders: [],
 };

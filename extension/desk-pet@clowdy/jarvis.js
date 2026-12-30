@@ -19,6 +19,7 @@ import {quickCommand, quickNow, quickSay, quickSteps} from './quick.js';
 import {tr, lang} from './i18n.js';
 import {hasWindow, listWindows, typeText, openPath, showInFiles, clickAt, findAppWindow} from './tools.js';
 import {Pilot} from './pilot.js';
+import {showCard} from './pilotui.js';
 import {glowColor} from './sprites.js';
 
 const keyPath = ai => GLib.build_filenamev([GLib.get_user_config_dir(), 'desk-pet', `${ai}.key`]);
@@ -583,6 +584,39 @@ export class Jarvis {
     _wakeResume() {
         if (this._wake && !this._locked)
             this._wakeSend('resume');
+    }
+
+    // the autopilot switched on: reading the buttons of programs is asked for once, with a yes; switched off: put back
+    setAutopilot(on) {
+        const a11y = cmd => new Promise(r => runLines(['python3', '-I', `${this._dir}/desk_pet_a11y.py`, cmd], 10, lines => {
+            try {
+                r(JSON.parse(lines.at(-1) ?? '{}'));
+            } catch (e) {
+                r({});
+            }
+        }));
+        if (!on) {
+            a11y('off');
+            return;
+        }
+        a11y('status').then(st => {
+            if (st.reading)
+                return;
+            const pet = this._host.pet();
+            if (pet)
+                summon(this._host.ctx(), () => {});
+            showCard({kind: 'yes', near: pet?.anchorPoint() ?? null,
+                text: tr('Чтобы видеть кнопки и поля программ, мне нужно включить для них специальные возможности. Экранный диктор не включится. Включить?',
+                    'To see the buttons and fields of programs I need to switch on accessibility for them. No screen reader will start. Switch it on?',
+                    "Dasturlarning tugma va maydonlarini ko'rish uchun ular uchun maxsus imkoniyatlarni yoqishim kerak. Ekran o'quvchisi yoqilmaydi. Yoqaymi?")}, answer => {
+                if (answer !== 'ok')
+                    return this._say(tr('Хорошо. Тогда я буду смотреть по снимку экрана: это медленнее', 'All right. Then I will look at screenshots: it is slower',
+                        "Mayli. Unda ekran rasmiga qarab ishlayman: bu sekinroq"), 'blink', 6000);
+                a11y('on').then(done => this._say(tr('Включил. Программы, открытые сейчас, увидят это после перезапуска', 'Done. Programs that are open now will see it after a restart',
+                    "Yoqdim. Hozir ochiq dasturlar buni qayta ishga tushgandan keyin ko'radi") + (done.needs_login
+                    ? tr(', а Telegram и похожие на него — после нового входа в систему', ', and Telegram and the like after you log in again', ", Telegram va shunga o'xshashlar esa tizimga qayta kirgandan keyin") : ''), 'happy', 9000));
+            });
+        });
     }
 
     // nobody is called while the screen is locked

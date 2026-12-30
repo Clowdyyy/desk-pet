@@ -294,6 +294,8 @@ export default class DeskPet extends Extension {
             else
                 this._create();
         }
+        if (has('autopilot'))
+            this._jarvis?.setAutopilot(!!s.autopilot);
         if (has('wake', 'name', 'lang', 'hiddenUntil')) // after he is hidden or back: he listens only when he is here
             this._jarvis?.setWake(!!s.wake && !!this._pet);
         const p = this._pet;

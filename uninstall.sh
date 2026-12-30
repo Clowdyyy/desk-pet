@@ -10,6 +10,8 @@ EXTS="$DATA/gnome-shell/extensions"
 EXT="$EXTS/$UUID"
 
 gnome-extensions disable "$UUID" 2>/dev/null || true
+# the reading of buttons the autopilot switched on goes back to how it was (only what it changed itself)
+if [ -f "$EXT/desk_pet_a11y.py" ]; then python3 -I "$EXT/desk_pet_a11y.py" off >/dev/null 2>&1 || true; fi
 for t in desk-pet-limits desk-pet-mail; do
     systemctl --user disable --now "$t.timer" >/dev/null 2>&1 || true
     for f in "$CONF/systemd/user/$t.service" "$CONF/systemd/user/$t.timer"; do

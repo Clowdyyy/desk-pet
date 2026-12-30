@@ -392,6 +392,15 @@ export class SettingsPages {
         });
         this._combo(g, 'brain', BEHAVIOUR.brain, tr('Что важнее', 'What matters more', 'Nima muhimroq'), tr('Быстрая модель отвечает около секунды, умная думает дольше', 'The fast model answers in about a second, the smart one thinks longer', "Tez model taxminan bir soniyada javob beradi, aqllisi uzoqroq o'ylaydi"));
 
+        const ap = this._group(page, tr('Автопилот', 'Autopilot', 'Avtopilot'));
+        this._switch(ap, 'autopilot', tr('Делать дела в программах', 'Do things in programs', 'Dasturlarda ish bajarish'),
+            tr('«Напиши Азизу в телеграме, что встреча отменена»: он сам находит, нажимает и печатает. Остановить: Esc дважды, мышь или «стоп»',
+                '“Message Aziz in Telegram that the meeting is cancelled”: he finds, clicks and types himself. To stop: Esc twice, the mouse or “stop”',
+                "«Telegramda Azizga uchrashuv bekor qilindi deb yoz»: o'zi topadi, bosadi va yozadi. To'xtatish: Esc ikki marta, sichqoncha yoki «to'xtat»"));
+        this._combo(ap, 'hands', BEHAVIOUR.hands, tr('Как помогать', 'How to help', 'Qanday yordam berish'),
+            tr('Перед отправкой он считает до пяти, перед удалением и оплатой ждёт «да»', 'Before sending he counts to five, before deleting or paying he waits for a yes',
+                "Yuborishdan oldin beshgacha sanaydi, o'chirish va to'lovdan oldin «ha»ni kutadi"));
+
         const v = this._group(page, tr('Голос', 'Voice', 'Ovoz'));
         const ready = GLib.file_test(VENV, GLib.FileTest.IS_EXECUTABLE);
         const wake = this._switch(v, 'wake', tr('Звать голосом', 'Call him by voice', 'Ovoz bilan chaqirish'), ready
