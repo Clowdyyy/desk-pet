@@ -229,6 +229,24 @@ class Loop(unittest.TestCase):
         self.assertIn('Отправить', body)
         self.assertIn('данные', body)
 
+    def test_a_stopped_look_ends_without_asking_the_model(self):
+        class Stopped(FakeIO):
+            def call(self, name, args):
+                if name == 'pilot_look':
+                    self.calls.append((name, args))
+                    return json.dumps({'elements': [], 'stopped': True})
+                return super().call(name, args)
+        model = script('click 3')
+        out = P.run(TASK, 'autopilot', Stopped(), model)
+        self.assertEqual(out['stopped'], 'user')
+        self.assertEqual(model.seen, [])
+
+    def test_the_answer_is_said_once_by_the_assistant(self):
+        io_ = FakeIO()
+        out = P.run(TASK, 'autopilot', io_, script('done "Отправил"'))
+        self.assertEqual(out['say'], 'Отправил')
+        self.assertNotIn('pilot_say', io_.names())
+
     def test_scripted_model_from_a_file(self):
         import tempfile
         with tempfile.NamedTemporaryFile('w', suffix='.txt', delete=False) as f:

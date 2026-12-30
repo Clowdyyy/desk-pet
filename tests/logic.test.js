@@ -10,6 +10,7 @@ import {STEPS, isNew, words} from '../extension/desk-pet@clowdy/meeting.js';
 import * as L from '../extension/desk-pet@clowdy/logic.js';
 import * as O from '../extension/desk-pet@clowdy/options.js';
 import * as S from '../extension/desk-pet@clowdy/sprites.js';
+import * as PL from '../extension/desk-pet@clowdy/pilotlogic.js';
 
 function eq(a, b, msg = '') {
     if (a !== b)
@@ -914,5 +915,46 @@ eq([O.serviceOfKey('sk-ant-x'), O.serviceOfKey('sk-or-v1-x'), O.serviceOfKey('sk
         }
         setLang('ru');
         ok(words('voice', {can: false}).text.includes('./install.sh --voice'));
+    },
+    pilot_points_on_scaled_and_second_monitor() {
+        const p = PL.toScreen([10, 20, 100, 40], [1920, 0, 800, 600], 1);
+        eq(p.join(), '1980,40');
+        const q = PL.toScreen([10, 20, 100, 40], [1920, 0, 800, 600], 1.25); // the app reports physical pixels
+        eq(q.join(), '1968,32');
+        eq(PL.toScreen([0, 0, 0, 0], [100, 50, 10, 10], 1).join(), '100,50');
+        eq(PL.scaleOf([1000, 750], [800, 600]), 1.25);
+        eq(PL.scaleOf([801, 599], [800, 600]), 1);
+        eq(PL.scaleOf(null, [800, 600]), 1);
+        eq(PL.scaleOf([0, 0], [800, 600]), 1);
+    },
+    combos_parse() {
+        eq(PL.parseCombo('ctrl+shift+t').join(), 'Control_L,Shift_L,t');
+        eq(PL.parseCombo('Return').join(), 'Return');
+        eq(PL.parseCombo('enter').join(), 'Return');
+        eq(PL.parseCombo('esc').join(), 'Escape');
+        eq(PL.parseCombo('alt+F4').join(), 'Alt_L,F4');
+        eq(PL.parseCombo('super').join(), 'Super_L');
+        eq(PL.parseCombo('ctrl+L').join(), 'Control_L,l');
+        eq(PL.parseCombo('pagedown').join(), 'Page_Down');
+        eq(PL.parseCombo('ctrl+ ').join(), '');
+        eq(PL.parseCombo('ctrl+nonsense').join(), '');
+    },
+    the_pet_never_covers_the_target() {
+        const mon = {x: 0, y: 0, width: 1920, height: 1080};
+        const overlap = (p, s, t) => p[0] < t.x + t.w && p[0] + s[0] > t.x && p[1] < t.y + t.h && p[1] + s[1] > t.y;
+        for (const t of [{x: 900, y: 500, w: 100, h: 30}, {x: 1880, y: 500, w: 40, h: 30}, {x: 0, y: 0, w: 1920, h: 40},
+            {x: 0, y: 1040, w: 200, h: 40}, {x: 1700, y: 1000, w: 220, h: 80}, {x: 2000, y: 300, w: 100, h: 30}]) {
+            const m = t.x >= 1920 ? {x: 1920, y: 0, width: 1280, height: 1024} : mon;
+            const p = PL.beside(t, [120, 120], m);
+            ok(!overlap(p, [120, 120], t), JSON.stringify(t));
+            ok(p[0] >= m.x && p[1] >= m.y && p[0] + 120 <= m.x + m.width && p[1] + 120 <= m.y + m.height, `inside ${JSON.stringify(t)}`);
+        }
+    },
+    takeover_ignores_our_own_moves() {
+        ok(!PL.isTakeover([500, 300], [500, 300]));
+        ok(!PL.isTakeover([500, 300], [505, 304]));
+        ok(PL.isTakeover([500, 300], [540, 300]));
+        ok(!PL.isTakeover(null, [540, 300]));
+        ok(PL.isTakeover([500, 300], [509, 300], 8));
     },
 };

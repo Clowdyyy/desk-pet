@@ -1,0 +1,317 @@
+// The autopilot's hands and eyes in the shell: it reads the window in front of him (desk_pet_sight.py), flies there and
+// clicks, types, presses keys, scrolls. One Pilot lives for one task; desk_pet_pilot.py decides, this only does.
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import GdkPixbuf from 'gi://GdkPixbuf';
+import Meta from 'gi://Meta';
+import Shell from 'gi://Shell';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
+import {toScreen, scaleOf, parseCombo, beside} from './pilotlogic.js';
+import {clickAt, typeText, pressKeys, scrollAt, warmInput} from './tools.js';
+
+const RUN_DIR = GLib.build_filenamev([GLib.get_user_runtime_dir(), 'desk-pet']);
+const SETTLE_MS = 150;     // after an action, before asking "did the screen change?"
+const OPEN_WAIT_MS = 5000; // a program opening: how long to wait for its window
+const SHOT_SIDE = 1024;    // the screenshot's long side for the model
+const PRESS_MS = 40;       // between moving the pointer and pressing
+
+const later = (ms, fn) => GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+    fn();
+    return GLib.SOURCE_REMOVE;
+});
+const names = els => (els ?? []).map(e => `${e.role}\u0001${e.name}`).join('\u0002');
+
+export class Pilot {
+    // host: {dir, pet() -> Pet|null, open(text, reply(msg, failed)), confirm(kind, text, seconds, reply('ok'|'no')), say(text)}
+    constructor(host) {
+        this._host = host;
+        this._stopped = null;
+        this._view = null;   // the last look: {elements, window, scale, img, win, names}
+        this._fresh = null;  // a look taken while checking for a change, good for the next look
+        this._queue = [];
+        this._proc = null;
+        warmInput();
+    }
+
+    get stopped() {
+        return this._stopped;
+    }
+
+    // ---------- eyes ----------
+    _sight(req, done) {
+        this._queue.push(done);
+        if (!this._proc) {
+            try {
+                this._proc = Gio.Subprocess.new(['python3', '-I', `${this._host.dir}/desk_pet_sight.py`],
+                    Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
+                this._in = this._proc.get_stdin_pipe();
+                this._out = Gio.DataInputStream.new(this._proc.get_stdout_pipe());
+            } catch (e) {
+                console.warn(`desk-pet: sight did not start: ${e.message}`);
+                this._queue.splice(0).forEach(d => d({elements: []}));
+                return;
+            }
+        }
+        try {
+            this._in.write_all(new TextEncoder().encode(`${JSON.stringify(req)}\n`), null);
+        } catch (e) {
+            this._queue.splice(0).forEach(d => d({elements: [], error: e.message}));
+            return;
+        }
+        this._out.read_line_async(GLib.PRIORITY_DEFAULT, null, (s, res) => {
+            let out = {elements: []};
+            try {
+                const [line] = s.read_line_finish_utf8(res);
+                out = JSON.parse(line ?? '{}');
+            } catch (e) {
+                console.warn(`desk-pet: sight answer: ${e.message}`);
+            }
+            this._queue.shift()?.(out);
+        });
+    }
+
+    _focus() {
+        return global.display.focus_window ?? null;
+    }
+
+    _rect(w) {
+        const r = w.get_frame_rect();
+        if (w.get_client_type() === Meta.WindowClientType.WAYLAND) // its elements count from the visible frame, without shadows
+            return [r.x, r.y, r.width, r.height];
+        try { // X11: from the client window (a title bar drawn by the shell is not part of it)
+            const c = w.frame_rect_to_client_rect(r);
+            return [c.x, c.y, c.width, c.height];
+        } catch (e) {
+            return [r.x, r.y, r.width, r.height];
+        }
+    }
+
+    look(args, reply) {
+        if (this._stopped)
+            return reply(JSON.stringify({elements: [], stopped: true}));
+        const w = this._focus();
+        if (!w) {
+            this._view = null;
+            return reply(JSON.stringify({elements: [], app: null, title: null, window: null}));
+        }
+        const rect = this._rect(w);
+        const use = out => {
+            const view = {elements: out.elements ?? [], app: out.app ?? w.get_wm_class(), title: out.title ?? w.get_title(), window: rect,
+                ms: out.ms};
+            this._view = {...view, scale: scaleOf(out.size, [rect[2], rect[3]]), img: null, win: w, names: names(view.elements)};
+            if (!args?.image)
+                return reply(JSON.stringify(view));
+            this._shot(rect, img => {
+                view.image = img?.data ?? null;
+                this._view.img = img ? [img.w, img.h] : null;
+                reply(JSON.stringify(view));
+            });
+        };
+        const f = this._fresh;
+        this._fresh = null;
+        if (f && f.win === w && GLib.get_monotonic_time() - f.at < 400000)
+            return use(f.out);
+        this._sight({pid: w.get_pid(), title: w.get_title()}, use);
+    }
+
+    async _shot(rect, done) {
+        const file = `${RUN_DIR}/pilot-${GLib.get_monotonic_time()}.png`;
+        try {
+            GLib.mkdir_with_parents(RUN_DIR, 0o700);
+            const stream = Gio.File.new_for_path(file).replace(null, false, Gio.FileCreateFlags.PRIVATE, null);
+            await new Shell.Screenshot().screenshot_area(rect[0], rect[1], rect[2], rect[3], stream);
+            stream.close(null);
+            const src = GdkPixbuf.Pixbuf.new_from_file_at_scale(file, SHOT_SIDE, SHOT_SIDE, true);
+            const pb = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, false, 8, src.get_width(), src.get_height()); // JPEG has no alpha
+            pb.fill(0xffffffff);
+            src.composite(pb, 0, 0, src.get_width(), src.get_height(), 0, 0, 1, 1, GdkPixbuf.InterpType.NEAREST, 255);
+            const [, buf] = pb.save_to_bufferv('jpeg', ['quality'], ['75']);
+            done({data: GLib.base64_encode(buf), w: pb.get_width(), h: pb.get_height()});
+        } catch (e) {
+            console.warn(`desk-pet: pilot screenshot: ${e.message}`);
+            done(null);
+        } finally {
+            GLib.unlink(file);
+        }
+    }
+
+    // ---------- hands ----------
+    _box(target) { // the element in stage pixels {x, y, w, h}
+        const v = this._view, s = v.scale || 1, [bx, by, bw, bh] = target.box;
+        return {x: v.window[0] + bx / s, y: v.window[1] + by / s, w: bw / s, h: bh / s};
+    }
+
+    _fly(t, onDone = null) {
+        const pet = this._host.pet();
+        if (!pet) {
+            onDone?.();
+            return;
+        }
+        const cx = t.x + t.w / 2, cy = t.y + t.h / 2;
+        const mon = Main.layoutManager.monitors.find(m => cx >= m.x && cx < m.x + m.width && cy >= m.y && cy < m.y + m.height) ??
+            Main.layoutManager.primaryMonitor;
+        const [x, y] = beside(t, [pet.actor.width, pet.actor.height], mon);
+        pet.flyTo(x, y, onDone, true);
+    }
+
+    _signature() {
+        const w = this._focus();
+        return {w, title: w?.get_title() ?? null, names: this._view?.names ?? ''};
+    }
+
+    // did the screen change since `before`? a new window or title at once; else the window's elements
+    _changed(before, done) {
+        const w = this._focus();
+        if (w !== before.w || (w?.get_title() ?? null) !== before.title)
+            return done(true);
+        if (!w)
+            return done(false);
+        this._sight({pid: w.get_pid(), title: w.get_title()}, out => {
+            this._fresh = {out, win: w, at: GLib.get_monotonic_time()};
+            done(names(out.elements) !== before.names);
+        });
+    }
+
+    // while he works the clicks go through him: in flight he may be just where the click lands
+    _ghost(on) {
+        const body = this._host.pet()?.body;
+        if (!body)
+            return;
+        if (on && this._reactive === undefined) {
+            this._reactive = body.reactive;
+            body.reactive = false;
+        } else if (!on && this._reactive !== undefined) {
+            body.reactive = this._reactive;
+            this._reactive = undefined;
+        }
+    }
+
+    act(cmd, target, reply) {
+        if (this._stopped)
+            return reply('stopped');
+        this._ghost(true);
+        this._fresh = null;
+        const v = this._view, before = this._signature();
+        const finish = (problem = null, settle = SETTLE_MS) => later(settle, () => {
+            if (this._stopped)
+                return reply('stopped');
+            this._changed(before, changed => reply(this._stopped ? 'stopped' : problem ?? (changed ? 'changed' : 'ok')));
+        });
+        const needView = ['click', 'dclick', 'rclick', 'click_at', 'type', 'scroll'].includes(cmd.cmd);
+        if (needView && (!v?.window || v.win !== this._focus()))
+            return reply('the window changed: look again');
+        switch (cmd.cmd) {
+        case 'click': case 'dclick': case 'rclick': {
+            const t = this._box(target), [x, y] = toScreen(target.box, v.window, v.scale);
+            this._fly(t); // the flight is for the eyes: the click does not wait for it
+            this.ours = [x, y];
+            return clickAt(x, y, {count: cmd.cmd === 'dclick' ? 2 : 1, button: cmd.cmd === 'rclick' ? 'right' : 'left', stay: true, delay: PRESS_MS,
+                done: () => finish()});
+        }
+        case 'click_at': {
+            const [wx, wy, ww, wh] = v.window;
+            const x = Math.round(wx + (v.img ? cmd.x * ww / v.img[0] : cmd.x / (v.scale || 1)));
+            const y = Math.round(wy + (v.img ? cmd.y * wh / v.img[1] : cmd.y / (v.scale || 1)));
+            if (x < wx || y < wy || x > wx + ww || y > wy + wh)
+                return reply('that point is outside the window');
+            this._fly({x: x - 4, y: y - 4, w: 8, h: 8});
+            this.ours = [x, y];
+            return clickAt(x, y, {count: 1, stay: true, delay: PRESS_MS, done: () => finish()});
+        }
+        case 'type': {
+            const go = () => typeText(cmd.text, (msg, failed) => finish(failed ? msg : null), 60);
+            if (!target)
+                return go();
+            const [x, y] = toScreen(target.box, v.window, v.scale);
+            this._fly(this._box(target));
+            this.ours = [x, y];
+            return clickAt(x, y, {count: 1, stay: true, delay: PRESS_MS, done: () => later(80, go)});
+        }
+        case 'key': {
+            const keys = parseCombo(cmd.keys);
+            if (!keys.length || !pressKeys(keys))
+                return reply(`unknown key ${cmd.keys}`);
+            return finish();
+        }
+        case 'scroll': {
+            const [x, y] = target ? toScreen(target.box, v.window, v.scale) : [Math.round(v.window[0] + v.window[2] / 2), Math.round(v.window[1] + v.window[3] / 2)];
+            scrollAt(x, y, cmd.dir, cmd.n);
+            this.ours = [x, y];
+            return finish(null, 250);
+        }
+        case 'open':
+            return this._host.open(cmd.text, (msg, failed) => {
+                if (failed)
+                    return reply(msg);
+                const start = GLib.get_monotonic_time();
+                const wait = () => {
+                    if (this._stopped)
+                        return reply('stopped');
+                    const w = this._focus();
+                    if (w && (w !== before.w || w.get_title() !== before.title))
+                        return later(400, () => reply(this._stopped ? 'stopped' : 'changed')); // let it draw its first frame
+                    if (GLib.get_monotonic_time() - start > OPEN_WAIT_MS * 1000)
+                        return reply('changed'); // maybe it was open already: look again anyway
+                    later(100, wait);
+                };
+                wait();
+            });
+        default:
+            return reply(`unknown command ${cmd.cmd}`);
+        }
+    }
+
+    // Guide and Preview: fly beside the element and say what to do there (frames come with the overlay)
+    point(target, text, kind, reply) {
+        if (this._stopped)
+            return reply('stopped');
+        const shown = () => {
+            this._host.say(text);
+            reply(this._stopped ? 'stopped' : 'ok');
+        };
+        if (!target || !this._view?.window)
+            return shown();
+        this._fly(this._box(target), shown);
+    }
+
+    confirm(kind, text, seconds, reply) {
+        if (this._stopped)
+            return reply('stopped');
+        this._host.confirm(kind, text, seconds, r => reply(this._stopped ? 'stopped' : r));
+    }
+
+    // the user does the step (Guide) or a page loads: wait until the window, its title or its elements change
+    waitChange(seconds, reply) {
+        const before = this._signature(), end = GLib.get_monotonic_time() + seconds * 1e6;
+        let polls = 0;
+        const tick = () => {
+            if (this._stopped)
+                return reply('stopped');
+            const w = this._focus();
+            if (w !== before.w || (w?.get_title() ?? null) !== before.title)
+                return reply('changed');
+            if (GLib.get_monotonic_time() > end)
+                return reply('same');
+            if (++polls % 4 || !w) // the elements every second, the window four times a second
+                return later(250, tick);
+            this._changed(before, changed => changed ? reply('changed') : later(250, tick));
+        };
+        later(250, tick);
+    }
+
+    stop(reason = 'user') {
+        this._stopped ??= reason;
+    }
+
+    destroy() {
+        this.stop('done');
+        this._ghost(false);
+        try {
+            this._in?.close(null);
+            this._proc?.force_exit();
+        } catch (e) {}
+        this._proc = null;
+        this._queue.splice(0).forEach(d => d({elements: []}));
+    }
+}

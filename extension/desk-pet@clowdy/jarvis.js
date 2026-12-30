@@ -18,6 +18,7 @@ import {Deeds, computer, ring} from './deeds.js';
 import {quickCommand, quickNow, quickSay, quickSteps} from './quick.js';
 import {tr, lang} from './i18n.js';
 import {hasWindow, listWindows, typeText, openPath, showInFiles, clickAt, findAppWindow} from './tools.js';
+import {Pilot} from './pilot.js';
 
 const keyPath = ai => GLib.build_filenamev([GLib.get_user_config_dir(), 'desk-pet', `${ai}.key`]);
 const ASK_TIMEOUT_S = 45;
@@ -142,7 +143,8 @@ export class Jarvis {
     // ---------- talking to Gemini ----------
     _request(extra) {
         const s = this._host.settings;
-        return {name: s.name, lang: lang(), brain: s.brain, local: true, history: this._hist.turns, context: this._context(), ...extra};
+        return {name: s.name, lang: lang(), brain: s.brain, local: true, history: this._hist.turns, context: this._context(),
+            autopilot: !!s.autopilot, hands: s.hands ?? 'autopilot', ...extra};
     }
 
     _ask(text) {
@@ -307,6 +309,8 @@ export class Jarvis {
             confirm: (command, why, reply) => this._confirm(command, why, reply),
             done: out => {
                 this._session = null;
+                this._pilot?.destroy();
+                this._pilot = null;
                 this._done(out, text, req);
             },
         });
@@ -314,6 +318,8 @@ export class Jarvis {
 
     // the agent wants something only the shell can do -> reply(result text)
     _toolCall(name, args, reply) {
+        if (name.startsWith('pilot_'))
+            return this._pilotCall(name, args, reply);
         try {
             switch (name) {
             case 'list_windows':
@@ -374,6 +380,39 @@ export class Jarvis {
     }
 
     // ---------- confirmation: the command and two buttons above the ghost ----------
+    // ---------- the autopilot: one Pilot per task, its calls come from desk_pet_pilot.py through the agent ----------
+    _pilotCall(name, args, reply) {
+        this._pilot ??= new Pilot({
+            dir: this._dir,
+            pet: () => this._host.pet(),
+            open: (t, done) => this._toolCall(/^[a-z]+:\/\/|^[\w-]+(\.[\w-]+)+(\/|$)/i.test(t) ? 'open_url' : 'open_app', {name: t, url: t}, done),
+            confirm: (kind, text, seconds, done) => this._confirm(text, kind === 'countdown' ? tr('Сейчас сделаю', 'About to do this', 'Hozir qilaman')
+                : tr('Сделать?', 'Do it?', 'Qilaymi?'), ok => done(ok ? 'ok' : 'no'), false),
+            say: t => {
+                const pet = this._host.pet();
+                if (pet && t)
+                    showBubble(pet.actor.get_parent(), pet.actor, pet.anchorPoint(), t, Math.max(bubbleMs(t), 8000));
+            },
+        });
+        const p = this._pilot, str = r => reply(String(r));
+        if (name === 'pilot_do')
+            hideBubble(false);
+        try {
+            switch (name) {
+            case 'pilot_look': return p.look(args, str);
+            case 'pilot_do': return p.act(args.cmd ?? {}, args.target ?? null, str);
+            case 'pilot_point': return p.point(args.target ?? null, String(args.text ?? ''), args.kind, str);
+            case 'pilot_confirm': return p.confirm(args.kind, String(args.text ?? ''), Number(args.seconds) || 5, str);
+            case 'pilot_wait_change': return p.waitChange(Math.min(Number(args.seconds) || 1, 60), str);
+            case 'pilot_say': this._pilot._host.say(String(args.text ?? '')); return str('ok');
+            }
+        } catch (e) {
+            console.warn(`desk-pet: ${name} failed: ${e.message}`);
+            return reply(`error: ${e.message}`, true);
+        }
+        return reply(`unknown ${name}`, true);
+    }
+
     _confirm(command, why, reply, thinks = true) {
         const pet = this._host.pet();
         if (!pet) {

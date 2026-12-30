@@ -215,9 +215,7 @@ def run(task, mode, io, streamer=None, clock=time.monotonic, request=None):
     start, steps, history, note, want_image, empty = clock(), 0, [], '', False, 0
     state = {'chat': None, 'typed_in': None, 'app': '', 'last_text': ''}
 
-    def end(ok, say, stopped=None):
-        if say:
-            io.call('pilot_say', {'text': say})
+    def end(ok, say, stopped=None):  # the assistant says it: once, with its answer
         return {'ok': ok, 'say': say, 'steps': steps, 'stopped': stopped}
 
     while True:
@@ -225,6 +223,8 @@ def run(task, mode, io, streamer=None, clock=time.monotonic, request=None):
             return end(False, tr('Слишком долго: остановился. Скажи, что делать дальше', 'This is taking too long: I stopped. Tell me what to do next',
                                  "Juda uzoq cho'zildi: to'xtadim. Keyin nima qilishni ayt"), 'limit')
         view = json.loads(io.call('pilot_look', {'image': want_image}) or '{}')
+        if view.get('stopped'):
+            return end(False, '', 'user')
         if not want_image and len(view.get('elements') or []) < POOR:
             view = json.loads(io.call('pilot_look', {'image': True}) or '{}')
         want_image = False

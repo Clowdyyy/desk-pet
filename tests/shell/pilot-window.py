@@ -40,6 +40,13 @@ def build(app):
     pw.update_property([Gtk.AccessibleProperty.LABEL], ['Password'])
     box.append(pw)
     win.set_child(box)
+    press = Gtk.GestureClick(button=0)
+    press.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+    press.connect('pressed', lambda g, n, x, y: log('press', f'{round(x)},{round(y)}', str(n)))
+    win.add_controller(press)
+    focus = Gtk.EventControllerFocus()
+    focus.connect('enter', lambda c: log('focus', 'Message'))
+    entry.add_controller(focus)
     win.present()
 
 

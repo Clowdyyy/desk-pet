@@ -154,12 +154,13 @@ function resize(w, full) {
 let _kbd = null;
 const TERMINALS = /terminal|ptyxis|kitty|alacritty|konsole|tilix|wezterm|foot|xterm|ghostty/i;
 
-export function typeText(text, done) {
+// done(message, failed)
+export function typeText(text, done, wait = 350) {
     // wait a moment: our input box has to give the keyboard back to the window first
-    GLib.timeout_add(GLib.PRIORITY_DEFAULT, 350, () => {
+    GLib.timeout_add(GLib.PRIORITY_DEFAULT, wait, () => {
         const w = global.display.focus_window;
         if (!w) {
-            done(tr('Не вижу, куда печатать: поставь курсор в поле и попроси ещё раз', 'I do not see where to type: click into a field and ask again', "Qayerga yozishni ko'rmayapman: kursorni maydonga qo'yib, yana so'ra"));
+            done(tr('Не вижу, куда печатать: поставь курсор в поле и попроси ещё раз', 'I do not see where to type: click into a field and ask again', "Qayerga yozishni ko'rmayapman: kursorni maydonga qo'yib, yana so'ra"), true);
             return GLib.SOURCE_REMOVE;
         }
         const cb = St.Clipboard.get_default();
@@ -187,19 +188,72 @@ export function typeText(text, done) {
 // ---------- pointer: a double click somewhere, then the pointer goes back ----------
 let _ptr = null;
 
-export function clickAt(x, y, double = true) {
+// a virtual device that was just made loses its first events: the autopilot makes both before it needs them
+export function warmInput() {
+    const seat = global.stage.context.get_backend().get_default_seat();
+    _ptr ??= seat.create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
+    _kbd ??= seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
+}
+
+// clickAt(x, y) = a double click, as before; clickAt(x, y, {button: 'right'|'left', count: 1|2, stay, delay ms, done}) for the autopilot
+export function clickAt(x, y, opts = true) {
+    const o = typeof opts === 'object' ? opts : {count: opts ? 2 : 1};
+    const button = o.button === 'right' ? Clutter.BUTTON_SECONDARY : Clutter.BUTTON_PRIMARY;
     _ptr ??= global.stage.context.get_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
     const [ox, oy] = global.get_pointer();
-    let t = GLib.get_monotonic_time();
-    _ptr.notify_absolute_motion(t, x, y);
-    for (let i = 0; i < (double ? 2 : 1); i++) {
-        _ptr.notify_button(t += 20000, Clutter.BUTTON_PRIMARY, Clutter.ButtonState.PRESSED);
-        _ptr.notify_button(t += 20000, Clutter.BUTTON_PRIMARY, Clutter.ButtonState.RELEASED);
+    _ptr.notify_absolute_motion(GLib.get_monotonic_time(), x, y);
+    const press = () => {
+        let t = GLib.get_monotonic_time();
+        for (let i = 0; i < (o.count ?? 2); i++) {
+            _ptr.notify_button(t += 20000, button, Clutter.ButtonState.PRESSED);
+            _ptr.notify_button(t += 20000, button, Clutter.ButtonState.RELEASED);
+        }
+        o.done?.();
+    };
+    // the autopilot: real pauses between move, press and release, or an app can lose the press (it has not seen the pointer arrive)
+    if (o.delay) {
+        const steps = [];
+        for (let i = 0; i < (o.count ?? 2); i++)
+            steps.push(Clutter.ButtonState.PRESSED, Clutter.ButtonState.RELEASED);
+        const next = () => {
+            _ptr.notify_button(GLib.get_monotonic_time(), button, steps.shift());
+            if (steps.length)
+                GLib.timeout_add(GLib.PRIORITY_DEFAULT, 30, () => next() ?? GLib.SOURCE_REMOVE);
+            else
+                o.done?.();
+        };
+        GLib.timeout_add(GLib.PRIORITY_DEFAULT, o.delay, () => next() ?? GLib.SOURCE_REMOVE);
+    } else {
+        press();
     }
+    if (o.stay)
+        return;
     GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
         _ptr.notify_absolute_motion(GLib.get_monotonic_time(), ox, oy);
         return GLib.SOURCE_REMOVE;
     });
+}
+
+// keyval names (from pilotlogic.parseCombo) pressed together, released in reverse -> false if one is unknown
+export function pressKeys(names) {
+    const keys = names.map(n => Clutter[`KEY_${n}`]);
+    if (!keys.length || keys.some(k => k === undefined))
+        return false;
+    _kbd ??= global.stage.context.get_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
+    let t = GLib.get_monotonic_time();
+    keys.forEach(k => _kbd.notify_keyval(t += 1000, k, Clutter.KeyState.PRESSED));
+    [...keys].reverse().forEach(k => _kbd.notify_keyval(t += 1000, k, Clutter.KeyState.RELEASED));
+    return true;
+}
+
+// n wheel clicks at a point, the pointer stays there
+export function scrollAt(x, y, dir, n = 3) {
+    _ptr ??= global.stage.context.get_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
+    let t = GLib.get_monotonic_time();
+    _ptr.notify_absolute_motion(t, x, y);
+    const d = dir === 'up' ? Clutter.ScrollDirection.UP : Clutter.ScrollDirection.DOWN;
+    for (let i = 0; i < Math.min(n, 20); i++)
+        _ptr.notify_discrete_scroll(t += 15000, d, Clutter.ScrollSource.WHEEL);
 }
 
 export function findAppWindow(re) {

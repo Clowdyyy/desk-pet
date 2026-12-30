@@ -128,7 +128,15 @@ def look(pid=None, title=''):
     t = time.monotonic()
     app, frame = window(pid, title)
     els = walk(frame) if frame is not None else []
-    return {'elements': els, 'app': app, 'title': frame.get_name() if frame is not None else None, 'ms': round((time.monotonic() - t) * 1000)}
+    size = None
+    if frame is not None:
+        try:
+            e = frame.get_extents(1)
+            size = [e.width, e.height]
+        except Exception:
+            pass
+    return {'elements': els, 'app': app, 'title': frame.get_name() if frame is not None else None, 'size': size,
+            'ms': round((time.monotonic() - t) * 1000)}
 
 
 def main():
