@@ -1,6 +1,6 @@
 // Builds the site: node tools/site-build.mjs <out dir> [--offline]
 // One template becomes three pages (en at the top, ru/, uz/); the pet's own modules are copied into pet/.
-import {cpSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {join, resolve, sep} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {pickLang} from '../extension/desk-pet@clowdy/i18n.js';
@@ -8,6 +8,7 @@ import {pickLang} from '../extension/desk-pet@clowdy/i18n.js';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SITE = join(ROOT, 'site');
 const EXT = join(ROOT, 'extension/desk-pet@clowdy');
+const MARKER = '.site-build'; // in every out dir build() has made
 const MODULES = ['sprites.js', 'quick.js', 'quickuz.js', 'answers.js', 'asklogic.js', 'i18n.js', 'options.js', 'uzbek.js'];
 const LATEST = 'https://github.com/Clowdyyy/desk-pet/releases/latest';
 const API = 'https://api.github.com/repos/Clowdyyy/desk-pet/releases/latest';
@@ -76,16 +77,28 @@ export async function fetchRelease(token) {
     }
 }
 
+// build() empties its out dir, so only a new or empty folder, or an earlier build, may be one
+export function safeToWipe(outDir) {
+    const out = join(resolve(outDir), sep);
+    // never the repository or a folder above it, never inside the sources
+    if (ROOT.startsWith(out) || [SITE, join(ROOT, 'extension')].some(dir => out.startsWith(join(dir, sep))))
+        return false;
+    if (!existsSync(out.slice(0, -1)))
+        return true;
+    return statSync(out.slice(0, -1)).isDirectory() && (existsSync(join(out, MARKER)) || readdirSync(out).length === 0);
+}
+
 export async function build(outDir, {offline = false} = {}) {
     const out = resolve(outDir);
-    // the out dir is wiped first: never the repository, a folder above it, or a source folder
-    if (ROOT.startsWith(join(out, sep)) || [SITE, EXT].some(dir => join(out, sep).startsWith(join(dir, sep))))
+    if (!safeToWipe(out))
         throw new Error(`will not build into ${out}`);
     const {TEXTS} = await import(pathToFileURL(join(SITE, 'js/texts.js')));
     const template = readFileSync(join(SITE, 'template.html'), 'utf8');
     const release = offline ? null : releaseLinks(await fetchRelease(process.env.GITHUB_TOKEN));
 
     rmSync(out, {recursive: true, force: true});
+    mkdirSync(out, {recursive: true});
+    writeFileSync(join(out, MARKER), ''); // first, so a build that stops halfway can be run again
     cpSync(SITE, out, {recursive: true, filter: src => src !== join(SITE, 'template.html')});
     for (const [lang, dir] of [['en', ''], ['ru', 'ru'], ['uz', 'uz']]) {
         mkdirSync(join(out, dir), {recursive: true});

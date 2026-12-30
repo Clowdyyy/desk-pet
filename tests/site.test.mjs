@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {render, releaseLinks, chooseLang, build} from '../tools/site-build.mjs';
+import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {render, releaseLinks, chooseLang, build, safeToWipe} from '../tools/site-build.mjs';
 
 const T = {'a': {ru: 'Привет', en: 'Hi', uz: 'Salom'}};
 const TPL = '<html lang="{{LANG}}"><head>{{REDIRECT}}<link href="{{ROOT}}site.css"></head><b data-t="a">x</b><a href="{{WIN_URL}}">{{VERSION}}</a>';
@@ -50,12 +53,45 @@ test('chooseLang: a saved choice wins, then the browser', () => {
   assert.equal(chooseLang(null, ['de-DE']), 'en');
   assert.equal(chooseLang('xx', []), 'en');
 });
-test('build writes three pages and the real pet modules', async () => {
-  const {mkdtempSync, existsSync, readFileSync} = await import('node:fs');
-  const out = mkdtempSync('/tmp/site-');
+// build() wipes its out dir, so the tests only ever give it folders made here
+async function inTemp(run) {
+  const dir = mkdtempSync(join(tmpdir(), 'site-'));
+  try {
+    await run(dir);
+  } finally {
+    rmSync(dir, {recursive: true, force: true});
+  }
+}
+test('build writes three pages and the real pet modules', () => inTemp(async out => {
   await build(out, {offline: true});
   for (const p of ['index.html', 'ru/index.html', 'uz/index.html', 'pet/sprites.js', 'pet/quick.js', 'pet/i18n.js'])
     assert.ok(existsSync(`${out}/${p}`), p);
   assert.equal(readFileSync(`${out}/pet/quick.js`, 'utf8'), readFileSync('extension/desk-pet@clowdy/quick.js', 'utf8'));
   assert.ok(!existsSync(`${out}/template.html`));
+}));
+test('build leaves a folder that is not an earlier build alone', () => inTemp(async dir => {
+  writeFileSync(join(dir, 'mine.txt'), 'keep');
+  await assert.rejects(build(dir, {offline: true}), {message: `will not build into ${dir}`});
+  assert.equal(readFileSync(join(dir, 'mine.txt'), 'utf8'), 'keep');
+  assert.ok(!existsSync(join(dir, 'index.html')));
+}));
+test('build wipes and rebuilds its own earlier output', () => inTemp(async out => {
+  await build(out, {offline: true});
+  writeFileSync(join(out, 'old.txt'), 'stale');
+  await build(out, {offline: true});
+  assert.ok(!existsSync(join(out, 'old.txt')));
+  assert.ok(existsSync(join(out, 'index.html')));
+}));
+test('safeToWipe: a new or empty folder is fine, a file is not', () => inTemp(dir => {
+  assert.equal(safeToWipe(join(dir, 'new')), true);
+  assert.equal(safeToWipe(dir), true);
+  writeFileSync(join(dir, 'f'), '');
+  assert.equal(safeToWipe(join(dir, 'f')), false);
+  mkdirSync(join(dir, 'other'));
+  assert.equal(safeToWipe(dir), false);
+}));
+test('safeToWipe: never the repository, a folder above it, or its folders', () => {
+  for (const p of ['.', '..', '/', 'site', 'site/js', 'site/new', 'extension', 'extension/new',
+    'extension/desk-pet@clowdy', 'tools', 'tests', 'docs', '.git'])
+    assert.equal(safeToWipe(p), false, p);
 });
