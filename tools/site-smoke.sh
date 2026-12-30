@@ -12,6 +12,9 @@ base=$(basename "$built")
 chrome=${CHROME:-$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || command -v chromium-browser || true)}
 [ -n "$chrome" ] || { echo "smoke: no Chrome found (set CHROME)" >&2; exit 1; }
 
+# files under the build that may answer 404 for now: Tasks 4 and 5 add them (Task 5 empties this list)
+NOT_YET_BUILT="js/scene.js js/play.js"
+
 work=$(mktemp -d)
 server=
 cleanup() {
@@ -42,15 +45,21 @@ HTML
 port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
 python3 -m http.server "$port" --bind 127.0.0.1 -d "$work/www" >"$work/server.log" 2>&1 &
 server=$!
+up=
 for _ in $(seq 50); do
-    curl -fs -o /dev/null "http://127.0.0.1:$port/$base/" && break
+    curl -fs -o /dev/null "http://127.0.0.1:$port/$base/" && { up=1; break; }
     sleep 0.1
 done
+if [ -z "$up" ]; then
+    echo "smoke: the local server did not start on port $port"
+    cat "$work/server.log"
+    exit 1
+fi
 
 # visit <name> <url path>: the dumped DOM goes to $work/<name>.html, Chrome's log to $work/<name>.log
 # (a fresh profile each time, so no language is saved; the browser asks for English, so / stays English)
 visit() {
-    "$chrome" --headless=new --disable-gpu --no-first-run --user-data-dir="$work/profile-$1" \
+    timeout 60 "$chrome" --headless=new --disable-gpu --no-first-run --user-data-dir="$work/profile-$1" \
         --accept-lang=en-US,en --window-size=1440,900 --hide-scrollbars \
         --enable-logging=stderr --v=0 --virtual-time-budget=6000 \
         --dump-dom "http://127.0.0.1:$port/$2" >"$work/$1.html" 2>"$work/$1.log"
@@ -59,8 +68,16 @@ visit() {
 fail=0
 for lang in en ru uz; do
     path=$([ "$lang" = en ] && echo '' || echo "$lang/")
-    visit "$lang" "$base/$path"
-    visit "$lang-390" "narrow.html?$base/$path"
+    for run in "$lang" "$lang-390"; do
+        url=$([ "$run" = "$lang" ] && echo "$base/$path" || echo "narrow.html?$base/$path")
+        code=0
+        visit "$run" "$url" || code=$?
+        if [ "$code" != 0 ]; then
+            echo "smoke: Chrome $([ "$code" = 124 ] && echo 'timed out' || echo "exited with $code") on $url"
+            tail -n 5 "$work/$run.log"
+            fail=1
+        fi
+    done
     for run in "$lang" "$lang-390"; do
         # Chrome writes every console message as CONSOLE:<line> (older ones CONSOLE(<line>)) with no level, so the page logs nothing at all
         if grep -E 'Uncaught|CONSOLE[(:]' "$work/$run.log"; then
@@ -89,6 +106,13 @@ if (!(width <= 390))
 process.exit(ok ? 0 : 1);
 JS
 done
+
+# every file the pages asked for was there (a missing import of scene.js or play.js would otherwise go unnoticed)
+while read -r file; do
+    case " $NOT_YET_BUILT " in *" ${file#"$base"/} "*) continue ;; esac
+    echo "smoke: 404 for /$file"
+    fail=1
+done < <(sed -nE 's#.*"GET /([^ ?"]*)[^"]*" 404 .*#\1#p' "$work/server.log" | grep -v 'favicon\.ico$' | sort -u)
 
 [ "$fail" = 0 ] || exit 1
 echo "smoke ok: en ru uz, 390px"
