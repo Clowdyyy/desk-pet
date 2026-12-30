@@ -178,3 +178,22 @@ test('odd text never breaks him', () => {
   for (const s of ['', '   ', '<img src=x onerror=alert(1)>', 'a'.repeat(2000)])
     assert.equal(typeof answer(quickCommand(s.slice(0, 300)), tr).say, 'string');
 });
+test('a new glow or size really comes back as one', () => {
+  setLang('ru');
+  assert.deepEqual(answer(quickCommand('стань красным'), tr).looks, [{part: 'glow', value: 'coral'}]);
+  assert.deepEqual(answer(quickCommand('стань больше'), tr).looks, [{part: 'size', value: 'large'}]);
+});
+test('what he does on the computer is named in words, never by its id', () => {
+  const names = [...new Set([...readFileSync('extension/desk-pet@clowdy/quick.js', 'utf8').matchAll(/\bact\('([a-z_]+)'/g)].map(m => m[1]))]
+    .filter(n => n !== 'set_look');
+  assert.ok(names.length > 30, names.join());
+  const sample = ['поставь таймер на 5 минут', 'напомни через час попить воды', 'запиши молоко', 'не летай', 'сверни все окна', 'открой телеграм', 'сколько заряда'];
+  for (const lang of ['ru', 'en', 'uz']) {
+    setLang(lang);
+    const says = [...names.map(name => [name, answer({actions: [{name, args: {}}]}, tr).say]), ...sample.map(s => [s, answer(quickCommand(s), tr).say])];
+    for (const [name, say] of says) {
+      assert.doesNotMatch(say, /_/, `${lang}: ${name} -> ${say}`);
+      assert.ok(!names.some(id => say.endsWith(`: ${id}`)), `${lang}: ${name} -> ${say}`);
+    }
+  }
+});

@@ -1,13 +1,20 @@
 // The play area: the same pet as in the program, dressed and answered by its real quick commands.
 // A click pokes him, a drag carries him around the stage (pointer events, so touch too), chips and the box talk to him.
+// The sprite wears the looks; his glow and size are put on #toy, as the program puts them on its window.
 import {quickCommand, quickSay} from '../pet/quick.js';
 import {setLang, tr} from '../pet/i18n.js';
+import {glowColor} from '../pet/sprites.js';
+import {SIZE_PX} from '../pet/options.js';
 import {paint, sprite, loop} from './draw.js';
 import {TEXTS, CHIPS} from './texts.js';
 import {answer} from './playlogic.js';
 
 const MAX = 300; // longer text is cut before it reaches quickCommand
 const STEP = 4;  // px a pointer must move before a press counts as a drag
+const ON_TOY = ['glow', 'size']; // look parts the sprite does not draw
+
+// the glow as #toy's drop shadow, the same as the stylesheet's for blue (0x9ccbff)
+const shadow = c => `drop-shadow(0 0 16px rgba(${c >> 16 & 255}, ${c >> 8 & 255}, ${c & 255}, .95))`;
 
 export function start(root, lang) {
     const t = key => TEXTS[key]?.[lang] ?? '';
@@ -43,9 +50,11 @@ export function start(root, lang) {
         if (reset) {
             look = {};
             extra = {};
+            body = {glow: 'blue', size: 'normal'};
         }
         for (const {part, value} of a.looks)
-            look = {...look, [part]: value};
+            ON_TOY.includes(part) ? body = {...body, [part]: value} : look = {...look, [part]: value};
+        dress();
         if (a.headphones)
             extra = {headphones: true};
         if (a.frame)
@@ -114,6 +123,19 @@ export function start(root, lang) {
     };
     toy.addEventListener('pointerup', drop);
     toy.addEventListener('pointercancel', drop);
+    // glow and size: the stylesheet's 144 px is the program's normal size; a new size keeps his middle where it was
+    const normal = toy.offsetWidth || 144;
+    let body = {glow: 'blue', size: 'normal'};
+    const dress = () => {
+        toy.style.filter = body.glow === 'blue' ? '' : shadow(glowColor(body.glow));
+        const px = Math.round(normal * (SIZE_PX[body.size] ?? SIZE_PX.normal) / SIZE_PX.normal);
+        if (px === toy.offsetWidth)
+            return;
+        const x = toy.offsetLeft + toy.offsetWidth / 2, y = toy.offsetTop + toy.offsetHeight / 2;
+        toy.style.width = toy.style.height = `${px}px`;
+        place(x - px / 2, y - px / 2);
+    };
+
     // a narrower window keeps a carried pet inside the stage
     addEventListener('resize', () => {
         if (toy.style.left)

@@ -12,15 +12,48 @@ const SURPRISE = {
     hat: ['none', 'crown', 'wizard', 'beanie', 'cap', 'flower', 'tophat'],
 };
 
+// every action quickCommand can return besides set_look and music, in the visitor's words
+// (open_app stands for {app}, window_action also for {window}, computer for asks about the visitor's computer)
 const what = (name, tr) => ({
-    volume: tr('громкость', 'volume', 'ovoz balandligi'),
-    window_action: tr('окна', 'windows', 'oynalar'),
+    volume: tr('громкость', 'the volume', 'ovoz balandligi'),
+    brightness: tr('яркость', 'the brightness', 'yorqinlik'),
+    window_action: tr('окна', 'the windows', 'oynalar'),
+    desktop: tr('рабочий стол', 'the desktop', 'ish stoli'),
+    press_keys: tr('нажму клавиши', 'press the keys', 'tugmalarni bosaman'),
+    scroll: tr('прокручу страницу', 'scroll the page', 'sahifani aylantiraman'),
     open_app: tr('открою программу', 'open the app', 'dasturni ochaman'),
     open_url: tr('открою сайт', 'open the site', 'saytni ochaman'),
-    brightness: tr('яркость', 'brightness', 'yorqinlik'),
-    media: tr('музыка', 'music', 'musiqa'),
+    open_folder: tr('открою папку', 'open the folder', 'papkani ochaman'),
+    find_file: tr('найду файл', 'find the file', 'faylni topaman'),
+    web_search: tr('поищу в интернете', 'search the web', 'internetda qidiraman'),
+    settings_panel: tr('открою настройки', 'open the settings', 'sozlamalarni ochaman'),
+    media: tr('музыка', 'the music', 'musiqa'),
+    now_playing: tr('скажу, что играет', "tell you what's playing", 'nima chalinayotganini aytaman'),
+    audio_output: tr('вывод звука', 'the sound output', 'ovoz chiqishi'),
+    microphone: tr('микрофон', 'the microphone', 'mikrofon'),
+    night_light: tr('ночной свет', 'the night light', "tungi yorug'lik"),
+    theme: tr('тема оформления', 'the theme', 'mavzu'),
+    do_not_disturb: tr('режим «не беспокоить»', 'do not disturb', 'bezovta qilmaslik rejimi'),
+    lock_screen: tr('заблокирую экран', 'lock the screen', 'ekranni qulflayman'),
+    power: tr('выключение и перезагрузка', 'shutting down and restarting', "o'chirish va qayta yuklash"),
+    screenshot: tr('скриншот', 'a screenshot', 'skrinshot'),
+    empty_trash: tr('очищу корзину', 'empty the trash', 'savatni tozalayman'),
+    timer: tr('таймер', 'the timer', 'taymer'),
+    stopwatch: tr('секундомер', 'the stopwatch', 'sekundomer'),
+    set_reminder: tr('напоминание', 'the reminder', 'eslatma'),
+    cancel_reminders: tr('отменю напоминания', 'cancel the reminders', 'eslatmalarni bekor qilaman'),
+    note: tr('запишу заметку', 'write the note down', "qaydni yozib qo'yaman"),
+    open_notes: tr('открою заметки', 'open the notes', 'qaydlarni ochaman'),
+    password: tr('придумаю пароль', 'make up a password', "parol o'ylab topaman"),
+    move_pet: tr('прилечу к тебе', 'fly over to you', 'yoningga uchib kelaman'),
+    fly_around: tr('полетаю по экрану', 'fly around the screen', 'ekranda uchib yuraman'),
+    hide_pet: tr('спрячусь до завтра', 'hide until tomorrow', 'ertagacha yashirinaman'),
+    pet_setting: tr('мои настройки', 'my settings', 'sozlamalarim'),
     computer: tr('загляну в систему', 'check the system', 'tizimni tekshiraman'),
-})[name] ?? name;
+})[name];
+
+// «Это я сделаю у тебя на компьютере: громкость», or without the colon part when no name is known
+const computer = (names, tr) => tr('Это я сделаю у тебя на компьютере', "That I'll do on your computer", 'Buni kompyuteringizda qilaman') + (names.length ? `: ${names.join(', ')}` : '.');
 
 // one {actions}, {app}, {window} or {ask} result
 function one(r, tr, talk, rnd) {
@@ -49,11 +82,12 @@ function one(r, tr, talk, rnd) {
     if (headphones)
         says.push(tr('Включил музыку', "Music's on", "Musiqa qo'ydim"));
     if (away.length)
-        says.push(tr('Это я сделаю у тебя на компьютере: ', "That I'll do on your computer: ", 'Buni kompyuteringizda qilaman: ') + away.map(n => what(n, tr)).join(', '));
+        says.push(computer(away.map(n => what(n, tr)).filter(Boolean), tr));
     return {looks, headphones, says};
 }
 
 // -> {looks: [{part, value}], headphones?: true, frame?: 'happy', say}
+// parts of looks: hat, face, neck, shape, skin, eyes go into the sprite; glow and size the page puts on the pet itself
 export function answer(result, tr, talk = null, rnd = Math.random) {
     if (!result)
         return {looks: [], say: tr('Это я спрошу у ИИ, когда буду у тебя на компьютере.', "That one I'll ask the AI, once I'm on your computer.", "Buni kompyuteringizda bo'lganimda AIdan so'rayman.")};
