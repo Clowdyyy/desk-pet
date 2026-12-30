@@ -125,9 +125,9 @@ export const TEXTS = {
     // how it works
     'how.h': {ru: 'Как это работает', en: 'How it works', uz: 'Bu qanday ishlaydi'},
     'how.lead': {
-        ru: 'Простое он делает сам и сразу. Сложное просит у ИИ по шагам и показывает каждый шаг.',
-        en: 'Simple things he does himself, at once. For harder ones he asks the AI step by step and shows you every step.',
-        uz: "Oddiy ishni o'zi va darhol qiladi. Murakkabini AI dan qadamma-qadam so'raydi va har bir qadamni ko'rsatadi.",
+        ru: 'Простое он делает сам и сразу. Сложное просит у ИИ по шагам и показывает каждый шаг. Шаги 2–4 — это автопилот, он пока только на Linux.',
+        en: 'Simple things he does himself, at once. For harder ones he asks the AI step by step and shows you every step. Steps 2–4 are the autopilot, Linux only for now.',
+        uz: "Oddiy ishni o'zi va darhol qiladi. Murakkabini AI dan qadamma-qadam so'raydi va har bir qadamni ko'rsatadi. 2–4-qadamlar avtopilot, hozircha faqat Linux'da.",
     },
     'how.1.h': {ru: 'Ты говоришь', en: 'You say it', uz: 'Sen aytasan'},
     'how.1.p': {ru: 'Голосом или текстом. Позови по имени, и он прилетит.', en: 'By voice or by text. Call him by name and he flies over.', uz: 'Ovoz bilan yoki yozib. Ismini aytib chaqirsang, uchib keladi.'},
@@ -208,7 +208,7 @@ export const TEXTS = {
     'states.3.h': {ru: 'Думает', en: 'Thinks', uz: "O'ylaydi"},
     'states.3.p': {ru: 'Спросил ИИ, ответ уже идёт.', en: 'Asked the AI, the answer is on its way.', uz: "AI dan so'radi, javob kelyapti."},
     'states.4.h': {ru: 'Делает', en: 'Works', uz: 'Ishlaydi'},
-    'states.4.p': {ru: 'Летит к кнопке, нажимает, печатает.', en: 'Flies to a button, clicks, types.', uz: 'Tugmaga uchadi, bosadi, yozadi.'},
+    'states.4.p': {ru: 'Летит к кнопке, нажимает, печатает. Автопилот, на Linux.', en: 'Flies to a button, clicks, types. The autopilot, on Linux.', uz: "Tugmaga uchadi, bosadi, yozadi. Avtopilot, Linux'da."},
     'states.5.h': {ru: 'Ждёт «да»', en: 'Waits for “yes”', uz: '«Ha»ni kutadi'},
     'states.5.p': {ru: 'Опасный шаг: ждёт твою кнопку.', en: 'A risky step: he waits for your click.', uz: 'Xavfli qadam: sening tugmangni kutadi.'},
     'states.6.h': {ru: 'Остановился', en: 'Stopped', uz: "To'xtadi"},
