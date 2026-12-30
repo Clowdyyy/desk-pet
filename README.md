@@ -3,7 +3,7 @@
 <h1 align="center"><img src="data/icon.svg" width="96" alt=""><br> Ghostling</h1>
 
 <p align="center">A small glowing ghost that lives on your Windows, macOS or Linux desktop, keeps you company and does what you ask.<br>
-<a href="README.ru.md">По-русски</a> · <a href="README.uz.md">O'zbekcha</a></p>
+<a href="https://clowdy.is-a.dev/desk-pet/">Website</a> · <a href="README.ru.md">По-русски</a> · <a href="README.uz.md">O'zbekcha</a></p>
 
 <p align="center"><img src="docs/demo.en.gif" alt="The ghost says hi, flies across the desktop, puts on a wizard hat and turns into a cat" width="800"></p>
 

@@ -3,7 +3,7 @@
 <h1 align="center"><img src="data/icon.svg" width="96" alt=""><br> Arvohcha</h1>
 
 <p align="center">Windows, macOS yoki Linux ish stolingda yashaydigan, senga hamroh bo'ladigan va aytganingni qiladigan kichkina nurli arvoh.<br>
-<a href="README.md">In English</a> · <a href="README.ru.md">По-русски</a></p>
+<a href="https://clowdy.is-a.dev/desk-pet/uz/">Sayt</a> · <a href="README.md">In English</a> · <a href="README.ru.md">По-русски</a></p>
 
 <p align="center"><img src="docs/demo.en.gif" alt="Arvoh salomlashadi, ish stoli bo'ylab uchadi, sehrgar qalpog'ini kiyadi va mushukka aylanadi" width="800"></p>
 

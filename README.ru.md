@@ -3,7 +3,7 @@
 <h1 align="center"><img src="data/icon.svg" width="96" alt=""><br> Призрачок</h1>
 
 <p align="center">Маленький светящийся призрак, который живёт на рабочем столе Windows, macOS или Linux, составляет компанию и делает то, о чём попросишь.<br>
-<a href="README.md">In English</a> · <a href="README.uz.md">O'zbekcha</a></p>
+<a href="https://clowdy.is-a.dev/desk-pet/ru/">Сайт</a> · <a href="README.md">In English</a> · <a href="README.uz.md">O'zbekcha</a></p>
 
 <p align="center"><img src="docs/demo.ru.gif" alt="Призрак здоровается, летит по рабочему столу, надевает шляпу волшебника и превращается в кота" width="800"></p>
 
