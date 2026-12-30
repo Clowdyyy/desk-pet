@@ -85,7 +85,18 @@ const win = (action, target = '') => act('window_action', {action, target});
 const APP = '([а-яa-z0-9][а-яa-z0-9 .+-]{1,30})';
 const COMPUTER = '(?: мой| этот| my| the)?(?: компьютер| комп| пк| ноутбук| ноут| систему| computer| pc| laptop)';
 
+const SCROLL = '(?:прокрути|пролистай|листай|полистай|промотай|скролль|scroll)(?: страницу| страница| page| the page)?';
+const TAB = '(?:вкладк[ауи]|tab)';
+
 const RULES = [
+    // ---------- the page in front of him: done at once, no AI (closing a tab is not here: the autopilot counts it down) ----------
+    [new RegExp(`^${SCROLL} (?:вниз|ниже|down)$`), () => act('scroll', {dir: 'down', n: 5})],
+    [new RegExp(`^${SCROLL} (?:вверх|наверх|выше|up)$`), () => act('scroll', {dir: 'up', n: 5})],
+    [new RegExp(`^(?:перейди на |открой |go to (?:the )?|switch to (?:the )?)?(?:следующ(?:ая|ую) ${TAB}|next ${TAB})$`), () => act('press_keys', {keys: 'ctrl+Tab'})],
+    [new RegExp(`^(?:перейди на |открой |go to (?:the )?|switch to (?:the )?)?(?:(?:предыдущ|прошл)(?:ая|ую) ${TAB}|previous ${TAB}|prev ${TAB})$`), () => act('press_keys', {keys: 'ctrl+shift+Tab'})],
+    [new RegExp(`^(?:открой |создай |open (?:a )?)?(?:нов(?:ая|ую) ${TAB}|new ${TAB})$`), () => act('press_keys', {keys: 'ctrl+t'})],
+    [/^(?:вернись |иди |шаг |go |step )?(?:назад|back)$/, () => act('press_keys', {keys: 'alt+Left'})],
+    [/^(?:иди |шаг |go |step )?(?:вперед|forward)$/, () => act('press_keys', {keys: 'alt+Right'})],
     // ---------- sound and screen ----------
     [/^(?:сделай |поставь |звук |музыку |чуть |немного )*(?:по)?громче(?: звук| музыку| чуть)?$|^(?:прибавь|увеличь|добавь)(?: звук| громкость| звука| громкости)$|^(?:make it |a bit )?louder$|^(?:turn )?(?:it |the )?(?:volume |sound )?up$|^turn up the (?:volume|sound|music)$/, () => act('volume', {action: 'up'})],
     [/^(?:сделай |поставь |звук |музыку |чуть |немного )*(?:по)?тише(?: звук| музыку| чуть)?$|^(?:убавь|уменьши)(?: звук| громкость| звука| громкости)$|^(?:make it |a bit )?quieter$|^(?:turn )?(?:it |the )?(?:volume |sound )?down$|^turn down the (?:volume|sound|music)$/, () => act('volume', {action: 'down'})],
@@ -383,9 +394,11 @@ export const quickSteps = q => q ? steps(q) : [];
 
 // Can it be done at the first short pause of speech? Only when nothing said after it could change it and it is
 // undone at once: not "выключи компьютер" (…через час), "запиши молоко" (…и хлеб), "открой телеграм" (…и напиши Азизу)
-const CLOSED = ['volume', 'media', 'brightness', 'window_action', 'night_light', 'do_not_disturb', 'theme', 'microphone', 'audio_output', 'desktop', 'now_playing'];
+const CLOSED = ['volume', 'media', 'brightness', 'window_action', 'night_light', 'do_not_disturb', 'theme', 'microphone', 'audio_output', 'desktop', 'now_playing', 'scroll'];
 const CLOSED_ASK = ['time', 'date', 'battery', 'memory', 'disk', 'cpu', 'temperature', 'uptime', 'online', 'system', 'reminders'];
-const closed = q => q.window ? true : q.actions ? q.actions.every(a => CLOSED.includes(a.name)) : CLOSED_ASK.includes(q.ask);
+// a tab is closed too; "назад" is not: "назад в папку загрузки" may follow
+const shut = a => CLOSED.includes(a.name) || a.name === 'press_keys' && /Tab$|^ctrl\+t$/.test(a.args.keys);
+const closed = q => q.window ? true : q.actions ? q.actions.every(shut) : CLOSED_ASK.includes(q.ask);
 export const quickNow = q => !!q && steps(q).every(closed);
 
 export function quickSay(kind, {date = new Date(), battery = null, rnd = Math.random, arg = null, name = ''} = {}) {

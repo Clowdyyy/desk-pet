@@ -11,7 +11,8 @@ import {tr} from './i18n.js';
 import {computerText, password} from './answers.js';
 import {fmtSeconds} from './asklogic.js';
 import {hideBubble} from './bubble.js';
-import {openPath, windowAction} from './tools.js';
+import {openPath, windowAction, pressKeys, scrollAt, warmInput} from './tools.js';
+import {parseCombo} from './pilotlogic.js';
 
 const later = (ms, fn) => GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
     fn();
@@ -32,9 +33,38 @@ const setting = (schema, key) => {
 // host: {confirm(command, why, reply), lines(argv, seconds, cb), spawn(argv), spotify(cb, fail) -> is there Spotify}
 export class Deeds {
     constructor(host) {
+        warmInput(); // a virtual device just made loses its first events
         this._host = host;
         this._since = 0; // the stopwatch
         this._timers = new Set();
+    }
+
+    // the window in front: its middle, then the pointer goes back where it was
+    _scroll(dir, n) {
+        const w = global.display.focus_window;
+        const [ox, oy] = global.get_pointer();
+        const r = w?.get_frame_rect();
+        scrollAt(r ? Math.round(r.x + r.width / 2) : ox, r ? Math.round(r.y + r.height / 2) : oy, dir, n);
+        if (r)
+            GLib.timeout_add(GLib.PRIORITY_DEFAULT, 60, () => scrollAt(ox, oy, dir, 0) ?? GLib.SOURCE_REMOVE);
+        return null;
+    }
+
+    // typed into his box: the keys must wait until the box gives the keyboard back to the window
+    _keys(combo) {
+        const keys = parseCombo(combo);
+        if (!keys.length)
+            return tr('Не знаю такой клавиши', 'I do not know that key', 'Bunday tugmani bilmayman');
+        const start = GLib.get_monotonic_time();
+        const go = () => {
+            if (global.stage.key_focus && GLib.get_monotonic_time() - start < 600000)
+                return GLib.SOURCE_CONTINUE;
+            pressKeys(keys);
+            return GLib.SOURCE_REMOVE;
+        };
+        if (go() === GLib.SOURCE_CONTINUE)
+            GLib.timeout_add(GLib.PRIORITY_DEFAULT, 30, go);
+        return null;
     }
 
     destroy() {
@@ -58,6 +88,8 @@ export class Deeds {
             return r.bad ? r.text : {say: r.text};
         }
         case 'desktop': return this._desktop(g.action);
+        case 'scroll': return this._scroll(g.dir, g.n);
+        case 'press_keys': return this._keys(g.keys);
         case 'media': return this._media(g.action, tell);
         case 'now_playing': return this._nowPlaying(tell);
         case 'theme': {

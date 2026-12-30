@@ -957,4 +957,43 @@ eq([O.serviceOfKey('sk-ant-x'), O.serviceOfKey('sk-or-v1-x'), O.serviceOfKey('sk
         ok(!PL.isTakeover(null, [540, 300]));
         ok(PL.isTakeover([500, 300], [509, 300], 8));
     },
+    screen_quick_commands() {
+        const a = t => {
+            const q = quickCommand(t);
+            const x = q?.actions?.[0];
+            return x ? `${x.name} ${x.args.keys ?? `${x.args.dir} ${x.args.n}`}` : String(q && JSON.stringify(q));
+        };
+        setLang('ru');
+        eq(a('прокрути вниз'), 'scroll down 5');
+        eq(a('листай вверх'), 'scroll up 5');
+        eq(a('прокрути страницу вниз'), 'scroll down 5');
+        eq(a('пролистай ниже'), 'scroll down 5');
+        eq(a('следующая вкладка'), 'press_keys ctrl+Tab');
+        eq(a('предыдущая вкладка'), 'press_keys ctrl+shift+Tab');
+        eq(a('новая вкладка'), 'press_keys ctrl+t');
+        eq(a('открой новую вкладку'), 'press_keys ctrl+t');
+        eq(a('назад'), 'press_keys alt+Left');
+        eq(a('вернись назад'), 'press_keys alt+Left');
+        eq(a('вперёд'), 'press_keys alt+Right');
+        eq(a('scroll down'), 'scroll down 5');
+        eq(a('scroll up'), 'scroll up 5');
+        eq(a('next tab'), 'press_keys ctrl+Tab');
+        eq(a('previous tab'), 'press_keys ctrl+shift+Tab');
+        eq(a('new tab'), 'press_keys ctrl+t');
+        eq(a('go back'), 'press_keys alt+Left');
+        eq(a('go forward'), 'press_keys alt+Right');
+        eq(a('pastga tushir'), 'scroll down 5');
+        eq(a('yuqoriga chiq'), 'scroll up 5');
+        eq(a('keyingi vkladka'), 'press_keys ctrl+Tab');
+        eq(a('oldingi vkladka'), 'press_keys ctrl+shift+Tab');
+        eq(a('yangi vkladka'), 'press_keys ctrl+t');
+        eq(a('orqaga'), 'press_keys alt+Left');
+        eq(a('oldinga'), 'press_keys alt+Right');
+        ok(!quickCommand('закрой вкладку'), 'closing a tab is not instant: the autopilot counts it down');
+        ok(!quickCommand('close the tab'), 'close the tab');
+        ok(!quickCommand('назад в будущее'), 'a film is not a key');
+        ok(quickNow(quickCommand('прокрути вниз')), 'scrolling is done at the first pause');
+        ok(quickNow(quickCommand('следующая вкладка')), 'a tab too');
+        ok(!quickNow(quickCommand('назад')), '"назад" may go on ("назад в папку загрузки"): it waits for the end');
+    },
 };

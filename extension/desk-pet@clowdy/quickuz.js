@@ -92,6 +92,13 @@ const RULES = [
     [R("yorqinlikni (?:oshir|ko'tar)|yorqinroq qil"), 'ярче'],
     [R('yorqinli(?:k|gi)ni (?:pasaytir|pasaydi|kamaytir)'), 'темнее'],
     [R("yorqinlikni (\\d+)(?: foiz)?(?: ga|ga)? qo'y"), m => `яркость на ${m[1]}`],
+    [R("(?:pastga|quyiga) (?:tushir|tush|aylantir|sur)"), 'прокрути вниз'],
+    [R("(?:yuqoriga|tepaga) (?:chiq|ko'tar|aylantir|sur)"), 'прокрути вверх'],
+    [R("keyingi (?:vkladka|tab|varaq)(?:ga o't)?"), 'следующая вкладка'],
+    [R("oldingi (?:vkladka|tab|varaq)(?:ga o't)?"), 'предыдущая вкладка'],
+    [R("yangi (?:vkladka|tab|varaq)(?: och)?"), 'новая вкладка'],
+    [R("orqaga(?: qayt)?"), 'назад'],
+    [R('oldinga'), 'вперед'],
     [R("(qorong'i|tungi|yorug'|kunduzgi) (?:mavzu|tema)(?:ni yoq| qil)?"), m => /^(?:qorong|tungi)/.test(m[1]) ? 'темная тема' : 'светлая тема'],
     [R("tungi (?:yorug'lik|rejim)ni (yoq|o'chir)"), m => m[1] === 'yoq' ? 'включи ночной свет' : 'выключи ночной свет'],
     // music

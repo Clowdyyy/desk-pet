@@ -199,6 +199,9 @@ export function actionReply(a) {
     case 'cancel_reminders': return tr('Напоминания отменил', 'Reminders cancelled', 'Eslatmalarni bekor qildim');
     case 'timer': return tr(`Засёк ${fmtSeconds(g.seconds)}`, `Timer set: ${fmtSeconds(g.seconds)}`, `Taymer qo'ydim: ${fmtSeconds(g.seconds)}`);
     case 'window_action': return WINDOW_WORDS(g);
+    case 'scroll': return g.dir === 'up' ? tr('Листаю вверх', 'Scrolling up', 'Yuqoriga aylantiryapman') : tr('Листаю вниз', 'Scrolling down', 'Pastga aylantiryapman');
+    case 'press_keys': return {'ctrl+Tab': tr('Следующая вкладка', 'Next tab', 'Keyingi vkladka'), 'ctrl+shift+Tab': tr('Предыдущая вкладка', 'Previous tab', 'Oldingi vkladka'),
+        'ctrl+t': tr('Новая вкладка', 'New tab', 'Yangi vkladka'), 'alt+Left': tr('Назад', 'Back', 'Orqaga'), 'alt+Right': tr('Вперёд', 'Forward', 'Oldinga')}[g.keys] ?? tr('Нажал', 'Pressed', 'Bosdim');
     case 'desktop': return g.action === 'next' ? tr('Следующий стол', 'Next workspace', 'Keyingi ish stoli') : g.action === 'previous' ? tr('Предыдущий стол', 'Previous workspace', 'Oldingi ish stoli') : tr('Вот, смотри', 'Here you go', 'Mana, qara');
     case 'theme': return g.dark ? tr('Тёмная тема', 'Dark theme', "Qorong'i mavzu") : tr('Светлая тема', 'Light theme', "Yorug' mavzu");
     case 'night_light': return g.on ? tr('Ночной свет включён', 'Night light is on', "Tungi yorug'lik yoqildi") : tr('Ночной свет выключен', 'Night light is off', "Tungi yorug'lik o'chirildi");
