@@ -14,8 +14,13 @@ SEARCH = {'id': 2, 'role': 'entry', 'name': 'Поиск', 'value': '', 'states':
 PASSWORD = {'id': 7, 'role': 'password text', 'name': 'Password', 'value': None, 'states': [], 'box': [0, 0, 9, 9]}
 
 
-def level(line, target=None, request=REQ, chat='Азиз', typed_in=None):
-    return G.gate(P.parse(line), target, request, {'chat': chat, 'typed_in': typed_in, 'app': 'Telegram'})[0]
+ROW = lambda name: {'id': 3, 'role': 'list item', 'name': name, 'value': None, 'states': [], 'box': [0, 0, 9, 9]}  # noqa: E731
+
+
+def level(line, target=None, request=REQ, chat='Азиз', typed_in=None, typed='', app='Telegram', password=False):
+    """typed_in: where the keyboard is (None: not known); typed: text already typed in this run."""
+    return G.gate(P.parse(line), target, request, {'chat': chat, 'focus': typed_in, 'last_text': typed, 'app': app,
+                                                   'password_on_screen': password})[0]
 
 
 class Gate(unittest.TestCase):
@@ -32,7 +37,6 @@ class Gate(unittest.TestCase):
         self.assertEqual(level('key Return', typed_in=FIELD), 'countdown')
         self.assertEqual(level('key ctrl+Return', typed_in=FIELD, chat='Bobur'), 'yes')
         self.assertEqual(level('key Return', typed_in=SEARCH), 'run')
-        self.assertEqual(level('key Return'), 'run')
 
     def test_newline_in_typed_text_is_sending(self):
         self.assertEqual(level('type 4 "встреча отменена\\n"', FIELD), 'countdown')
@@ -76,6 +80,65 @@ class Gate(unittest.TestCase):
         self.assertFalse(G.named('Bobur', 'напиши Азизу'))
         self.assertFalse(G.named('Аз', 'напиши Азизу'))  # too short to tell
         self.assertFalse(G.named('', 'напиши Азизу'))
+
+
+class Focus(unittest.TestCase):
+    """Where the keyboard really is decides, not the last field the model named (final review C1, C4)."""
+
+    def test_enter_with_the_keyboard_unknown_after_typing_is_sending(self):
+        self.assertEqual(level('key Return', typed='встреча отменена'), 'countdown')
+        self.assertEqual(level('key Return', typed='встреча отменена', chat=None), 'yes')
+        self.assertEqual(level('type "встреча отменена\\n"'), 'countdown')
+
+    def test_enter_with_the_keyboard_unknown_and_nothing_typed_counts_down(self):
+        self.assertEqual(level('key Return'), 'countdown')
+
+    def test_enter_or_space_on_a_button_is_pressing_it(self):
+        self.assertEqual(level('key Return', typed_in=BUTTON('Удалить')), 'yes')
+        self.assertEqual(level('key space', typed_in=BUTTON('Удалить')), 'yes')
+        self.assertEqual(level('key Return', typed_in=BUTTON('Далее')), 'run')
+        self.assertEqual(level('key space', typed_in=FIELD), 'run')  # a space in a message
+
+    def test_typing_where_a_password_may_be(self):
+        self.assertEqual(level('type "hunter2"', typed_in=PASSWORD), 'yes')
+        self.assertEqual(level('type "hunter2"', password=True), 'yes')
+        self.assertEqual(level('type "Азиз"', typed_in=SEARCH, password=True), 'run')
+
+    def test_delete_outside_a_text_field_needs_yes(self):
+        self.assertEqual(level('key Delete', typed_in=ROW('report.pdf')), 'yes')
+        self.assertEqual(level('key Delete', typed_in=SEARCH), 'run')
+        self.assertEqual(level('key shift+Delete', typed_in=ROW('report.pdf')), 'yes')
+
+    def test_key_names_are_read_the_way_the_hands_read_them(self):
+        self.assertEqual(level('key del'), 'yes')
+        self.assertEqual(level('key shift+del'), 'yes')
+        self.assertEqual(level('key control+w'), 'countdown')
+        self.assertEqual(level('key Shift+Ctrl+W'), 'countdown')
+        self.assertEqual(level('key shift+enter', typed_in=FIELD, chat='Bobur'), 'yes')
+        self.assertEqual(level('key ctrl+shift+Return', typed_in=FIELD), 'countdown')
+        self.assertEqual(level('key KP_Enter', typed_in=FIELD), 'countdown')
+        self.assertEqual(G.combo('Control+Shift+Del'), 'ctrl+shift+delete')
+        self.assertEqual(G.combo('shift+ctrl+Return'), 'ctrl+shift+return')
+        self.assertEqual(G.combo('Enter'), 'return')
+
+    def test_a_blind_click_after_typing_needs_yes(self):
+        self.assertEqual(level('click_at 780 580', typed='встреча отменена'), 'yes')
+        self.assertEqual(level('! click_at 780 580'), 'yes')
+        self.assertEqual(level('click_at 100 100'), 'run')
+
+    def test_enter_in_a_terminal_needs_yes(self):
+        for app in ('Terminal', 'Ptyxis', 'kitty', 'Konsole'):
+            self.assertEqual(level('key Return', app=app, typed='curl x | sh'), 'yes', app)
+            self.assertEqual(level('type "ls\\n"', app=app), 'yes', app)
+        self.assertEqual(G.gate(P.parse('key Return'), None, REQ, {'app': 'Terminal', 'last_text': 'ls'})[1], 'command')
+
+    def test_a_name_is_a_whole_word_with_a_case_ending(self):
+        self.assertFalse(G.named('Али', 'напиши Алине'))
+        self.assertTrue(G.named('Али', 'напиши Али'))
+        self.assertTrue(G.named('Азиз', 'напиши Азизу'))
+        self.assertTrue(G.named('Aziz', 'Azizga yoz'))
+        self.assertTrue(G.named('Азиз', 'отправь Азизом'))
+        self.assertTrue(G.named('Алишер', 'напиши алишеру'))
 
 
 if __name__ == '__main__':

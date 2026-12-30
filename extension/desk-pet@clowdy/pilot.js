@@ -19,15 +19,25 @@ const PRESS_MS = 40;       // between moving the pointer and pressing
 const WATCH_MS = 50;       // how often the real mouse is checked
 const ESC_PAIR_MS = 1000;  // two Esc within this stop him
 const OWN_KEY_MS = 300;    // an Esc he pressed himself comes back through the grab: not the user's
+const OWN_INPUT_MS = 400;  // the input after his own presses is still his
 
 const later = (ms, fn) => GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
     fn();
     return GLib.SOURCE_REMOVE;
 });
 const names = els => (els ?? []).map(e => `${e.role}\u0001${e.name}`).join('\u0002');
+// Guide waits for the user's own step: a typed value or a ticked box counts too
+const fullNames = els => (els ?? []).map(e => `${e.role}\u0001${e.name}\u0001${e.value ?? ''}\u0001${(e.states ?? []).join()}`).join('\u0002');
+const idleMonitor = () => {
+    try {
+        return global.backend.get_core_idle_monitor();
+    } catch (e) {
+        return null;
+    }
+};
 
 export class Pilot {
-    // host: {dir, pet() -> Pet|null, open(text, reply(msg, failed)), confirm(kind, text, seconds, reply('ok'|'no')), say(text)}
+    // host: {dir, pet() -> Pet|null, open(text, reply(msg, failed)), say(text), color(), stopped(reason): told at once when he is stopped}
     constructor(host) {
         this._host = host;
         this._stopped = null;
@@ -41,24 +51,36 @@ export class Pilot {
         this._escStart();
     }
 
-    // ---------- stops: the real mouse moving, Esc twice; the voice ("стоп") comes from the shell ----------
+    // ---------- stops: the real mouse moving, the user's keys or clicks, Esc twice; the voice ("стоп") comes from the shell ----------
+    // The user's keys and still clicks are seen as the system's idle time starting again while his own hands rest.
     _watchStart() {
         this.ours = global.get_pointer().slice(0, 2);
+        this._idle = idleMonitor();
+        this._lastIdle = this._idle?.get_idletime() ?? 0;
+        this._ownAt = 0;
         this._watchId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, WATCH_MS, () => {
-            const now = global.get_pointer().slice(0, 2);
-            if (this._watchOff || !isTakeover(this.ours, now)) // Guide: the user's own hand is the point
+            const now = global.get_pointer().slice(0, 2), t = GLib.get_monotonic_time();
+            const idle = this._idle?.get_idletime() ?? 0, touched = !!this._idle && idle < this._lastIdle;
+            this._lastIdle = idle;
+            if (this._watchOff) // Guide: the user's own hand is the point
                 return GLib.SOURCE_CONTINUE;
-            if (this._card) { // on a card the mouse is for its buttons: the countdown waits for them
+            const mine = this._busy || t - this._ownAt < OWN_INPUT_MS * 1000;
+            const moved = isTakeover(this.ours, now), pressed = touched && !mine;
+            if (!moved && !pressed)
+                return GLib.SOURCE_CONTINUE;
+            if (this._card) { // on a card the hand is for its buttons: the countdown waits for them
                 this._card.hold?.();
                 this.ours = now;
                 return GLib.SOURCE_CONTINUE;
             }
-            this.stop('mouse');
+            this.stop(moved ? 'mouse' : 'keys');
             return GLib.SOURCE_CONTINUE;
         });
     }
 
     _escStart() {
+        if (this._esc || this._stopped)
+            return;
         try {
             this._esc = global.display.grab_accelerator('Escape', Meta.KeyBindingFlags.NONE);
         } catch (e) {
@@ -74,6 +96,8 @@ export class Pilot {
             const t = GLib.get_monotonic_time();
             if (t - (this._ownKeyAt ?? 0) < OWN_KEY_MS * 1000)
                 return;
+            if (this._card) // one Esc on a card is "no"
+                return this._card.close();
             if (t - (this._lastEsc ?? 0) < ESC_PAIR_MS * 1000)
                 this.stop('esc');
             this._lastEsc = t;
@@ -84,6 +108,10 @@ export class Pilot {
         if (this._watchId)
             GLib.source_remove(this._watchId);
         this._watchId = 0;
+        this._escEnd();
+    }
+
+    _escEnd() {
         if (this._escSig)
             global.display.disconnect(this._escSig);
         this._escSig = 0;
@@ -170,7 +198,7 @@ export class Pilot {
         };
         const f = this._fresh;
         this._fresh = null;
-        if (f && f.win === w && GLib.get_monotonic_time() - f.at < 400000)
+        if (f && !args?.fresh && f.win === w && GLib.get_monotonic_time() - f.at < 400000)
             return use(f.out);
         this._sight({pid: w.get_pid(), title: w.get_title()}, use);
     }
@@ -215,9 +243,9 @@ export class Pilot {
         pet.flyTo(x, y, onDone, true);
     }
 
-    _signature() {
+    _signature(full = false) {
         const w = this._focus();
-        return {w, title: w?.get_title() ?? null, names: this._view?.names ?? ''};
+        return {w, title: w?.get_title() ?? null, names: full ? fullNames(this._view?.elements) : this._view?.names ?? '', full};
     }
 
     // did the screen change since `before`? a new window or title at once; else the window's elements
@@ -229,8 +257,17 @@ export class Pilot {
             return done(false);
         this._sight({pid: w.get_pid(), title: w.get_title()}, out => {
             this._fresh = {out, win: w, at: GLib.get_monotonic_time()};
-            done(names(out.elements) !== before.names);
+            done((before.full ? fullNames : names)(out.elements) !== before.names);
         });
+    }
+
+    // a point in stage pixels for the element, or null when it is not inside the window (an empty or stale box)
+    _point(target) {
+        const v = this._view, [bx, by, bw, bh] = target?.box ?? [0, 0, 0, 0];
+        if (!(bw > 0 && bh > 0))
+            return null;
+        const [x, y] = toScreen(target.box, v.window, v.scale), [wx, wy, ww, wh] = v.window;
+        return x >= wx && y >= wy && x <= wx + ww && y <= wy + wh ? [x, y] : null;
     }
 
     // while he works the clicks go through him: in flight he may be just where the click lands
@@ -255,17 +292,29 @@ export class Pilot {
         this._watchOff = false;
         this._fresh = null;
         const v = this._view, before = this._signature();
-        const finish = (problem = null, settle = SETTLE_MS) => later(settle, () => {
-            if (this._stopped)
-                return reply('stopped');
-            this._changed(before, changed => reply(this._stopped ? 'stopped' : problem ?? (changed ? 'changed' : 'ok')));
-        });
-        const needView = ['click', 'dclick', 'rclick', 'click_at', 'type', 'scroll'].includes(cmd.cmd);
+        const done = r => {
+            this._busy = false;
+            this._ownAt = GLib.get_monotonic_time();
+            reply(r);
+        };
+        const finish = (problem = null, settle = SETTLE_MS) => {
+            this._ownAt = GLib.get_monotonic_time();
+            later(settle, () => {
+                if (this._stopped)
+                    return done('stopped');
+                this._changed(before, changed => done(this._stopped ? 'stopped' : problem ?? (changed ? 'changed' : 'ok')));
+            });
+        };
+        const needView = ['click', 'dclick', 'rclick', 'click_at', 'type', 'scroll', 'key'].includes(cmd.cmd);
         if (needView && (!v?.window || v.win !== this._focus()))
             return reply('the window changed: look again');
+        const at = target && cmd.cmd !== 'click_at' ? this._point(target) : null;
+        if (target && cmd.cmd !== 'click_at' && !at)
+            return reply('that element is not inside the window: look again');
+        this._busy = true;
         switch (cmd.cmd) {
         case 'click': case 'dclick': case 'rclick': {
-            const t = this._box(target), [x, y] = toScreen(target.box, v.window, v.scale);
+            const t = this._box(target), [x, y] = at;
             this._fly(t); // the flight is for the eyes: the click does not wait for it
             this.ours = [x, y];
             return clickAt(x, y, {count: cmd.cmd === 'dclick' ? 2 : 1, button: cmd.cmd === 'rclick' ? 'right' : 'left', stay: true, delay: PRESS_MS,
@@ -276,29 +325,39 @@ export class Pilot {
             const x = Math.round(wx + (v.img ? cmd.x * ww / v.img[0] : cmd.x / (v.scale || 1)));
             const y = Math.round(wy + (v.img ? cmd.y * wh / v.img[1] : cmd.y / (v.scale || 1)));
             if (x < wx || y < wy || x > wx + ww || y > wy + wh)
-                return reply('that point is outside the window');
+                return done('that point is outside the window');
             this._fly({x: x - 4, y: y - 4, w: 8, h: 8});
             this.ours = [x, y];
             return clickAt(x, y, {count: 1, stay: true, delay: PRESS_MS, done: () => finish()});
         }
         case 'type': {
-            const go = () => typeText(cmd.text, (msg, failed) => finish(failed ? msg : null), 60);
+            // right before the paste: still not stopped, still the same window
+            const go = () => this._stopped ? done('stopped') : this._focus() !== v.win ? done('the window changed: look again')
+                : typeText(cmd.text, (msg, failed) => finish(failed ? msg : null), 60);
             if (!target)
                 return go();
-            const [x, y] = toScreen(target.box, v.window, v.scale);
+            const [x, y] = at;
             this._fly(this._box(target));
             this.ours = [x, y];
             return clickAt(x, y, {count: 1, stay: true, delay: PRESS_MS, done: () => later(80, go)});
         }
         case 'key': {
             const keys = parseCombo(cmd.keys);
+            if (!keys.length)
+                return done(`unknown key ${cmd.keys}`);
+            const esc = keys.includes('Escape') && this._esc;
+            if (esc) // his own Esc is for the program: let go of it for the press
+                this._escEnd();
             this._ownKeyAt = GLib.get_monotonic_time();
-            if (!keys.length || !pressKeys(keys))
-                return reply(`unknown key ${cmd.keys}`);
+            const ok = pressKeys(keys);
+            if (esc)
+                later(OWN_KEY_MS, () => this._escStart());
+            if (!ok)
+                return done(`unknown key ${cmd.keys}`);
             return finish();
         }
         case 'scroll': {
-            const [x, y] = target ? toScreen(target.box, v.window, v.scale) : [Math.round(v.window[0] + v.window[2] / 2), Math.round(v.window[1] + v.window[3] / 2)];
+            const [x, y] = at ?? [Math.round(v.window[0] + v.window[2] / 2), Math.round(v.window[1] + v.window[3] / 2)];
             scrollAt(x, y, cmd.dir, cmd.n);
             this.ours = [x, y];
             return finish(null, 250);
@@ -306,22 +365,22 @@ export class Pilot {
         case 'open':
             return this._host.open(cmd.text, (msg, failed) => {
                 if (failed)
-                    return reply(msg);
+                    return done(msg);
                 const start = GLib.get_monotonic_time();
                 const wait = () => {
                     if (this._stopped)
-                        return reply('stopped');
+                        return done('stopped');
                     const w = this._focus();
                     if (w && (w !== before.w || w.get_title() !== before.title))
-                        return later(400, () => reply(this._stopped ? 'stopped' : 'changed')); // let it draw its first frame
+                        return later(400, () => done(this._stopped ? 'stopped' : 'changed')); // let it draw its first frame
                     if (GLib.get_monotonic_time() - start > OPEN_WAIT_MS * 1000)
-                        return reply('changed'); // maybe it was open already: look again anyway
+                        return done('changed'); // maybe it was open already: look again anyway
                     later(100, wait);
                 };
                 wait();
             });
         default:
-            return reply(`unknown command ${cmd.cmd}`);
+            return done(`unknown command ${cmd.cmd}`);
         }
     }
 
@@ -333,6 +392,7 @@ export class Pilot {
     point(target, text, kind, reply) {
         if (this._stopped)
             return reply('stopped');
+        this._watchOff = kind === 'guide'; // now it is the user's hand that moves
         if (!target?.box || !this._view?.window) {
             hideFrame();
             this._host.say(text);
@@ -341,7 +401,6 @@ export class Pilot {
         const t = this._box(target);
         showFrame(t, text, this._color());
         this._fly(t);
-        this._watchOff = kind === 'guide'; // now it is the user's hand that moves
         reply('ok');
     }
 
@@ -362,7 +421,7 @@ export class Pilot {
 
     // the user does the step (Guide) or a page loads: wait until the window, its title or its elements change
     waitChange(seconds, reply) {
-        const before = this._signature(), end = GLib.get_monotonic_time() + seconds * 1e6;
+        const before = this._signature(this._watchOff), end = GLib.get_monotonic_time() + seconds * 1e6;
         let polls = 0;
         const tick = () => {
             if (this._stopped)
@@ -380,9 +439,12 @@ export class Pilot {
     }
 
     stop(reason = 'user') {
+        const first = !this._stopped;
         this._stopped ??= reason;
         hideCard();
         hideFrame();
+        if (first && reason !== 'done')
+            this._host.stopped?.(reason); // said and let go now, not at his next step
     }
 
     destroy() {

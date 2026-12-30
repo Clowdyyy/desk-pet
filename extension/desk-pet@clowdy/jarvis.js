@@ -391,6 +391,7 @@ export class Jarvis {
             pet: () => this._host.pet(),
             open: (t, done) => this._toolCall(/^[a-z]+:\/\/|^[\w-]+(\.[\w-]+)+(\/|$)/i.test(t) ? 'open_url' : 'open_app', {name: t, url: t}, done),
             color: () => `#${glowColor(this._host.settings.tint).toString(16).padStart(6, '0')}`,
+            stopped: () => this._session?.stopNow({ok: true, say: tr('Остановился', 'Stopped', "To'xtadim")}),
             say: t => {
                 const pet = this._host.pet();
                 if (pet && t)

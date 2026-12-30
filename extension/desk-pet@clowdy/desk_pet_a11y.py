@@ -35,11 +35,20 @@ def _out(run, argv):
 
 
 def _toolkit(run):
-    return _out(run, ['gsettings', 'get', *GS]) == 'true'
+    """True, False, or None when it could not be read."""
+    out = _out(run, ['gsettings', 'get', *GS])
+    return {'true': True, 'false': False}.get(out)
 
 
 def _bus(run):
-    return 'true' in _out(run, [*BUS, 'org.freedesktop.DBus.Properties.Get', 'org.a11y.Status', 'IsEnabled'])
+    out = _out(run, [*BUS, 'org.freedesktop.DBus.Properties.Get', 'org.a11y.Status', 'IsEnabled'])
+    return True if 'true' in out else False if 'false' in out else None
+
+
+def _helper_in_use(run):
+    """A screen reader or the screen keyboard: someone relies on accessibility now. Not readable counts as in use."""
+    outs = [_out(run, ['gsettings', 'get', 'org.gnome.desktop.a11y.applications', k]) for k in ('screen-reader-enabled', 'screen-keyboard-enabled')]
+    return any(o != 'false' for o in outs)
 
 
 def _set_toolkit(run, on):
@@ -59,19 +68,22 @@ def _read(record):
 
 def status(run=subprocess.run, home=Path.home(), environ=os.environ):
     env_file, _ = _paths(home, environ)
-    reading = _toolkit(run) or _bus(run)
+    reading = bool(_toolkit(run) or _bus(run))
     return {'reading': reading, 'needs_login': env_file.exists() and environ.get('QT_ACCESSIBILITY') != '1'}
 
 
 def on(run=subprocess.run, home=Path.home(), environ=os.environ):
     env_file, record = _paths(home, environ)
     done = _read(record)  # switched on before by us: still ours to put back
-    if not _toolkit(run):
+    toolkit, bus = _toolkit(run), _bus(run)
+    if toolkit is not True:
         _set_toolkit(run, True)
-        done['toolkit'] = True
-    if not _bus(run):
+        if toolkit is False:  # not read: it may have been on, so it is not ours to switch off later
+            done['toolkit'] = True
+    if bus is not True:
         _set_bus(run, True)
-        done['bus'] = True
+        if bus is False:
+            done['bus'] = True
     if environ.get('QT_ACCESSIBILITY') != '1' and not env_file.exists():
         env_file.parent.mkdir(parents=True, exist_ok=True)
         env_file.write_text(ENV_LINE)
@@ -85,9 +97,10 @@ def on(run=subprocess.run, home=Path.home(), environ=os.environ):
 def off(run=subprocess.run, home=Path.home(), environ=os.environ):
     env_file, record = _paths(home, environ)
     done = _read(record)
-    if done.get('toolkit'):
+    keep = (done.get('toolkit') or done.get('bus')) and _helper_in_use(run)  # switching off now would silence their reader
+    if done.get('toolkit') and not keep:
         _set_toolkit(run, False)
-    if done.get('bus'):
+    if done.get('bus') and not keep:
         _set_bus(run, False)
     try:
         if done.get('env') and env_file.read_text() == ENV_LINE:  # a file the user has added to is theirs now

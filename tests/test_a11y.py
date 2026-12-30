@@ -11,13 +11,17 @@ import desk_pet_a11y as Y  # noqa: E402
 
 class FakeSystem:
     """gsettings and the accessibility bus, as the commands see them."""
-    def __init__(self, toolkit=False, bus=False):
-        self.toolkit, self.bus, self.calls = toolkit, bus, []
+    def __init__(self, toolkit=False, bus=False, reader=False, broken=False):
+        self.toolkit, self.bus, self.reader, self.broken, self.calls = toolkit, bus, reader, broken, []
 
     def __call__(self, argv, **kw):
         self.calls.append(argv)
         out = ''
-        if argv[:2] == ['gsettings', 'get']:
+        if self.broken and argv[:2] == ['gsettings', 'get']:
+            return type('R', (), {'returncode': 1, 'stdout': '', 'stderr': 'no dconf'})()
+        if argv[:2] == ['gsettings', 'get'] and argv[2] == 'org.gnome.desktop.a11y.applications':
+            out = 'true' if self.reader else 'false'
+        elif argv[:2] == ['gsettings', 'get']:
             out = 'true' if self.toolkit else 'false'
         elif argv[:2] == ['gsettings', 'set']:
             self.toolkit = argv[-1] == 'true'
@@ -38,6 +42,19 @@ class A11y(unittest.TestCase):
         self.home = Path(tmp.name)
         self.env_file = self.home / '.config/environment.d/50-desk-pet-a11y.conf'
         self.record = self.home / '.local/share/desk-pet/a11y.json'
+
+    def test_a_failed_reading_is_not_taken_for_off(self):
+        sys_ = FakeSystem(toolkit=True, broken=True)
+        Y.on(run=sys_, home=self.home, environ={})
+        self.assertNotIn('toolkit', json.loads(self.record.read_text()))  # it may have been the user's: never ours to switch off
+
+    def test_off_leaves_it_on_for_a_screen_reader_or_keyboard_in_use(self):
+        sys_ = FakeSystem()
+        Y.on(run=sys_, home=self.home, environ={})
+        sys_.reader = True  # the user started Orca or the screen keyboard since
+        Y.off(run=sys_, home=self.home, environ={})
+        self.assertTrue(sys_.toolkit and sys_.bus)
+        self.assertFalse(self.record.exists())
 
     def test_on_changes_and_records_only_what_was_off(self):
         sys_ = FakeSystem(toolkit=True, bus=False)

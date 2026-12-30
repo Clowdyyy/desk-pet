@@ -154,6 +154,9 @@ function resize(w, full) {
 let _kbd = null;
 const TERMINALS = /terminal|ptyxis|kitty|alacritty|konsole|tilix|wezterm|foot|xterm|ghostty/i;
 
+// the user's own clipboard while we paste, and the timer that gives it back: several typings in a row keep the first one's
+let _clipBack = null;
+
 // done(message, failed)
 export function typeText(text, done, wait = 350) {
     // wait a moment: our input box has to give the keyboard back to the window first
@@ -164,7 +167,10 @@ export function typeText(text, done, wait = 350) {
             return GLib.SOURCE_REMOVE;
         }
         const cb = St.Clipboard.get_default();
-        cb.get_text(St.ClipboardType.CLIPBOARD, (c, old) => {
+        cb.get_text(St.ClipboardType.CLIPBOARD, (c, current) => {
+            const old = _clipBack ? _clipBack.old : current; // still ours from the last typing: the user's is the saved one
+            if (_clipBack)
+                GLib.source_remove(_clipBack.id);
             const terminal = TERMINALS.test(`${w.get_wm_class() ?? ''} ${appOf(w)?.get_id() ?? ''}`);
             // in a terminal a line break would run the text as a command: pressing Enter is up to the user
             cb.set_text(St.ClipboardType.CLIPBOARD, terminal ? text.replace(/[\x00-\x1f\x7f]+/g, ' ').trim() : text);
@@ -174,11 +180,12 @@ export function typeText(text, done, wait = 350) {
             keys.forEach(k => _kbd.notify_keyval(t, k, Clutter.KeyState.PRESSED));
             [...keys].reverse().forEach(k => _kbd.notify_keyval(t + 1000, k, Clutter.KeyState.RELEASED));
             // give the old clipboard back once the app has pasted
-            GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1500, () => {
+            _clipBack = {old, id: GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1500, () => {
+                _clipBack = null;
                 if (old !== null)
                     cb.set_text(St.ClipboardType.CLIPBOARD, old);
                 return GLib.SOURCE_REMOVE;
-            });
+            })};
             done(tr(`Напечатал в ${appOf(w)?.get_name() ?? 'окно'}`, `Typed into ${appOf(w)?.get_name() ?? 'the window'}`, `${appOf(w)?.get_name() ?? 'oyna'}ga yozdim`));
         });
         return GLib.SOURCE_REMOVE;

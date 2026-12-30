@@ -76,6 +76,28 @@ async function main() {
         const out = await new Promise(r => speed.communicate_utf8_async(null, null, (pr, res) => r(pr.communicate_utf8_finish(res)[1] ?? '')));
         log(`speed ${out.trim()}`);
     }
+    { // his own Esc reaches the program; two typings in a row give the user's clipboard back; an element outside the window is not clicked
+        const k = events().length;
+        await act({cmd: 'key', keys: 'Escape'}, null);
+        await sleep(200);
+        log(`${events().slice(k).some(e => e.event === 'key' && e.target === 'Escape') ? 'PASS' : 'FAIL'} his own Esc reaches the program`);
+        const St = (await import('gi://St')).default;
+        const cb = St.Clipboard.get_default();
+        cb.set_text(St.ClipboardType.CLIPBOARD, 'the user\'s own');
+        await sleep(100);
+        v = await look(false);
+        const f = el('Message');
+        await act({cmd: 'type', id: f.id, text: 'один'}, f);
+        await act({cmd: 'type', id: null, text: ' два'}, null);
+        await sleep(2200);
+        const clip = await new Promise(r => cb.get_text(St.ClipboardType.CLIPBOARD, (c, t) => r(t)));
+        log(`${clip === 'the user\'s own' ? 'PASS' : 'FAIL'} the clipboard comes back after two typings (${JSON.stringify(clip)})`);
+        v = await look(false);
+        const far = {...el('Bobur'), box: [12, 900, 676, 22]}, n = events().filter(e => e.event === 'press').length;
+        const [r2] = await act({cmd: 'click', id: far.id}, far);
+        await sleep(200);
+        log(`${events().filter(e => e.event === 'press').length === n && r2 !== 'ok' && r2 !== 'changed' ? 'PASS' : 'FAIL'} an element outside the window is not clicked (${r2})`);
+    }
     const before = events().length;
     p.stop('user');
     [res] = await act({cmd: 'click', id: send.id}, send);

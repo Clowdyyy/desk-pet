@@ -92,7 +92,7 @@ async function main() {
     const framed = await until(() => !!UI.currentFrame(), 15000);
     check('guide frames the place', framed, UI.currentCaption()?.text ?? '');
     await sleep(800);
-    check('guide presses nothing', events().slice(n1).filter(e => e.event !== 'press' && e.event !== 'focus').length === 0, JSON.stringify(events().slice(n1)));
+    check('guide presses nothing', events().slice(n1).filter(e => !['press', 'focus', 'key'].includes(e.event)).length === 0, JSON.stringify(events().slice(n1)));
     key(Clutter.KEY_Escape);
     await sleep(200);
     key(Clutter.KEY_Escape);
@@ -109,7 +109,7 @@ async function main() {
     check('preview shows the plan', planned && plan.includes('1.') && plan.includes('3.'), plan.replace(/\n/g, ' / '));
     UI.currentCard()?.buttons?.no?.emit('clicked', 1);
     await sleep(1500);
-    check('preview "no" does nothing', events().slice(n2).filter(e => e.event !== 'press' && e.event !== 'focus').length === 0);
+    check('preview "no" does nothing', events().slice(n2).filter(e => !['press', 'focus', 'key'].includes(e.event)).length === 0);
     log(`requests to the AI: ${GLib.file_test(`${FAKE}.log`, GLib.FileTest.EXISTS) ? new TextDecoder().decode(GLib.file_get_contents(`${FAKE}.log`)[1]).trim().split('\n').length : 0}`);
 }
 

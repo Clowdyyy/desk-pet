@@ -85,5 +85,21 @@ class Sight(unittest.TestCase):
         self.assertEqual(S.describe(els), '1 button "Отправить" [focused]\n2 entry "Message" = "привет"')
 
 
+
+class Pick(unittest.TestCase):
+    """Which program's frame is the focused window (final review I11)."""
+    APPS = [(10, 'Files', [('Home', True)]), (77, 'telegram-desktop', [('Telegram', False)]), (55, 'Text Editor', [('notes', False)])]
+
+    def test_by_process_id_and_title(self):
+        self.assertEqual(S.pick(self.APPS, 77, 'Telegram'), (1, 0))
+
+    def test_a_sandboxed_program_is_found_by_its_exact_title(self):
+        self.assertEqual(S.pick(self.APPS, 4242, 'Telegram'), (1, 0))  # behind Flatpak the bus shows another process id
+
+    def test_nothing_that_only_looks_alike(self):
+        self.assertEqual(S.pick(self.APPS, 4242, 'Telegra'), (None, None))
+        self.assertEqual(S.pick(self.APPS, 4242, ''), (None, None))
+
+
 if __name__ == '__main__':
     unittest.main()

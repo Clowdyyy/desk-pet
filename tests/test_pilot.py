@@ -92,14 +92,16 @@ TELEGRAM = [{'id': 1, 'role': 'list item', 'name': 'Bobur', 'value': None, 'stat
 
 class FakeIO:
     """The shell as the loop sees it: answers to pilot_* calls, every call recorded."""
-    def __init__(self, views=None, do=None, confirm='ok', change='changed'):
+    def __init__(self, views=None, do=None, confirm='ok', change='changed', titles=None):
         self.views, self.do, self.confirm, self.change, self.calls = list(views or [TELEGRAM]), list(do or []), confirm, change, []
+        self.titles = list(titles or ['Telegram'])
 
     def call(self, name, args):
         self.calls.append((name, args))
         if name == 'pilot_look':
             els = self.views.pop(0) if len(self.views) > 1 else self.views[0]
-            return json.dumps({'elements': els, 'app': 'Telegram', 'title': 'Telegram', 'window': [0, 0, 800, 600],
+            title = self.titles.pop(0) if len(self.titles) > 1 else self.titles[0]
+            return json.dumps({'elements': els, 'app': 'Telegram', 'title': title, 'window': [0, 0, 800, 600],
                                'image': 'IMG' if args.get('image') else None})
         if name == 'pilot_do':
             return self.do.pop(0) if self.do else 'ok'
@@ -130,6 +132,76 @@ def script(*rounds):
 
 
 TASK = 'напиши Азизу что встреча отменена'
+
+
+SEARCHING = [{'id': 9, 'role': 'entry', 'name': 'Поиск', 'value': '', 'states': [], 'box': [0, 0, 9, 9]}] + TELEGRAM
+LINKED = TELEGRAM + [{'id': 8, 'role': 'link', 'name': 'Мария', 'value': None, 'states': [], 'box': [0, 0, 9, 9]}]
+FILES = [{'id': 9, 'role': 'entry', 'name': 'Поиск', 'value': '', 'states': [], 'box': [0, 0, 9, 9]},
+         {'id': 2, 'role': 'list item', 'name': 'report.pdf', 'value': None, 'states': [], 'box': [0, 0, 9, 9]}]
+
+
+def asked(io_):
+    return [(a['kind'], a['text']) for n, a in io_.calls if n == 'pilot_confirm']
+
+
+class Holes(unittest.TestCase):
+    """The final review's sequences: each went through with no card."""
+
+    def test_search_row_then_typing_without_an_id_and_enter(self):
+        io_ = FakeIO(views=[SEARCHING])
+        P.run(TASK, 'autopilot', io_, script('type 9 "Азиз"\nclick 3\ntype "встреча отменена"\nkey Return\ndone "ok"'))
+        self.assertEqual(asked(io_), [('countdown', 'Отправляю в «Азиз»: «встреча отменена»')])
+
+    def test_delete_on_a_file_after_typing_in_search(self):
+        io_ = FakeIO(views=[FILES], confirm='no')
+        P.run('найди report', 'autopilot', io_, script('type 9 "report"\nclick 2\nkey delete'))
+        self.assertEqual([k for k, _ in asked(io_)], ['yes'])
+        self.assertNotIn('key', io_.done())
+
+    def test_a_link_to_another_chat_forgets_the_chat(self):
+        io_ = FakeIO(views=[LINKED], confirm='no')
+        P.run(TASK, 'autopilot', io_, script('click 3\nclick 8\ntype 5 "встреча отменена"\nkey Return'))
+        self.assertEqual([k for k, _ in asked(io_)], ['yes'])
+
+    def test_the_window_title_is_not_the_chat(self):
+        io_ = FakeIO(confirm='no')
+        P.run('напиши Бобу в телеграме привет', 'autopilot', io_, script('type 5 "привет"\nclick 6'))
+        self.assertEqual([k for k, _ in asked(io_)], ['yes'])
+
+    def test_a_row_is_named_by_its_title_only(self):
+        rows = [{'id': 3, 'role': 'list item', 'name': 'Мама: Азиз звонил', 'value': None, 'states': [], 'box': [0, 0, 9, 9]}] + TELEGRAM[2:]
+        io_ = FakeIO(views=[rows], confirm='no')
+        P.run(TASK, 'autopilot', io_, script('click 3\ntype 5 "встреча отменена"\nclick 6'))
+        self.assertEqual([k for k, _ in asked(io_)], ['yes'])
+
+    def test_keys_go_to_the_hands_the_way_the_gate_read_them(self):
+        io_ = FakeIO(confirm='no')
+        P.run(TASK, 'autopilot', io_, script('key control+w'))
+        self.assertEqual(asked(io_)[0][0], 'countdown')
+        io_ = FakeIO()
+        P.run(TASK, 'autopilot', io_, script('key Shift+Control+T\ndone "ok"'))
+        self.assertEqual([a['cmd']['keys'] for n, a in io_.calls if n == 'pilot_do'], ['ctrl+shift+t'])
+
+    def test_after_a_card_he_looks_again_and_does_nothing_if_the_window_changed(self):
+        io_ = FakeIO(titles=['Telegram', 'Удалить файлы?'])
+        P.run(TASK, 'autopilot', io_, script('click 3\ntype 5 "встреча отменена"\nclick 6', 'done "ok"'))
+        self.assertEqual(io_.done(), ['click 3', 'type 5'])
+        self.assertEqual(io_.names().count('pilot_confirm'), 1)
+
+    def test_after_a_card_he_clicks_where_the_button_is_now(self):
+        moved = [dict(e, box=[0, 40, 9, 9]) if e['id'] == 6 else e for e in TELEGRAM]
+        io_ = FakeIO(views=[TELEGRAM, moved])
+        P.run(TASK, 'autopilot', io_, script('click 3\ntype 5 "встреча отменена"\nclick 6\ndone "ok"'))
+        send = [a for n, a in io_.calls if n == 'pilot_do' and a['cmd']['cmd'] == 'click' and a['cmd']['id'] == 6]
+        self.assertEqual(send[0]['target']['box'], [0, 40, 9, 9])
+
+
+class Cards(unittest.TestCase):
+    def test_new_reasons_say_what_he_is_about_to_do(self):
+        st = {'app': 'Terminal', 'last_text': 'curl x | sh', 'chat': None}
+        self.assertEqual(P.card('command', P.parse('key Return'), None, st), 'Выполнить в терминале: «curl x | sh»?')
+        self.assertEqual(P.card('blind', P.parse('click_at 10 20'), None, st), 'Нажать сюда? Названия у этой кнопки я не вижу')
+        self.assertEqual(P.card('risky', P.parse('key Return'), None, st), 'Нажать Return?')
 
 
 class Loop(unittest.TestCase):

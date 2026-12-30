@@ -79,7 +79,8 @@ async function stops(Pilot, UI) {
     userKbd = seat().create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
     await sleep(300); // new devices lose their first events
     userMove(500, 500);
-    const make = () => new Pilot({dir: PET, pet: () => null, open: (t, d) => d('ok'), say: () => {}});
+    let heard = null;
+    const make = () => new Pilot({dir: PET, pet: () => null, open: (t, d) => d('ok'), say: () => {}, stopped: r => heard ??= r});
     const startsAt = async () => {
         userMove(500, 500);
         await sleep(100);
@@ -95,11 +96,19 @@ async function stops(Pilot, UI) {
     while (!p.stopped && GLib.get_monotonic_time() - t0 < 1e6)
         await sleep(10);
     check('the mouse stops him', p.stopped === 'mouse', `${Math.round((GLib.get_monotonic_time() - t0) / 1000)} ms`);
+    check('the stop is told at once, not at his next step', heard === 'mouse', `${heard}`);
     const after = await new Promise(r => p.act({cmd: 'key', keys: 'ctrl+a'}, null, r));
     check('nothing after the mouse', after === 'stopped');
     p.destroy();
 
     p = await startsAt();
+    userKey(Clutter.KEY_Escape);
+    await sleep(300);
+    check('one Esc of the user stops him too: it is the keyboard taken', p.stopped === 'keys', `${p.stopped}`);
+    p.destroy();
+
+    p = await startsAt();
+    p._idle = null; // where the system's idle time cannot be read, Esc twice is what stops him
     userKey(Clutter.KEY_Escape);
     await sleep(300);
     check('one Esc does not stop', !p.stopped);
@@ -131,6 +140,35 @@ async function stops(Pilot, UI) {
     UI.currentCard()?.buttons?.cancel?.emit('clicked', 1);
     await sleep(200);
     check('held countdown answers with its buttons', answer === 'no');
+    p.destroy();
+
+    // one Esc on a card means no; the user's keyboard or a click without moving stops him; a hint with no element waits for the user's hand
+    p = await startsAt();
+    answer = null;
+    p.confirm('countdown', 'Отправлю Азизу: «встреча отменена»', 5, r => answer = r);
+    await sleep(400);
+    userKey(Clutter.KEY_Escape);
+    await sleep(200);
+    check('one Esc on a countdown is no', answer === 'no' && !UI.currentCard(), `${answer}`);
+    p.destroy();
+    p = await startsAt();
+    await sleep(300);
+    userKey(Clutter.KEY_a);
+    await sleep(200);
+    check('the user typing stops him', p.stopped === 'keys', `${p.stopped}`);
+    p.destroy();
+    p = await startsAt();
+    await sleep(300);
+    userPtr.notify_button(GLib.get_monotonic_time(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.PRESSED);
+    userPtr.notify_button(GLib.get_monotonic_time() + 1000, Clutter.BUTTON_PRIMARY, Clutter.ButtonState.RELEASED);
+    await sleep(200);
+    check('a click without moving stops him', p.stopped === 'keys', `${p.stopped}`);
+    p.destroy();
+    p = await startsAt();
+    await new Promise(r => p.point(null, 'Открой Телеграм', 'guide', r));
+    userMove(800, 300);
+    await sleep(300);
+    check('a hint with no element: the user\'s hand does not stop him', !p.stopped, `${p.stopped}`);
     p.destroy();
 }
 

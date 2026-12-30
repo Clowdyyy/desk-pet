@@ -100,28 +100,44 @@ def describe(elements):
     return '\n'.join(out)
 
 
+def pick(apps, pid, title):
+    """apps: [(process id, app name, [(frame title, active), ...]), ...] -> (app index, frame index) or (None, None).
+    That program's frame with that title, else its active (or first) frame; a program whose process id the bus hides
+    (a Flatpak sandbox) only by the exact title."""
+    best, by_title = (None, None), (None, None)
+    for i, (apid, _name, frames) in enumerate(apps):
+        mine = not pid or apid == pid
+        for j, (name, active) in enumerate(frames):
+            if title and name == title:
+                if mine:
+                    return i, j
+                if by_title[0] is None:
+                    by_title = (i, j)
+            if not mine:
+                continue
+            on = active() if callable(active) else active  # asked only of that program's frames: each is a trip over the bus
+            if (pid and (on or best[0] is None)) or (not pid and on):
+                best = (i, j)
+    return best if best[0] is not None else by_title
+
+
 def window(pid=None, title=''):
     """The frame of that program (by process id) with that title, else its active frame -> (app name, frame) or (None, None)."""
     import gi
     gi.require_version('Atspi', '2.0')
     from gi.repository import Atspi
     desk = Atspi.get_desktop(0)
-    best = (None, None)
+    apps, nodes = [], []
     for i in range(desk.get_child_count()):
-        app = desk.get_child_at_index(i)
         try:
-            if pid and app.get_process_id() != pid:
-                continue
-            for j in range(app.get_child_count()):
-                f = app.get_child_at_index(j)
-                name = f.get_name() or ''
-                if title and name == title:
-                    return app.get_name(), f
-                if 'active' in states(f) or (pid and best[1] is None):
-                    best = (app.get_name(), f)
+            app = desk.get_child_at_index(i)
+            frames = [app.get_child_at_index(j) for j in range(app.get_child_count())]
+            apps.append((app.get_process_id(), app.get_name(), [(f.get_name() or '', lambda f=f: 'active' in states(f)) for f in frames]))
+            nodes.append((app, frames))
         except Exception:
             continue
-    return best
+    i, j = pick(apps, pid, title)
+    return (None, None) if i is None else (nodes[i][0].get_name(), nodes[i][1][j])
 
 
 def look(pid=None, title=''):

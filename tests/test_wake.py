@@ -240,7 +240,8 @@ class GuardTest(unittest.TestCase):
             return out, ear
 
     def test_stop_words_stop(self):
-        for words in ('стоп', 'хватит', 'отмена', 'stop', "to'xtat", 'тохтат', 'асми стоп', 'stop it', 'всё хватит', 'бекор'):
+        for words in ('стоп', 'хватит', 'отмена', 'stop', "to'xtat", 'тохтат', 'асми стоп', 'stop it', 'всё хватит', 'бекор',
+                      'нет', 'нет не надо', 'no', "yo'q", 'йук'):  # "нет" on a countdown is no; a no while he works stops it all
             out, ear = self.hear({30: words})
             self.assertEqual([t for _, t in out], ['stop'], words)
             self.assertEqual(ear.state, 'guard', words)  # it goes on guarding until the shell says otherwise

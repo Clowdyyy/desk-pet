@@ -7,7 +7,8 @@ import sys
 
 import gi
 gi.require_version('Gtk', '4.0')
-from gi.repository import GLib, Gtk  # noqa: E402
+gi.require_version('Gdk', '4.0')
+from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
 LOG = os.environ.get('PILOT_LOG', '/dev/null')
 
@@ -44,6 +45,10 @@ def build(app):
     press.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
     press.connect('pressed', lambda g, n, x, y: log('press', f'{round(x)},{round(y)}', str(n)))
     win.add_controller(press)
+    keys = Gtk.EventControllerKey()
+    keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+    keys.connect('key-pressed', lambda c, keyval, code, mods: log('key', Gdk.keyval_name(keyval)) and False)
+    win.add_controller(keys)
     focus = Gtk.EventControllerFocus()
     focus.connect('enter', lambda c: log('focus', 'Message'))
     entry.add_controller(focus)

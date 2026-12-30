@@ -82,7 +82,8 @@ def norm(word):
 
 # while the autopilot works: any of these, alone or in a phrase, stops him (norm() spelling: apostrophes gone)
 STOP_WORDS = {'стоп', 'хватит', 'отмена', 'отмени', 'остановись', 'прекрати', 'stop', 'enough', 'cancel', 'toxtat', 'toxta', 'тохтат',
-              'тохта', 'тухтат', 'bekor', 'бекор', 'yetadi'}
+              'тохта', 'тухтат', 'bekor', 'бекор', 'yetadi',
+              'нет', 'no', 'yoq', 'йук'}  # a no while he works: on a countdown it is the answer, otherwise it stops him too
 
 
 def is_stop(words):

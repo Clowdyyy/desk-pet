@@ -143,7 +143,56 @@ def card(reason, cmd, target, state):
         'password': tr(f'Ввести пароль в «{name}»?', f'Type the password into “{name}”?', f'«{name}»ga parol yozilsinmi?'),
         'close': tr(f'Закрою «{name}»', f'Closing “{name}”', f'«{name}»ni yopaman'),
         'url': tr(f'Открыть {cmd.get("text")}?', f'Open {cmd.get("text")}?', f'{cmd.get("text")} ochilsinmi?'),
-    }.get(reason) or tr(f'Нажать «{name}»?', f'Press “{name}”?', f'«{name}» bosilsinmi?')
+        'command': tr(f'Выполнить в терминале: «{text}»?', f'Run in the terminal: “{text}”?', f'Terminalda bajarilsinmi: «{text}»?'),
+        'blind': tr('Нажать сюда? Названия у этой кнопки я не вижу', 'Click here? I cannot see the name of this button',
+                    "Shu yerni bosaymi? Bu tugmaning nomini ko'rmayapman"),
+    }.get(reason) or (tr(f'Нажать {cmd["keys"]}?', f'Press {cmd["keys"]}?', f'{cmd["keys"]} bosilsinmi?') if cmd['cmd'] == 'key' else None) or tr(f'Нажать «{name}»?', f'Press “{name}”?', f'«{name}» bosilsinmi?')
+
+
+ROWS = ('list item', 'tree item', 'table cell')
+
+
+def chat_of(name):
+    """A chat row's title: "Мама: Азиз звонил" is the chat of Мама."""
+    return re.split(r'\n|:\s|\s[-–—]\s|,\s', name or '', maxsplit=1)[0].strip() or None
+
+
+def seen(state, view):
+    """A new look: the keyboard is where the window says; another window means another chat."""
+    els = view.get('elements') or []
+    state['focus'] = next((e for e in els if 'focused' in (e.get('states') or [])), None)
+    state['password_on_screen'] = any(e.get('role') == 'password text' for e in els)
+    if state.get('chat') and view.get('title') != state.get('chat_title'):
+        state['chat'] = None
+
+
+def after(state, cmd, target, view):
+    """What a done step tells about the focus and the open chat. What is not known is forgotten, so the gate asks more."""
+    c, role = cmd['cmd'], (target or {}).get('role')
+    if c == 'type':
+        state['focus'] = target or state['focus']
+        if '\n' in (cmd.get('text') or ''):
+            state['focus'] = None
+        return
+    if c in ('scroll', 'wait', 'look'):
+        return
+    state['focus'] = target if c == 'click' and role in G.TEXT | {'password text'} else None
+    if c in ('click', 'dclick') and role in ROWS:
+        state['chat'], state['chat_title'] = chat_of(target.get('name')), view.get('title')
+    elif c == 'click' and (role in G.TEXT or G.SEND.search((target or {}).get('name') or '')):
+        pass  # the message field and the Send button keep the chat
+    else:
+        state['chat'] = None
+
+
+def same(target, view):
+    """The element on a new look that is the one the step was meant for (same role and name), or None."""
+    if target is None:
+        return None
+    els = [e for e in view.get('elements') or [] if e.get('role') == target.get('role') and e.get('name') == target.get('name')]
+    if len(els) > 1:
+        els = [e for e in els if e.get('id') == target.get('id')] or els[:1]
+    return els[0] if els else None
 
 
 def step_text(cmd, target):
@@ -219,7 +268,7 @@ def run(task, mode, io, streamer=None, clock=time.monotonic, request=None):
         script = os.environ.get('DESK_PET_PILOT_SCRIPT')
         streamer = scripted(script) if script else model_stream
     start, steps, history, note, want_image, empty = clock(), 0, [], '', False, 0
-    state = {'chat': None, 'typed_in': None, 'app': '', 'last_text': ''}
+    state = {'chat': None, 'chat_title': None, 'focus': None, 'app': '', 'last_text': '', 'password_on_screen': False}
 
     def end(ok, say, stopped=None):  # the assistant says it: once, with its answer
         return {'ok': ok, 'say': say, 'steps': steps, 'stopped': stopped}
@@ -235,9 +284,8 @@ def run(task, mode, io, streamer=None, clock=time.monotonic, request=None):
             view = json.loads(io.call('pilot_look', {'image': True}) or '{}')
         want_image = False
         state['app'] = view.get('app') or ''
-        if not state['chat'] and view.get('title'):
-            state['chat'] = view['title']
         by_id = {e['id']: e for e in view.get('elements') or []}
+        seen(state, view)
         body, note, plan, acted = body_for(task, mode, view, history, note), '', [], 0
         try:
             for line in lines(streamer(body)):
@@ -283,22 +331,30 @@ def run(task, mode, io, streamer=None, clock=time.monotonic, request=None):
                     cmd = {**cmd, 'cmd': 'click'}
                 if c == 'type':
                     state['last_text'] = cmd['text']
+                if c == 'key':
+                    cmd = {**cmd, 'keys': G.combo(cmd['keys'])}  # the gate and the hands read the same keys
                 level, reason = G.gate(cmd, target, request or task, state)
                 if level != 'run':
+                    title = view.get('title')
                     r = io.call('pilot_confirm', {'kind': level, 'text': card(reason, cmd, target, state), 'seconds': COUNTDOWN_S, 'target': target})
                     if r != 'ok':
                         return end(False, tr('Хорошо, не делаю', 'OK, not doing it', "Mayli, qilmayman"), 'user' if r == 'stopped' else 'no')
+                    view = json.loads(io.call('pilot_look', {'image': bool(view.get('image')), 'fresh': True}) or '{}')  # the card took seconds: is it still the same screen?
+                    if view.get('stopped'):
+                        return end(False, STOPPED(), 'user')
+                    now = same(target, view)
+                    if view.get('title') != title or (target is not None and now is None):
+                        note = 'Пока я ждал подтверждения, экран изменился, и я ничего не сделал. Посмотри заново.'
+                        history.append((line, 'not done: the screen changed'))
+                        break
+                    if now is not None:
+                        target, cmd = now, {**cmd, 'id': now['id']}
                 r = io.call('pilot_do', {'cmd': cmd, 'target': target})
                 steps += 1
                 history.append((line, r))
                 if r == 'stopped':
                     return end(False, STOPPED(), 'user')
-                if c == 'type':
-                    state['typed_in'] = target or state['typed_in']
-                elif c in ('click', 'dclick') and target and target.get('role') in ('list item', 'tree item', 'table cell'):
-                    state['chat'] = target.get('name') or state['chat']
-                elif c == 'open':
-                    state['chat'], state['typed_in'] = None, None
+                after(state, cmd, target, view)
                 if r == 'changed':
                     break
                 if r != 'ok':

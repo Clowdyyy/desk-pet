@@ -22,7 +22,7 @@ run update update PREPARE=tests/shell/update-server.py SHELL_SECS=65
 run pilot pilot SHELL_SECS=90
 run pilot-hands pilot-hands SHELL_SECS=80
 run pilot-run pilot-run FAKES=1 PET_LANG=ru SHELL_SECS=100
-for e in all:0 deeds1:23 deeds2:38 meet:29 jarvis:0 update:20 pilot:22 pilot-hands:10 pilot-run:12; do n=${e%:*} least=${e#*:} # checks that must pass; the others only have to reach the end
+for e in all:0 deeds1:23 deeds2:38 meet:29 jarvis:0 update:20 pilot:28 pilot-hands:13 pilot-run:12; do n=${e%:*} least=${e#*:} # checks that must pass; the others only have to reach the end
     # there is no login screen in a container, so nothing to lock with
     bad=$(grep -E 'wtest: (FAIL|ERR)|Extension (desk-pet|wtest)@clowdy' "$W/$n.log" "$W/$n/shell.log" -h | grep -v 'Main.screenShield is null' | sort -u); ended=$(grep -cE 'step (disable|done)|all done' "$W/$n.log") passed=$(grep -c 'wtest: PASS' "$W/$n.log")
     # errors of the shell itself while it closes are not ours

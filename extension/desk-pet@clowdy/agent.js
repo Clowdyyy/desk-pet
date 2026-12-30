@@ -32,6 +32,8 @@ export class AgentSession {
     }
 
     _write(msg) {
+        if (this._ended)
+            return;
         try {
             this._in.write_all(new TextEncoder().encode(`${JSON.stringify(msg)}\n`), null);
         } catch (e) {
@@ -125,6 +127,14 @@ export class AgentSession {
         if (this._proc && !out.ok)
             this._proc.force_exit();
         this._on.done(out);
+    }
+
+    // the user stopped the autopilot: end now with this answer, without waiting for the agent's next step
+    stopNow(out) {
+        if (this._ended)
+            return;
+        this._proc?.force_exit();
+        this._end(out);
     }
 
     // the pet is going away: stop quietly
