@@ -12,6 +12,8 @@ jobs:
       - uses: actions/checkout@v5
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gjs gir1.2-gdkpixbuf-2.0 shellcheck
       - run: gjs -m tests/run.js
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
       - run: node --test tests/strings.test.mjs
       - run: node --test tests/site.test.mjs
       - run: python3 -m unittest discover -s tests -v
