@@ -47,6 +47,30 @@ Gemini's answer in everyday use: 1–3 s for a short typed question, 3–6 s by 
 
 **How it was measured:** hovering and memory in a separate GNOME Shell with a 1920×1080 screen at 60 Hz, 7 seconds for each mode, next to the same GNOME without the ghost (0–0.3% by itself). Voice on an ordinary desktop. With several monitors hovering may cost more. To repeat: `tests/shell/run-headless.sh tests/shell/wtest-load.js /tmp/load`.
 
+## Autopilot
+
+He can do a task in a program for you: "message Aziz in Telegram that the meeting is cancelled". He looks at the window, flies to the right place, clicks and types, in any language, Cyrillic and Uzbek included. Simple things like "scroll down", "next tab", "back" or "open Telegram" are done at once, without the AI.
+
+**To switch it on:** right-click him, **Settings**, **Assistant**, **Autopilot**. The first time he asks to switch on accessibility for programs: it lets him read their buttons and fields by name, no screen reader starts. If you say no, he looks at screenshots instead, which is slower. Programs that are already open see it after a restart, Telegram and other Qt programs after you log in again. When you uninstall him, he switches back off what he switched on.
+
+**Three ways to help** (chosen in the same place, or by the words of the request):
+
+- **Does it himself:** clicks and types.
+- **Shows where to click:** draws a frame around the place and says what to press, but presses nothing himself. Ask "show me where…" or "show me how…".
+- **Shows the plan first:** lists the steps and waits for your yes. Ask "what would you do to…".
+
+**He asks first:**
+
+- Before he sends a message or closes a window, a tab or a program, he shows what he is about to do and counts down 5 seconds. **Cancel** stops it, **Now** does it at once. If you move the mouse, the countdown waits for your button.
+- Before deleting something, typing a password or paying, he waits for **Yes**. Silence means no.
+- He never reads what is in a password field.
+
+**To stop him at once:** press Esc twice within a second, take the mouse yourself, or say "stop" (with the voice on).
+
+**What goes to the AI:** at each step your request, the program's name, the window title, the names, kinds and places of up to 150 of its buttons and fields with the text in them, and the steps already done. A screenshot of the window goes only when the program does not name its buttons. Password fields never go.
+
+**Speed** (the laptop below, in a test GNOME Shell): a look at the window takes 15–80 ms, a click comes 43 ms after the AI's line, Gemini Flash-Lite's first line comes in about 1 s.
+
 ## Only in this version
 
-Voice and coming when called, looking at the screen, finding and reading files, commands in the terminal (each waits for your Run button), mail, headphones when music plays. It lives in the [`extension/`](../extension) folder.
+The autopilot, voice and coming when called, looking at the screen, finding and reading files, commands in the terminal (each waits for your Run button), mail, headphones when music plays. It lives in the [`extension/`](../extension) folder.

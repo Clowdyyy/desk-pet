@@ -47,6 +47,30 @@ Gemini'ning odatiy ishdagi javobi: yozilgan qisqa savolga 1–3 soniya, ovoz bil
 
 **Qanday o'lchangan:** havoda suzish va xotira alohida GNOME Shell'da, 1920×1080 ekran, 60 Hz, har bir rejimga 7 soniya, arvohsiz xuddi shu GNOME bilan solishtirib (uning o'zi 0–0,3% oladi). Ovoz oddiy ish stolida. Bir nechta monitor bo'lsa, havoda suzish qimmatroq tushishi mumkin. Takrorlash uchun: `tests/shell/run-headless.sh tests/shell/wtest-load.js /tmp/load`.
 
+## Avtopilot
+
+U dasturda sen uchun ish bajara oladi: "Telegramda Azizga uchrashuv bekor qilindi deb yoz". Oynaga qaraydi, kerakli joyga uchib boradi, bosadi va yozadi, istalgan tilda, kirill va o'zbek harflarida ham. "Pastga tushir", "keyingi vkladka", "orqaga" yoki "Telegramni och" kabi oddiy ishlarni AI siz, darhol qiladi.
+
+**Qanday yoqiladi:** unga o'ng tugma bilan bos, **Sozlamalar**, **Yordamchi**, **Avtopilot**. Birinchi marta u dasturlar uchun maxsus imkoniyatlarni yoqishni so'raydi: shunda u ularning tugma va maydonlarini nomi bilan o'qiy oladi, ekran o'quvchisi yoqilmaydi. Rad etsang, ekran rasmlariga qarab ishlaydi, bu sekinroq. Hozir ochiq dasturlar buni qayta ishga tushgandan keyin, Telegram va boshqa Qt dasturlari esa tizimga qayta kirgandan keyin ko'radi. Uni o'chirib tashlaganingda, o'zi yoqqan narsani qaytadan o'chiradi.
+
+**Yordamning uch usuli** (o'sha joyda yoki so'rovdagi so'zlar bilan tanlanadi):
+
+- **O'zi qiladi:** bosadi va yozadi.
+- **Qayerni bosishni ko'rsatadi:** joyni ramka bilan o'rab, nimani bosishni aytadi, lekin o'zi hech narsani bosmaydi. "Qayerni bosishni ko'rsat…" yoki "qanday qilishni ko'rsat…" deb so'ra.
+- **Avval rejani ko'rsatadi:** qadamlarni sanab, "ha" deyishingni kutadi. "Nima qilarding…" deb so'ra.
+
+**Avval so'raydi:**
+
+- Xabar yuborishdan yoki oyna, vkladka yoki dasturni yopishdan oldin nima qilmoqchi ekanini ko'rsatadi va 5 soniya sanaydi. **Bekor qilish** to'xtatadi, **Hozir** darhol bajaradi. Sichqonchani qimirlatsang, sanash tugmangni kutadi.
+- Biror narsani o'chirish, parol kiritish yoki to'lovdan oldin **Ha** ni kutadi. Jim tursang, demak yo'q.
+- Parol maydonida nima yozilganini hech qachon o'qimaydi.
+
+**Darhol to'xtatish:** bir soniya ichida Esc ni ikki marta bos, sichqonchani o'zing ol yoki "to'xtat" de (ovoz yoqilgan bo'lsa).
+
+**AI ga nima ketadi:** har bir qadamda so'roving, dastur nomi, oyna sarlavhasi, uning 150 tagacha tugma va maydonlarining nomlari, turlari va joylari, ichidagi matn bilan, va bajarilgan qadamlar. Oyna rasmi faqat dastur o'z tugmalarini nomlamasa ketadi. Parol maydonlari hech qachon ketmaydi.
+
+**Tezlik** (pastdagi noutbukda, test GNOME Shell'da): oynaga qarash 15–80 ms, bosish AI qatoridan 43 ms keyin, Gemini Flash-Lite'ning birinchi qatori taxminan 1 soniyada.
+
 ## Faqat shu versiyada bor
 
-Ovoz va chaqirganda kelish, ekranga qarash, fayllarni topish va o'qish, terminaldagi buyruqlar (har biri sening «Bajarish» tugmangni kutadi), pochta, musiqa chalinganda quloqchin. U [`extension/`](../extension) papkasida yashaydi.
+Avtopilot, ovoz va chaqirganda kelish, ekranga qarash, fayllarni topish va o'qish, terminaldagi buyruqlar (har biri sening «Bajarish» tugmangni kutadi), pochta, musiqa chalinganda quloqchin. U [`extension/`](../extension) papkasida yashaydi.

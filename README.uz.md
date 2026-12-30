@@ -37,6 +37,7 @@ Arvoh, uning ko'rinishi va oddiy buyruqlar hamma joyda bir xil. Kompyuterda nima
 - **Oddiy ishlarni darhol qiladi.** "Balandroq", "yuklanmalarni och", "pauza", "20 daqiqadan keyin choy ichishni eslat": internetsiz, kalitsiz, kutmasdan. Bitta so'rovda bir nechta ish ham bo'ladi: "hamma oynalarni yig' va musiqa qo'y".
 - **O'zi hisoblaydi.** Hisob-kitob, foizlar, ildizlar, darajalar, sinus va logarifmlar, birliklar va sanalar: "√144", "sin 30°", "250 ning 18 foizi". AI dan so'ralmaydi, shuning uchun hech narsa turmaydi.
 - **Savollarga javob beradi** bepul Gemini kaliti bilan yoki Claude, OpenAI, OpenRouter, Groq yoki Ollama orqali. Dasturlar va saytlarni ochadi, musiqa qo'yadi; Linux'da ekraningga qarashi va fayllarni topishi ham mumkin.
+- **Dasturlarda ish bajaradi** (Linux): "Telegramda Azizga uchrashuv bekor qilindi deb yoz", u chatni o'zi topadi, yozadi va yuboradi. Faqat qayerni bosishni ko'rsatishi yoki avval rejasini ko'rsatishi ham mumkin. Yuborish va o'chirishdan oldin so'raydi, Esc ni ikki marta bossang to'xtaydi. [Qanday ishlaydi](docs/linux.uz.md#avtopilot).
 - **Chaqirsang keladi.** "Salom, Boo" de (yoki unga qanday ism bersang). Ism kompyuteringning o'zida, internetsiz taniladi.
 - **Senga g'amxo'rlik qiladi.** Tanaffus, suv, tushlik, ko'zlarga dam, uxlash vaqti. Har bir eslatmani o'chirib qo'yish mumkin.
 - **Yengil.** Linux'da havoda suzish bitta protsessor yadrosining taxminan 3% ini oladi. [Aniq raqamlar](docs/linux.uz.md#yuklama).
@@ -108,6 +109,7 @@ Yozish uchun uni bos. Linux'da uni bosib turib gapirsang ham bo'ladi.
 - Ismini eshitish uchun mikrofon **faqat kompyuteringda** ishlanadi. Ismini eshitmaguncha hech narsa yozilmaydi. Ovozni o'zing yoqmaguningcha u o'chiq.
 - U so'rovni o'zi bajara olmasa, sen tanlagan AI ga (boshida Google Gemini) quyidagilar boradi: savoling (matn yoki yozuv), oxirgi bir nechta xabar va javob uchun bir nechta ma'lumot: vaqt, batareya, diskdagi joy, eslatmalar, Claude va Codex limitlari, nechta vazifa va o'qilmagan xabaring borligi. Skrinshot yoki bufer faqat so'rovga kerak bo'lsagina boradi. Agar u senga yordam berish uchun buyruq bajarsa, fayl o'qisa yoki oynalar ro'yxatini olsa, natija ham o'sha yerga boradi. Bepul kalitlar uchun Google shartlari amal qiladi, shuning uchun sirlarni yuborma.
 - Kalit faqat kompyuteringda saqlanadi: Linux'da `~/.config/desk-pet/<AI>.key` da, Windows va macOS'da ilovaning sozlamalar papkasida. U faqat o'zi tegishli bo'lgan AI ga yuboriladi.
+- Avtopilot (sen yoqmaguningcha o'chiq) har bir qadamda oynadagi tugma va maydonlarning nomlarini ichidagi matn bilan yuboradi, oyna rasmini esa faqat dastur o'z tugmalarini nomlamasa. Parol maydonlari hech qachon ketmaydi. [Batafsil](docs/linux.uz.md#avtopilot).
 - Ollama bilan savollaring kompyuterdan chiqmaydi.
 - Biror narsani o'zgartirishi mumkin bo'lgan buyruqlar sening **Bajarish** tugmangni kutadi. Kalit yoki parolga o'xshagan fayllarni u o'zicha ochmaydi; ularga tegadigan buyruq har doim avval so'raydi.
 - Claude va Codex limitlari bu dasturlar o'zi saqlaydigan fayllardan o'qiladi. Claude limitlari Anthropic dan sening o'z loginging bilan, limitlaringni sarflamasdan so'raladi.

@@ -37,6 +37,7 @@ The ghost, his looks and the simple commands are the same everywhere. What he ca
 - **Does simple things at once.** "Louder", "open downloads", "pause", "remind me in 20 minutes to drink tea": no internet, no key, no waiting. Several things in one request work too: "minimize all windows and play music".
 - **Counts by himself.** Sums, percent, roots, powers, sines and logarithms, units and dates: "square root of 144", "sine of 30 degrees", "5 miles in kilometers". No AI is asked, so it costs nothing.
 - **Answers questions** with a free Gemini key, or through Claude, OpenAI, OpenRouter, Groq or Ollama. He opens apps and sites and plays music; on Linux he can also look at your screen and find files.
+- **Does things in programs for you** (Linux): "message Aziz in Telegram that the meeting is cancelled", and he finds the chat, types and sends. He can also only show where to click, or show his plan first. Before sending or deleting he asks, and Esc twice stops him. [How it works](docs/linux.md#autopilot).
 - **Comes when called.** Say "Hey, Boo" (or any name you give him). The name is recognised on your computer, offline.
 - **Takes care of you.** Breaks, water, lunch, rest for your eyes, time to sleep. Each reminder can be switched off.
 - **Is light.** On Linux hovering takes about 3% of one processor core. [Exact numbers](docs/linux.md#performance).
@@ -108,6 +109,7 @@ Click him to type. On Linux you can also hold him and talk.
 - The microphone for his name is processed **only on your computer**. Nothing is recorded until he hears his name. Voice is off until you switch it on.
 - These go to the AI you chose (Google Gemini at first) when he cannot do the request himself: your question (text or the recording), the last few messages, and a few facts for the answer: the time, battery, disk space, reminders, Claude and Codex limits, how many tasks and unread messages you have. A screenshot or the clipboard goes only when the request needs it. If he runs a command, reads a file or lists windows to help you, the result goes there too. Google's terms for free keys apply, so do not send secrets.
 - The key is kept only on your computer: on Linux in `~/.config/desk-pet/<AI>.key`, on Windows and macOS in the settings folder of the app. It is sent only to the AI it belongs to.
+- The autopilot (off until you switch it on) sends at each step the names of the window's buttons and fields with the text in them, and a screenshot of the window only when the program does not name its buttons. Password fields never go. [Details](docs/linux.md#autopilot).
 - With Ollama your questions do not leave the computer.
 - Commands that can change something wait for your **Run** button. Files that look like keys or passwords he does not open by himself; a command that touches them always asks first.
 - Claude and Codex limits are read from the files those programs already keep. Claude's are asked from Anthropic with your own login, without using up your limits.
