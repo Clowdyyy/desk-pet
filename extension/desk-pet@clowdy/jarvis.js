@@ -19,6 +19,7 @@ import {quickCommand, quickNow, quickSay, quickSteps} from './quick.js';
 import {tr, lang} from './i18n.js';
 import {hasWindow, listWindows, typeText, openPath, showInFiles, clickAt, findAppWindow} from './tools.js';
 import {Pilot} from './pilot.js';
+import {glowColor} from './sprites.js';
 
 const keyPath = ai => GLib.build_filenamev([GLib.get_user_config_dir(), 'desk-pet', `${ai}.key`]);
 const ASK_TIMEOUT_S = 45;
@@ -386,8 +387,7 @@ export class Jarvis {
             dir: this._dir,
             pet: () => this._host.pet(),
             open: (t, done) => this._toolCall(/^[a-z]+:\/\/|^[\w-]+(\.[\w-]+)+(\/|$)/i.test(t) ? 'open_url' : 'open_app', {name: t, url: t}, done),
-            confirm: (kind, text, seconds, done) => this._confirm(text, kind === 'countdown' ? tr('Сейчас сделаю', 'About to do this', 'Hozir qilaman')
-                : tr('Сделать?', 'Do it?', 'Qilaymi?'), ok => done(ok ? 'ok' : 'no'), false),
+            color: () => `#${glowColor(this._host.settings.tint).toString(16).padStart(6, '0')}`,
             say: t => {
                 const pet = this._host.pet();
                 if (pet && t)
@@ -402,7 +402,7 @@ export class Jarvis {
             case 'pilot_look': return p.look(args, str);
             case 'pilot_do': return p.act(args.cmd ?? {}, args.target ?? null, str);
             case 'pilot_point': return p.point(args.target ?? null, String(args.text ?? ''), args.kind, str);
-            case 'pilot_confirm': return p.confirm(args.kind, String(args.text ?? ''), Number(args.seconds) || 5, str);
+            case 'pilot_confirm': return p.confirm(args.kind, String(args.text ?? ''), Number(args.seconds) || 5, str, args.target ?? null);
             case 'pilot_wait_change': return p.waitChange(Math.min(Number(args.seconds) || 1, 60), str);
             case 'pilot_say': this._pilot._host.say(String(args.text ?? '')); return str('ok');
             }

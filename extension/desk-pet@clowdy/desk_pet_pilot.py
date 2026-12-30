@@ -279,7 +279,7 @@ def run(task, mode, io, streamer=None, clock=time.monotonic, request=None):
                     state['last_text'] = cmd['text']
                 level, reason = G.gate(cmd, target, request or task, state)
                 if level != 'run':
-                    r = io.call('pilot_confirm', {'kind': level, 'text': card(reason, cmd, target, state), 'seconds': COUNTDOWN_S})
+                    r = io.call('pilot_confirm', {'kind': level, 'text': card(reason, cmd, target, state), 'seconds': COUNTDOWN_S, 'target': target})
                     if r != 'ok':
                         return end(False, tr('Хорошо, не делаю', 'OK, not doing it', "Mayli, qilmayman"), 'user' if r == 'stopped' else 'no')
                 r = io.call('pilot_do', {'cmd': cmd, 'target': target})

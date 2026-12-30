@@ -9,6 +9,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {toScreen, scaleOf, parseCombo, beside} from './pilotlogic.js';
 import {clickAt, typeText, pressKeys, scrollAt, warmInput} from './tools.js';
+import {showFrame, hideFrame, showCard, hideCard} from './pilotui.js';
 
 const RUN_DIR = GLib.build_filenamev([GLib.get_user_runtime_dir(), 'desk-pet']);
 const SETTLE_MS = 150;     // after an action, before asking "did the screen change?"
@@ -191,6 +192,7 @@ export class Pilot {
         if (this._stopped)
             return reply('stopped');
         this._ghost(true);
+        hideFrame();
         this._fresh = null;
         const v = this._view, before = this._signature();
         const finish = (problem = null, settle = SETTLE_MS) => later(settle, () => {
@@ -262,23 +264,36 @@ export class Pilot {
         }
     }
 
-    // Guide and Preview: fly beside the element and say what to do there (frames come with the overlay)
+    _color() {
+        return this._host.color?.() ?? '#7ec8ff';
+    }
+
+    // Guide and Preview: a frame around the element with what to do there, and he hovers beside it
     point(target, text, kind, reply) {
         if (this._stopped)
             return reply('stopped');
-        const shown = () => {
+        if (!target?.box || !this._view?.window) {
+            hideFrame();
             this._host.say(text);
-            reply(this._stopped ? 'stopped' : 'ok');
-        };
-        if (!target || !this._view?.window)
-            return shown();
-        this._fly(this._box(target), shown);
+            return reply('ok');
+        }
+        const t = this._box(target);
+        showFrame(t, text, this._color());
+        this._fly(t);
+        reply('ok');
     }
 
-    confirm(kind, text, seconds, reply) {
+    // countdown or yes-card above his head; the element it is about gets a frame meanwhile
+    confirm(kind, text, seconds, reply, target = null) {
         if (this._stopped)
             return reply('stopped');
-        this._host.confirm(kind, text, seconds, r => reply(this._stopped ? 'stopped' : r));
+        if (target?.box && this._view?.window)
+            showFrame(this._box(target), '', this._color());
+        const pet = this._host.pet();
+        showCard({kind, text, seconds, near: pet ? pet.anchorPoint() : null}, r => {
+            hideFrame();
+            reply(this._stopped ? 'stopped' : r);
+        });
     }
 
     // the user does the step (Guide) or a page loads: wait until the window, its title or its elements change
@@ -302,6 +317,8 @@ export class Pilot {
 
     stop(reason = 'user') {
         this._stopped ??= reason;
+        hideCard();
+        hideFrame();
     }
 
     destroy() {

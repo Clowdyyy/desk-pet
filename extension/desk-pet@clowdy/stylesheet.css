@@ -109,3 +109,18 @@
 .desk-pet-close:hover {
   background-color: rgba(43, 52, 64, 0.14);
 }
+
+/* the autopilot: a frame around the place, its caption, the countdown */
+.desk-pet-frame {
+  border: 2px solid #7ec8ff;
+  border-radius: 0;
+}
+.desk-pet-frame-caption {
+  font-size: 10pt;
+  padding: 5px 8px;
+}
+.desk-pet-pilot-count {
+  font-size: 11pt;
+  font-weight: 600;
+  padding-right: 6px;
+}
