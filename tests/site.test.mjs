@@ -143,3 +143,38 @@ test('double Esc stops him only when it should', () => {
   assert.equal(escStop(1000, 1800, true, true), false);   // typing in the play box
   assert.equal(escStop(1000, 1800, false, false), false); // scene off screen
 });
+
+import {answer} from '../site/js/playlogic.js';
+import {quickCommand} from '../extension/desk-pet@clowdy/quick.js';
+import {setLang, tr} from '../extension/desk-pet@clowdy/i18n.js';
+
+test('every chip is a command he really knows, in its language', () => {
+  for (const lang of ['ru', 'en', 'uz']) {
+    setLang(lang);
+    for (const chip of CHIPS[lang]) {
+      const r = quickCommand(chip);
+      assert.ok(r, `${lang}: ${chip} is not a quick command`);
+      assert.doesNotMatch(answer(r, tr).say, /ИИ|AI\b|AIdan|у тебя на компьютере|on your computer|kompyuteringizda/, `${lang}: ${chip}`);
+    }
+  }
+});
+test('a crown goes on his head', () => {
+  setLang('ru');
+  assert.deepEqual(answer(quickCommand('надень корону'), tr).looks, [{part: 'hat', value: 'crown'}]);
+  assert.equal(answer(quickCommand('сними всё'), tr).looks.length, 3);
+});
+test('math comes back as he says it', () => {
+  setLang('ru');
+  assert.equal(answer(quickCommand('корень из 144'), tr).say, '12');
+});
+test('two things in one phrase are both done', () => {
+  setLang('ru');
+  const a = answer(quickCommand('включи музыку и надень корону'), tr);
+  assert.equal(a.headphones, true);
+  assert.deepEqual(a.looks, [{part: 'hat', value: 'crown'}]);
+});
+test('odd text never breaks him', () => {
+  setLang('en');
+  for (const s of ['', '   ', '<img src=x onerror=alert(1)>', 'a'.repeat(2000)])
+    assert.equal(typeof answer(quickCommand(s.slice(0, 300)), tr).say, 'string');
+});

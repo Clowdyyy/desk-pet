@@ -12,8 +12,8 @@ base=$(basename "$built")
 chrome=${CHROME:-$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || command -v chromium-browser || true)}
 [ -n "$chrome" ] || { echo "smoke: no Chrome found (set CHROME)" >&2; exit 1; }
 
-# files under the build that may answer 404 for now: Task 5 adds it (and empties this list)
-NOT_YET_BUILT="js/play.js"
+# files under the build that may answer 404 for now (none: every module of the page is there)
+NOT_YET_BUILT=""
 
 work=$(mktemp -d)
 server=

@@ -239,6 +239,7 @@ export const TEXTS = {
     'play.ph': {ru: 'Напиши: надень корону', en: 'Type: put on the crown', uz: 'Yoz: toj kiy'},
     'play.send': {ru: 'Отправить', en: 'Send', uz: 'Yuborish'},
     'play.go': all('→'),
+    'play.poke': {ru: 'Ой! Щекотно.', en: 'Oh! That tickles.', uz: 'Voy! Qitiqlama.'},
     'play.more': {
         ru: 'В программе образов больше: 5 форм, 10 цветов, 17 шапок, очки, шарфы и зимняя одежда.',
         en: 'The program has more looks: 5 shapes, 10 colours, 17 hats, glasses, scarves and winter clothes.',
@@ -432,5 +433,10 @@ export const TEXTS = {
     'foot.issues': {ru: 'Сообщить о проблеме', en: 'Report a problem', uz: 'Muammo haqida xabar berish'},
 };
 
-// commands for the play area's chips, per language; each one is a quick command the pet knows
-export const CHIPS = {ru: [], en: [], uz: []};
+// commands for the play area's chips, per language; each one is a quick command the pet knows in that language,
+// and the last one takes everything off, so the page puts him back in his default look
+export const CHIPS = {
+    ru: ['надень корону', 'стань котом', 'надень очки', 'надень шарф', 'включи музыку', 'корень из 144', '5 км в милях', 'сними всё'],
+    en: ['put on the crown', 'become a cat', 'put on glasses', 'wear a scarf', 'play music', 'square root of 144', '5 km in miles', 'take off everything'],
+    uz: ['toj kiy', 'kepka kiy', "ko'zoynak tak", 'sharf tak', "musiqa qo'y", '12 karra 12', '200 ning 15 foizi', 'hammasini yech'],
+};

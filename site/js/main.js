@@ -63,19 +63,16 @@ for (const [re, os] of [[/win/i, 'win'], [/mac/i, 'mac']])
         break;
     }
 
-// Tasks 4 and 5 add these (then this guard goes): a module that is not there yet is skipped quietly,
-// every other failure says so. A missing import of theirs reads the same, so the smoke check also fails on 404s.
+// the scene and the play area; a failure of one is reported (the smoke check fails on it) and the rest still runs
 const parts = [
     ['./scene.js', m => m.start($('#scene'), lang)],
     ['./play.js', m => m.start($('#play'), lang)],
 ];
-const notThere = e => /dynamically imported module|Importing a module script failed/.test(e?.message);
 await Promise.all(parts.map(async ([path, run]) => {
     try {
         await run(await import(path));
     } catch (e) {
-        if (!notThere(e))
-            console.error(e);
+        console.error(e);
     }
 }));
 
