@@ -204,6 +204,8 @@ if __name__ == '__main__':
 
 
 class AutopilotTest(unittest.TestCase):
+    setUp, tearDown = LoopTest.setUp, LoopTest.tearDown  # a key of their own: never the one on this computer
+
     def tools_offered(self, req):
         bodies = []
 
