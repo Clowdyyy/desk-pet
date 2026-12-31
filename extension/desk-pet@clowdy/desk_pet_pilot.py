@@ -355,12 +355,12 @@ def run(task, mode, io, streamer=None, clock=time.monotonic, request=None):
                 if r == 'stopped':
                     return end(False, STOPPED(), 'user')
                 after(state, cmd, target, view)
-                if r == 'changed':
-                    break
-                if r != 'ok':
+                if r not in ('ok', 'changed'):
                     note = f'«{line}» не получилось: {r}'
                     break
-                acted += 1
+                acted += 1  # a step that changed the screen is progress too
+                if r == 'changed':
+                    break
                 if acted >= PER_ROUND or steps >= MAX_STEPS:
                     break
         except Exception as e:  # noqa: BLE001

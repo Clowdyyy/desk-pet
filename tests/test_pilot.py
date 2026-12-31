@@ -217,6 +217,12 @@ class Loop(unittest.TestCase):
         self.assertIn('встреча отменена', confirm[0]['text'])
         self.assertLess(io_.names().index('pilot_confirm'), len(io_.names()) - 1 - io_.names()[::-1].index('pilot_do'))
 
+    def test_steps_that_change_the_screen_count_as_progress(self):
+        io_ = FakeIO(views=[TELEGRAM, SEARCHING, TELEGRAM], do=['changed', 'changed', 'changed'])
+        out = P.run(TASK, 'autopilot', io_, script('open telegram', 'type 9 "Азиз"', 'click 3', 'done "Открыл чат"'))
+        self.assertEqual(io_.done(), ['open', 'type 9', 'click 3'])
+        self.assertTrue(out['ok'], out['say'])
+
     def test_stale_ids_are_never_used(self):
         io_ = FakeIO(do=['changed'])
         P.run(TASK, 'autopilot', io_, script('open telegram\nclick 3\nclick 6', 'done "ok"'))
