@@ -65,7 +65,7 @@ He can do a task in a program for you: "message Aziz in Telegram that the meetin
 - Before deleting something, typing a password or paying, he waits for **Yes**. Silence means no.
 - He never reads what is in a password field.
 
-**To stop him at once:** press Esc twice within a second, take the mouse yourself, or say "stop" (with the voice on).
+**To stop him at once:** press Esc twice within a second, click or press any key yourself, or say "stop" (with the voice on). Just moving the mouse does not stop him.
 
 **What goes to the AI:** at each step your request, the program's name, the window title, the names, kinds and places of up to 150 of its buttons and fields with the text in them, and the steps already done. A screenshot of the window goes only when the program does not name its buttons. Password fields never go.
 

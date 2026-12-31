@@ -7,7 +7,7 @@ import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {toScreen, scaleOf, parseCombo, beside, isTakeover} from './pilotlogic.js';
+import {toScreen, scaleOf, parseCombo, beside, isTakeover, userTook} from './pilotlogic.js';
 import {clickAt, typeText, pressKeys, scrollAt, warmInput} from './tools.js';
 import {showFrame, hideFrame, showCard, hideCard} from './pilotui.js';
 
@@ -51,29 +51,33 @@ export class Pilot {
         this._escStart();
     }
 
-    // ---------- stops: the real mouse moving, the user's keys or clicks, Esc twice; the voice ("стоп") comes from the shell ----------
+    // ---------- stops: the user's clicks or keys, Esc twice (moving the mouse alone is fine); the voice ("стоп") comes from the shell ----------
     // The user's keys and still clicks are seen as the system's idle time starting again while his own hands rest.
     _watchStart() {
         this.ours = global.get_pointer().slice(0, 2);
+        this._prevPtr = this.ours;
         this._idle = idleMonitor();
         this._lastIdle = this._idle?.get_idletime() ?? 0;
         this._ownAt = 0;
         this._watchId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, WATCH_MS, () => {
-            const now = global.get_pointer().slice(0, 2), t = GLib.get_monotonic_time();
-            const idle = this._idle?.get_idletime() ?? 0, touched = !!this._idle && idle < this._lastIdle;
+            const [x, y, mods] = global.get_pointer(), now = [x, y], t = GLib.get_monotonic_time();
+            const idle = this._idle?.get_idletime() ?? Infinity, lastIdle = this._lastIdle, prev = this._prevPtr; // no idle time: never a restart
             this._lastIdle = idle;
+            this._prevPtr = now;
             if (this._watchOff) // Guide: the user's own hand is the point
                 return GLib.SOURCE_CONTINUE;
             const mine = this._busy || t - this._ownAt < OWN_INPUT_MS * 1000;
-            const moved = isTakeover(this.ours, now), pressed = touched && !mine;
-            if (!moved && !pressed)
-                return GLib.SOURCE_CONTINUE;
+            const took = userTook({prev, now, idle, lastIdle, mods, mine});
             if (this._card) { // on a card the hand is for its buttons: the countdown waits for them
-                this._card.hold?.();
+                if (took || isTakeover(this.ours, now))
+                    this._card.hold?.();
                 this.ours = now;
                 return GLib.SOURCE_CONTINUE;
             }
-            this.stop(moved ? 'mouse' : 'keys');
+            if (!took) // moving the mouse is fine: only a click, a key or Esc twice takes over
+                return GLib.SOURCE_CONTINUE;
+            console.log(`desk-pet: autopilot stopped by the user: ${took}`);
+            this.stop(took);
             return GLib.SOURCE_CONTINUE;
         });
     }

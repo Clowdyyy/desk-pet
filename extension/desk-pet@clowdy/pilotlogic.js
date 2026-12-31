@@ -56,6 +56,19 @@ export function beside(t, size, mon, gap = 12) {
 }
 
 // The real mouse moved away from where we last put it: the user has taken over.
+const BUTTONS = (1 << 8) | (1 << 9) | (1 << 10); // Clutter's BUTTON1..3_MASK
+
+// One look at the user's hands (every 50 ms) -> null | 'click' | 'keys'. Moving the mouse is never a stop:
+// the idle time restarts on motion too, so a restart only counts when the pointer stood still since the last look.
+export function userTook({prev, now, idle, lastIdle, mods, mine}) {
+    if (mine)
+        return null;
+    if (mods & BUTTONS)
+        return 'click';
+    const still = !prev || Math.hypot(now[0] - prev[0], now[1] - prev[1]) < 1;
+    return idle < lastIdle && still ? 'keys' : null;
+}
+
 export function isTakeover(ours, now, tolerance = 8) {
     if (!ours)
         return false;

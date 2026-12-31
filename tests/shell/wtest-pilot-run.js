@@ -97,8 +97,9 @@ async function main() {
     await sleep(200);
     key(Clutter.KEY_Escape);
     check('Esc twice stops the guide', await until(() => !UI.currentFrame(), 3000));
-    await until(() => bubbleText().includes('Остановился'), 5000);
-    check('he says he stopped', bubbleText().includes('Остановился'), bubbleText());
+    const saysStopped = () => /Остановился|Stopped|To'xtadim/.test(bubbleText()); // in the shell's language
+    await until(saysStopped, 5000);
+    check('he says he stopped', saysStopped(), bubbleText());
     await sleep(1500);
 
     // 3. Preview: the plan on a yes-card, "no" -> nothing done

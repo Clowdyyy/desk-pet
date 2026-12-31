@@ -65,7 +65,7 @@ U dasturda sen uchun ish bajara oladi: "Telegramda Azizga uchrashuv bekor qilind
 - Biror narsani o'chirish, parol kiritish yoki to'lovdan oldin **Ha** ni kutadi. Jim tursang, demak yo'q.
 - Parol maydonida nima yozilganini hech qachon o'qimaydi.
 
-**Darhol to'xtatish:** bir soniya ichida Esc ni ikki marta bos, sichqonchani o'zing ol yoki "to'xtat" de (ovoz yoqilgan bo'lsa).
+**Darhol to'xtatish:** bir soniya ichida Esc ni ikki marta bos, sichqoncha bilan bos yoki istalgan tugmani bos, yoki "to'xtat" de (ovoz yoqilgan bo'lsa). Sichqonchani shunchaki qimirlatish uni to'xtatmaydi.
 
 **AI ga nima ketadi:** har bir qadamda so'roving, dastur nomi, oyna sarlavhasi, uning 150 tagacha tugma va maydonlarining nomlari, turlari va joylari, ichidagi matn bilan, va bajarilgan qadamlar. Oyna rasmi faqat dastur o'z tugmalarini nomlamasa ketadi. Parol maydonlari hech qachon ketmaydi.
 

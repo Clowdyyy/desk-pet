@@ -91,14 +91,22 @@ async function stops(Pilot, UI) {
 
     let p = await startsAt();
     check('he starts not stopped', !p.stopped);
-    userMove(700, 520);
+    for (let i = 1; i <= 10; i++) { // the user's hand wanders on the mouse
+        userMove(500 + i * 30, 500 + i * 7);
+        await sleep(60);
+    }
+    await sleep(300);
+    check('moving the mouse does not stop him', !p.stopped, `${p.stopped}`);
+    userMove(840, 580);
+    userPtr.notify_button(GLib.get_monotonic_time(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.PRESSED);
     const t0 = GLib.get_monotonic_time();
     while (!p.stopped && GLib.get_monotonic_time() - t0 < 1e6)
         await sleep(10);
-    check('the mouse stops him', p.stopped === 'mouse', `${Math.round((GLib.get_monotonic_time() - t0) / 1000)} ms`);
-    check('the stop is told at once, not at his next step', heard === 'mouse', `${heard}`);
+    userPtr.notify_button(GLib.get_monotonic_time(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.RELEASED);
+    check('a click while moving stops him', p.stopped === 'click', `${p.stopped}, ${Math.round((GLib.get_monotonic_time() - t0) / 1000)} ms`);
+    check('the stop is told at once, not at his next step', heard === 'click', `${heard}`);
     const after = await new Promise(r => p.act({cmd: 'key', keys: 'ctrl+a'}, null, r));
-    check('nothing after the mouse', after === 'stopped');
+    check('nothing after the click', after === 'stopped');
     p.destroy();
 
     p = await startsAt();

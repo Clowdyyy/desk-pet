@@ -957,6 +957,17 @@ eq([O.serviceOfKey('sk-ant-x'), O.serviceOfKey('sk-or-v1-x'), O.serviceOfKey('sk
         ok(!PL.isTakeover(null, [540, 300]));
         ok(PL.isTakeover([500, 300], [509, 300], 8));
     },
+    moving_the_mouse_never_stops_him() {
+        const B1 = 1 << 8, B3 = 1 << 10;
+        const t = o => PL.userTook({prev: [500, 300], now: [500, 300], idle: 900, lastIdle: 850, mods: 0, mine: false, ...o});
+        eq(t({}), null);                                        // nobody touched anything
+        eq(t({now: [700, 420], idle: 3, lastIdle: 850}), null); // the mouse moved: the idle time restarted, still not a stop
+        eq(t({idle: 3}), 'keys');                               // the idle time restarted, the mouse stood still: a key or a still click
+        eq(t({mods: B1}), 'click');                             // a held button, even while moving
+        eq(t({now: [700, 420], mods: B3, idle: 3}), 'click');
+        eq(t({mods: B1, idle: 3, mine: true}), null);           // his own hands
+        eq(t({mods: 1}), null);                                 // Shift alone held is not a click
+    },
     screen_quick_commands() {
         const a = t => {
             const q = quickCommand(t);
