@@ -1,6 +1,6 @@
 [package]
 name = "ghostling"
-version = "1.5.0"
+version = "1.5.1"
 description = "A small pixel ghost that lives on your desktop"
 license = "MIT"
 edition = "2021"
